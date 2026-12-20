@@ -15,6 +15,8 @@ ALCANCE = ["https://www.googleapis.com/auth/gmail.readonly"]
 ASUNTOS = [
     "Pago/Compra", "Tu compra ha sido registrada", "Autorización por encima del límite",
     "Confirmación de transferencia", "Has recibido un depósito", "RETIRO SIN TARJETA EN ATM",
+    "Notificación Transferencia", "Notificacion por cargo exitoso", "retiro de efectivo", "Pago de Impuestos",
+    "Pago de servicio", "acaba de generar Unique Points",
 ]
 
 

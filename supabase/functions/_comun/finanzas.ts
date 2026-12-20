@@ -15,7 +15,11 @@ export interface Mov {
 export const ASUNTOS = [
   "Pago/Compra", "Tu compra ha sido registrada", "Autorización por encima del límite",
   "Confirmación de transferencia", "Has recibido un depósito", "RETIRO SIN TARJETA EN ATM",
+  "Notificación Transferencia", "Notificacion por cargo exitoso", "retiro de efectivo", "Pago de Impuestos",
+  "Pago de servicio", "acaba de generar Unique Points",
 ];
+/** Correos que entran en la búsqueda pero a propósito no son un movimiento. */
+export const noEsMovimiento = (asunto: string) => /referencia de retiro|cancelaci[oó]n de retiro|cargo fallido|propias|bloqueo/i.test(asunto);
 
 export function consultaGmail(dias: number | null): string {
   const q = `from:santander (${ASUNTOS.map((a) => `subject:"${a}"`).join(" OR ")})`;
@@ -35,7 +39,12 @@ export function aTexto(raw: string): string {
 }
 
 const monto = (s: string) => Math.round(parseFloat(s.replace(/,/g, "")) * 100) / 100;
-const fecha = (dmy: string) => { const [d, m, y] = dmy.split("/"); return `${y}-${m}-${d}`; };
+const MES: Record<string, string> = { ene: "01", feb: "02", mar: "03", abr: "04", may: "05", jun: "06", jul: "07", ago: "08", sep: "09", set: "09", oct: "10", nov: "11", dic: "12" };
+/** 12/05/2026, 12/05/26 o 12/May/2026 → 2026-05-12 */
+const fecha = (dmy: string) => {
+  const [d, m, y] = dmy.split("/");
+  return `${y.length === 2 ? "20" + y : y}-${/^\d+$/.test(m) ? m.padStart(2, "0") : MES[m.slice(0, 3).toLowerCase()]}-${d.padStart(2, "0")}`;
+};
 const hora = (h?: string) => { if (!h) return ""; const [a, b] = h.split(":"); return `${a.padStart(2, "0")}:${b}`; };
 const limpia = (c: string) => c.replace(/\s+/g, " ").replace(/^[\s.,:;]+|[\s.,:;]+$/g, "").toUpperCase().slice(0, 60);
 
@@ -47,11 +56,31 @@ export function categorizarRegla(comercio: string, tipo = "compra"): string {
   return "otros";
 }
 
-export function parsear(t: string, id: string, asunto = ""): Mov | null {
+const catServicio = (c: string) => { const k = categorizarRegla(c); return k === "otros" ? "servicios" : k; };
+
+/** `llegada` («AAAA-MM-DD HH:MM», hora de México) sólo se usa si el correo no trae fecha. */
+export function parsear(t: string, id: string, asunto = "", llegada = ""): Mov | null {
   const a = asunto.toLowerCase();
   const tl = t.toLowerCase();
   if (a.includes("tarjeta de crédito propias") || a.includes("tarjeta de credito propias")) return null;
-  if (a.includes("referencia de retiro")) return null;
+  if (noEsMovimiento(a)) return null;
+
+  let x = t.match(RX.DOMI)?.groups;
+  if (x) { const c = limpia(x.c); return { id, f: fecha(x.f), m: monto(x.m), tipo: "compra", c, tj: x.tj, cat_auto: catServicio(c), fmt: "P" }; }
+  x = t.match(RX.PAGO)?.groups;
+  if (x && !x.c.toLowerCase().includes("tarjeta de cr")) {
+    const c = limpia("PAGO DE " + x.c);
+    return { id, f: fecha(x.f), h: hora(x.h), m: monto(x.m), tipo: "compra", c, tj: x.tj, cat_auto: catServicio(c), fmt: "I" };
+  }
+  x = t.match(RX.TRANSF2)?.groups;
+  if (x) {
+    const banco = (x.banco || "CUENTA").replace(/\s+/g, " ").replace(/^[\s().,]+|[\s().,]+$/g, "").toUpperCase();
+    const extra: Record<string, string> = { origen: x.origen };
+    if (x.ref) extra.ref = x.ref;
+    return { id, f: fecha(x.f), h: hora(x.h), m: monto(x.m), tipo: "transferencia", c: `${banco} ·${x.dest.slice(-4)}`, tj: x.origen.slice(-4), cat_auto: "transferencias", fmt: "S", extra };
+  }
+  x = t.match(RX.RETIRO2)?.groups;
+  if (x) return { id, f: fecha(x.f), h: hora(x.h), m: monto(x.m), tipo: "retiro", c: "RETIRO EN CAJERO", tj: x.cuenta.slice(-4), cat_auto: "efectivo", fmt: "Q" };
 
   if (a.includes("transferencia") || RX.TRANSF.test(t)) {
     const m = t.match(RX.TRANSF);
@@ -96,6 +125,14 @@ export function parsear(t: string, id: string, asunto = ""): Mov | null {
     return mov;
   }
 
+  if (a.includes("unique points") && llegada) {
+    const u = t.match(RX.UNIQUE)?.groups;
+    if (u) {
+      const c = limpia(u.c);
+      return { id, f: llegada.slice(0, 10), h: llegada.slice(11, 16), m: monto(u.m), tipo: "compra", c, tj: t.match(RX.UNIQUE_TJ)?.[1] || "", cat_auto: categorizarRegla(c), fmt: "U" };
+    }
+  }
+
   const mm = t.match(RX.D_MONTO), mf = t.match(RX.D_FECHA), mc = t.match(RX.D_COMERCIO);
   if (mm?.groups && mf && mc && /compra|cargo|pago/i.test(t)) {
     const tj = t.match(RX.D_TJ);
@@ -104,6 +141,19 @@ export function parsear(t: string, id: string, asunto = ""): Mov | null {
     return mov;
   }
   return null;
+}
+
+/* ── Duplicados: Santander manda a veces dos correos DISTINTOS del mismo movimiento ── */
+/** Orden = cuál se queda. Dos correos del mismo formato siempre son movimientos distintos. */
+export const ORDEN: Record<string, number> = { A: 0, D: 1, C: 2, U: 3, B: 4, T: 0, S: 1, R: 0, Q: 1 };
+const minutos = (h?: string | null) => (h ? +h.slice(0, 2) * 60 + +h.slice(3, 5) : null);
+export function esDuplicado(x: Mov, p: Mov): boolean {
+  if (x.tipo !== p.tipo || x.fmt === p.fmt || x.f !== p.f || Math.abs(x.m - p.m) > 0.004) return false;
+  const a = x.tj || "", b = p.tj || "";
+  if (a && b && !a.endsWith(b) && !b.endsWith(a) && x.fmt !== "U" && p.fmt !== "U") return false;
+  if (x.tipo === "transferencia" && x.c.slice(-4) !== p.c.slice(-4)) return false;
+  const t1 = minutos(x.h), t2 = minutos(p.h);
+  return t1 == null || t2 == null || Math.abs(t1 - t2) <= 5;
 }
 
 /** Llave del diccionario: comercio sin prefijos de pasarela ni números de sucursal. */

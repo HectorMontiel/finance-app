@@ -75,3 +75,42 @@ def test_cifrado_ida_y_vuelta():
     clave = clave_desde_texto(k)
     obj = {"movs": [{"c": "ÑANDÚ", "m": 1.5}]}
     assert descifrar(cifrar(obj, clave), clave) == obj
+
+
+# ── Formatos de dic-2026 y los que antes no se leían (casos reales, sin datos personales) ──
+CB = ("esta compra podría darte hasta $$5.69 MXN de cashback en tu cuenta Santander, si cumple los requisitos. ¡CASH BACK BABY! "
+      "Te informamos que se autorizó una compra con tu tarjeta de crédito terminación: **7531 . Detalle de la operación "
+      "Monto: $94.93 MXN Comercio: FAR GUAD 2828 Fecha y hora: 16/12/2026, 20:54:41 hrs. Cada mes")
+
+
+def test_monto_nunca_es_el_cashback():
+    m = parsear(CB, "n1", "Tu compra ha sido registrada.")
+    assert (m.m, m.c, m.f, m.h, m.tj, m.fmt) == (94.93, "FAR GUAD 2828", "2026-12-16", "20:54", "7531", "C")
+    # si cambian otra vez el diseño y sólo se reconoce el cashback, mejor no leerlo que inventar el monto
+    assert parsear("compra en el comercio OXXO con tu tarjeta, hasta $5.69 MXN de cashback el 16/12/2026", "n2", "Tu compra ha sido registrada.") is None
+
+
+def test_doble_signo_de_pesos():
+    m = parsear("se ha realizado una compra en el comercio NMX*NOVIBET con tu tarjeta de TDC terminación **7531, por un monto de "
+                "$$1,250.00 MXN. El 06/12/2026 a las 02:24:18 hrs.", "n3", "Pago/Compra con Tarjeta Santander")
+    assert (m.m, m.h, m.fmt) == (1250.0, "02:24", "A")
+    t = parsear("realizaste una transferencia de tu cuenta terminación **2468 a la cuenta terminación **9600 en STP . Detalle de la "
+                "operación Importe: $$100.00 MXP MXN Fecha: 05/12/2026 Hora: 13:06 hrs hrs. Referencia: 7439931", "n4", "Confirmación de transferencia")
+    assert (t.m, t.c, t.tj, t.f, t.h) == (100.0, "STP ·9600", "2468", "2026-12-05", "13:06")
+
+
+def test_formatos_que_no_se_leian():
+    s = parsear("Le informamos que recibimos su solicitud para realizar una transferencia, de su cuenta terminación 2468 , a la cuenta "
+                "terminación 6420 en BANAMEX por un importe de $ 90.00 el 20/Ene/2026 a las 09:50 , con la referencia 9634124 .", "n5",
+                "Notificación Transferencia Interbancaria a través de SuperMóvil.")
+    assert (s.tipo, s.m, s.c, s.f, s.h, s.tj) == ("transferencia", 90.0, "BANAMEX ·6420", "2026-01-20", "09:50", "2468")
+    p = parsear("Le informamos que el 30/11/2026 se realizó con éxito el cobro de su domiciliación del servicio PROCREDIT - FINANZIA, S. A. "
+                "DE C. V. con cargo a su medio de pago Santander terminación *********750 , por un monto de $5,105.85 pesos.", "n6", "Notificacion por cargo exitoso")
+    assert (p.tipo, p.m, p.f, p.cat) == ("compra", 5105.85, "2026-11-30", "servicios")
+    r = parsear("Te informamos que se realizó un retiro de efectivo sin tarjeta de tu cuenta terminación 2468, por un monto de $$200.00 MXN. "
+                "Detalle de la operación ATM: X99663 Fecha: 19/12/26 Hora: 23:24:44 hrs.", "n7", "Notificación de retiro de efectivo sin tarjeta.")
+    assert (r.tipo, r.m, r.f, r.h) == ("retiro", 200.0, "2026-12-19", "23:24")
+    viejo = parsear("Le informamos que el 19/12/2026 a las 23:24 hrs. se realizó un retiro de efectivo sin tarjeta por la cantidad de $200.00 "
+                    "pesos de su cuenta terminación 750 .", "n8", "NOTIFICACION DE RETIRO SIN TARJETA EN ATM.")
+    assert len(quitar_duplicados([r.a_dict(), viejo.a_dict()])) == 1
+    assert parsear("no pudo efectuarse por FONDOS INSUFICIENTES por un monto de $5,198.86 pesos", "n9", "Notificacion por cargo fallido") is None

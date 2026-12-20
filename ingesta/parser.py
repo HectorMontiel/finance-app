@@ -19,7 +19,8 @@ from dataclasses import dataclass, field, asdict
 
 from ingesta.categorias import categorizar
 
-_MONTO = r"\$\s*([\d,]+(?:\.\d{1,2})?)"
+_MONTO = r"\$[\s$]*([\d,]+(?:\.\d{1,2})?)"
+_MES = {"ene": 1, "feb": 2, "mar": 3, "abr": 4, "may": 5, "jun": 6, "jul": 7, "ago": 8, "sep": 9, "set": 9, "oct": 10, "nov": 11, "dic": 12}
 
 
 def _monto(s: str) -> float:
@@ -27,8 +28,13 @@ def _monto(s: str) -> float:
 
 
 def _fecha(dmy: str) -> str:
+    """12/05/2026, 12/05/26 o 12/May/2026 → 2026-05-12."""
     d, m, y = dmy.split("/")
-    return f"{y}-{m}-{d}"
+    if not m.isdigit():
+        m = str(_MES[m[:3].lower()])
+    if len(y) == 2:
+        y = "20" + y
+    return f"{y}-{int(m):02d}-{int(d):02d}"
 
 
 def a_texto(raw: str) -> str:
@@ -65,8 +71,8 @@ _A = re.compile(
     re.I,
 )
 _C = re.compile(
-    r"terminaci[oó]n:?\s*\**\s*(?P<tj>\d{3,4})\s*\.?\s*Monto:\s*" + _MONTO + r"\s*(?P<mon>MXN|USD|EUR)?"
-    r"\s*Comercio:\s*(?P<c>.+?)\s+Fecha y hora:\s*(?P<f>\d{2}/\d{2}/\d{4})\s+(?P<h>\d{1,2}:\d{2})",
+    r"terminaci[oó]n:?\s*\**\s*(?P<tj>\d{3,4})\b[^$]{0,80}?Monto:\s*" + _MONTO + r"\s*(?P<mon>MXN|USD|EUR)?"
+    r"\s*Comercio:\s*(?P<c>.+?)\s+Fecha y hora:\s*(?P<f>\d{2}/\d{2}/\d{4}),?\s+(?P<h>\d{1,2}:\d{2})",
     re.I,
 )
 # Formato C viejo (2025): «ganarás $16.32 MXN de cashback en tu Cuenta Santander 7531 $1,632.30 MXN
@@ -90,22 +96,22 @@ _B = re.compile(
     re.I,
 )
 # Formato viejo genérico: «...compra ... $X MXN ... comercio ... dd/mm/aaaa»
-_D_MONTO = re.compile(_MONTO + r"\s*MXN", re.I)
+_D_MONTO = re.compile(_MONTO + r"\s*MXN(?!\s*de\s*cashback)", re.I)
 _D_FECHA = re.compile(r"(\d{2}/\d{2}/\d{4})(?:\s+(?:a las\s+)?(\d{1,2}:\d{2}))?")
 _D_TJ = re.compile(r"terminaci[oó]n:?\s*\**\s*(\d{3,4})", re.I)
 _D_COMERCIO = re.compile(r"(?:comercio|establecimiento)[:\s]+(.{3,60}?)\s+(?:con tu|por un|Fecha|\.|,)", re.I)
 
 # ── Transferencias, depósitos y retiros ───────────────────────────────────── #
 _TRANSF = re.compile(
-    r"transferencia de tu cuenta terminaci[oó]n\s*(?P<origen>\d+)\s+a la cuenta terminaci[oó]n\s*(?P<dest>\d+)"
-    r"(?:\s+en\s+(?P<banco>.+?))?\s*\.\s*Detalles.*?Importe:\s*" + _MONTO + r"\s*MX[NP]?"
+    r"transferencia de tu cuenta terminaci[oó]n\s*\**\s*(?P<origen>\d+)\s+a la cuenta terminaci[oó]n\s*\**\s*(?P<dest>\d+)"
+    r"(?:\s+en\s+(?P<banco>.+?))?\s*\.\s*Detalles?.*?Importe:\s*" + _MONTO + r"\s*MX[NP]?"
     r".*?Fecha:\s*(?P<f>\d{2}/\d{2}/\d{4})(?:\s*Hora:\s*(?P<h>\d{1,2}:\d{2}))?"
     r"(?:.*?Referencia:\s*(?P<ref>\S+))?",
     re.I,
 )
 _TRANSF_CONCEPTO = re.compile(r"Concepto(?: de pago)?:\s*(.+?)\s+(?:Referencia|Clave|¿No|Fecha)", re.I)
 _DEPOSITO = re.compile(
-    r"abono por\s*" + _MONTO + r"\s*MX[NP]?\s*a tu cuenta terminaci[oó]n\s*(?P<cuenta>\d+)"
+    r"abono por\s*" + _MONTO + r"\s*MX[NP]?\s*a tu cuenta terminaci[oó]n\s*\**\s*(?P<cuenta>\d+)"
     r".*?Fecha:\s*(?P<f>\d{2}/\d{2}/\d{4})(?:\s*Hora:\s*(?P<h>\d{1,2}:\d{2}))?",
     re.I,
 )
@@ -118,6 +124,36 @@ _RETIRO = re.compile(
     r".*?cantidad de\s*" + _MONTO + r".*?cuenta terminaci[oó]n\s*(?P<cuenta>\d+)",
     re.I,
 )
+
+# Transferencias de SuperMóvil (hasta jul-2026): «realizar una transferencia, de su cuenta terminación
+# 2468 , a la cuenta terminación 6420 en BANAMEX por un importe de $ 90.00 el 20/Ene/2026 a las 09:50»
+_TRANSF2 = re.compile(
+    r"realizar una transferencia,?\s*de su cuenta terminaci[oó]n\s*\**\s*(?P<origen>\d+)\s*,?\s*a (?:la|su) [^$]{0,40}?terminaci[oó]n\s*\**\s*(?P<dest>\d+)"
+    r"\s*,?(?:\s*(?:en|de)\s+(?P<banco>[^$]+?))?\s*,?\s*por un importe de\s*" + _MONTO
+    + r"[^/]{0,20}?\s*,?\s*el\s+(?P<f>\d{1,2}/\w{2,10}/\d{2,4})\s+a las\s+(?P<h>\d{1,2}:\d{2})(?:.{0,30}?referencia\s*(?P<ref>\d+))?",
+    re.I,
+)
+# Cargos domiciliados (créditos, seguros, servicios)
+_DOMI = re.compile(
+    r"el\s+(?P<f>\d{2}/\d{2}/\d{4})\s+se realiz[oó] con [eé]xito el cobro de su domiciliaci[oó]n del servicio\s+(?P<c>.+?)\s+con cargo a"
+    r".{0,60}?terminaci[oó]n\s*\**\s*(?P<tj>\d{3,4})\s*,?\s*por un monto de\s*" + _MONTO,
+    re.I,
+)
+# Pago de impuestos o servicios desde SuperNet / SuperMóvil
+_PAGO = re.compile(
+    r"realizar el pago de\s+(?P<c>.+?)\s*,\s*con cargo a su cuenta.{0,30}?terminaci[oó]n\s*\**\s*(?P<tj>\d{3,4})\s*,?\s*por un (?:importe|monto) de\s*"
+    + _MONTO + r"\s*,?\s*el\s+(?P<f>\d{1,2}/\w{2,10}/\d{2,4})\s+a las\s+(?P<h>\d{1,2}:\d{2})",
+    re.I,
+)
+# Retiro en cajero, con o sin tarjeta: «…de tu cuenta terminación 2468, por un monto de $$200.00 MXN … Fecha: 19/12/26 Hora: 23:24:44»
+_RETIRO2 = re.compile(
+    r"retiro de efectivo(?: sin tarjeta)? de tu (?:cuenta|tarjeta) terminaci[oó]n\s*\**\s*(?P<cuenta>\d{3,4})\s*,?\s*por un monto de\s*"
+    + _MONTO + r".*?Fecha:\s*(?P<f>\d{2}/\d{2}/\d{2,4})\s*Hora:\s*(?P<h>\d{1,2}:\d{2})",
+    re.I,
+)
+# Tarjeta Unique Rewards: no trae fecha; se usa la de llegada del correo
+_UNIQUE = re.compile(r"se autoriz[oó] una compra en\s+(?P<c>.+?)\s+por un monto de\s*" + _MONTO + r"\s*(?P<mon>MXN|M\.N\.|USD|EUR)?", re.I)
+_UNIQUE_TJ = re.compile(r"terminaci[oó]n:?\s*\**\s*(\d{4})", re.I)
 
 
 def _hora(h: str | None) -> str:
@@ -132,8 +168,11 @@ def _limpia_comercio(c: str) -> str:
     return c.upper()[:60]
 
 
-def parsear(texto: str, msg_id: str, asunto: str = "") -> Movimiento | None:
-    """Convierte el texto de un correo en un Movimiento, o None si no es uno."""
+def parsear(texto: str, msg_id: str, asunto: str = "", llegada: str = "") -> Movimiento | None:
+    """Convierte el texto de un correo en un Movimiento, o None si no es uno.
+
+    `llegada` («AAAA-MM-DD HH:MM», hora de México) sólo se usa si el correo no trae fecha.
+    """
     t = texto
     a = asunto.lower()
 
@@ -141,6 +180,32 @@ def parsear(texto: str, msg_id: str, asunto: str = "") -> Movimiento | None:
         return None
     if "referencia de retiro" in a:
         return None  # sólo se generó la referencia; el retiro llega en otro correo
+    if "cargo fallido" in a:
+        return None  # no se cobró
+
+    m = _DOMI.search(t)
+    if m:
+        c = _limpia_comercio(m["c"])
+        return Movimiento(id=msg_id, f=_fecha(m["f"]), m=_monto(m.group(_primer_monto(m))), tipo="compra", c=c,
+                          tj=m["tj"], cat=_cat_servicio(c), fmt="P")
+    m = _PAGO.search(t)
+    if m and "tarjeta de cr" not in m["c"].lower():
+        c = _limpia_comercio("PAGO DE " + m["c"])
+        return Movimiento(id=msg_id, f=_fecha(m["f"]), h=_hora(m["h"]), m=_monto(m.group(_primer_monto(m))), tipo="compra",
+                          c=c, tj=m["tj"], cat=_cat_servicio(c), fmt="I")
+    m = _TRANSF2.search(t)
+    if m:
+        banco = re.sub(r"\s+", " ", m["banco"] or "CUENTA").strip(" ().,").upper()
+        extra = {"origen": m["origen"]}
+        if m["ref"]:
+            extra["ref"] = m["ref"]
+        return Movimiento(id=msg_id, f=_fecha(m["f"]), h=_hora(m["h"]), m=_monto(m.group(_primer_monto(m))),
+                          tipo="transferencia", c=f"{banco} ·{m['dest'][-4:]}", tj=m["origen"][-4:],
+                          cat="transferencias", fmt="S", extra=extra)
+    m = _RETIRO2.search(t)
+    if m:
+        return Movimiento(id=msg_id, f=_fecha(m["f"]), h=_hora(m["h"]), m=_monto(m.group(_primer_monto(m))),
+                          tipo="retiro", c="RETIRO EN CAJERO", tj=m["cuenta"][-4:], cat="efectivo", fmt="Q")
 
     if "transferencia" in a or _TRANSF.search(t):
         m = _TRANSF.search(t)
@@ -201,6 +266,15 @@ def parsear(texto: str, msg_id: str, asunto: str = "") -> Movimiento | None:
             mov.cat = categorizar(mov.c)
             return mov
 
+    if "unique points" in a and llegada:
+        m = _UNIQUE.search(t)
+        if m:
+            tj = _UNIQUE_TJ.search(t)
+            mov = Movimiento(id=msg_id, f=llegada[:10], h=llegada[11:16], m=_monto(m.group(_primer_monto(m))), tipo="compra",
+                             c=_limpia_comercio(m["c"]), tj=tj.group(1) if tj else "", fmt="U")
+            mov.cat = categorizar(mov.c)
+            return mov
+
     # Formato genérico (correos viejos)
     mm, mf, mc = _D_MONTO.search(t), _D_FECHA.search(t), _D_COMERCIO.search(t)
     if mm and mf and mc and re.search(r"compra|cargo|pago", t, re.I):
@@ -211,6 +285,11 @@ def parsear(texto: str, msg_id: str, asunto: str = "") -> Movimiento | None:
         mov.cat = categorizar(mov.c)
         return mov
     return None
+
+
+def _cat_servicio(c: str) -> str:
+    cat = categorizar(c)
+    return "servicios" if cat == "otros" else cat
 
 
 def _primer_monto(m: re.Match) -> int:
@@ -230,40 +309,36 @@ def _minutos(h: str) -> int | None:
     return int(hh) * 60 + int(mm)
 
 
+# Santander manda a veces dos correos DISTINTOS del mismo movimiento. Orden = cuál se queda.
+ORDEN = {"A": 0, "D": 1, "C": 2, "U": 3, "B": 4, "T": 0, "S": 1, "R": 0, "Q": 1}
+
+
+def es_duplicado(x: dict, p: dict) -> bool:
+    """¿x y p (de formatos distintos) son el mismo movimiento? Mismo tipo, día, monto, cuenta y ±5 min."""
+    if x["tipo"] != p["tipo"] or x.get("fmt") == p.get("fmt") or x["f"] != p["f"] or round(x["m"], 2) != round(p["m"], 2):
+        return False
+    a, b = x.get("tj", ""), p.get("tj", "")
+    if a and b and not (a.endswith(b) or b.endswith(a)) and "U" not in (x.get("fmt"), p.get("fmt")):
+        return False
+    if x["tipo"] == "transferencia" and x["c"][-4:] != p["c"][-4:]:
+        return False
+    t1, t2 = _minutos(x.get("h", "")), _minutos(p.get("h", ""))
+    return t1 is None or t2 is None or abs(t1 - t2) <= 5
+
+
 def quitar_duplicados(movs: list[dict]) -> list[dict]:
-    """
-    Santander avisa algunas compras dos o tres veces con correos distintos
-    (A «Pago/Compra», C «cashback», B «por encima del límite»). Dos correos del
-    MISMO formato siempre son compras distintas (dos apuestas de $50 en 3 min son
-    dos compras). Un C o B se descarta si ya hay un A (o C) con la misma fecha,
-    monto y tarjeta a ±3 minutos (B no trae hora: basta el día).
-    """
-    prioridad = {"A": 0, "D": 1, "C": 2, "B": 3}
-    compras = sorted((x for x in movs if x["tipo"] == "compra"),
-                     key=lambda x: (prioridad.get(x.get("fmt", "A"), 9), x["f"], x.get("h", "")))
-    otros = [x for x in movs if x["tipo"] != "compra"]
+    """Dos correos del MISMO formato siempre son movimientos distintos (dos apuestas de $50 en
+    3 min son dos compras); de formatos distintos, cada uno tapa a lo más uno de cada formato."""
     quedan: list[dict] = []
     idx: dict[tuple, list[dict]] = {}
-    for x in compras:
-        clave = (x["f"], round(x["m"], 2), x.get("tj", ""))
-        previos = idx.setdefault(clave, [])
-        fx = x.get("fmt", "A")
-        dup = None
-        if fx in ("C", "B"):
-            for p in previos:
-                if p.get("fmt") == fx or p.get("_tap" + fx):
-                    continue
-                t1, t2 = _minutos(x.get("h", "")), _minutos(p.get("h", ""))
-                if t1 is None or t2 is None or abs(t1 - t2) <= 3:
-                    dup = p
-                    break
+    tapados: set[tuple] = set()
+    for x in sorted(movs, key=lambda x: (ORDEN.get(x.get("fmt", "A"), 9), x["f"], x.get("h", ""))):
+        previos = idx.setdefault((x["tipo"], x["f"], round(x["m"], 2)), [])
+        dup = next((q for q in previos if es_duplicado(x, q) and (q["id"], x.get("fmt")) not in tapados), None)
         if dup is not None:
-            dup["_tap" + fx] = True       # cada A tapa a lo más un C y un B
+            tapados.add((dup["id"], x.get("fmt")))
             dup.setdefault("dup", []).append(x["id"])
             continue
         previos.append(x)
         quedan.append(x)
-    for x in quedan:
-        x.pop("_tapC", None)
-        x.pop("_tapB", None)
-    return sorted(quedan + otros, key=lambda x: (x["f"], x.get("h", "")), reverse=True)
+    return sorted(quedan, key=lambda x: (x["f"], x.get("h", "")), reverse=True)

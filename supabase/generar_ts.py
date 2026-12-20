@@ -23,7 +23,8 @@ def js(rx) -> str:
 
 
 nombres = ["_A", "_C", "_C2", "_C3", "_B", "_D_MONTO", "_D_FECHA", "_D_TJ", "_D_COMERCIO", "_TRANSF",
-           "_TRANSF_CONCEPTO", "_DEPOSITO", "_DEP_BANCO", "_DEP_ORIGEN", "_DEP_ORDENANTE", "_DEP_CONCEPTO", "_RETIRO"]
+           "_TRANSF_CONCEPTO", "_DEPOSITO", "_DEP_BANCO", "_DEP_ORIGEN", "_DEP_ORDENANTE", "_DEP_CONCEPTO", "_RETIRO",
+           "_TRANSF2", "_DOMI", "_PAGO", "_RETIRO2", "_UNIQUE", "_UNIQUE_TJ"]
 patrones = {n.strip("_"): js(getattr(parser, n)) for n in nombres}
 reglas = [[p, c] for p, c in categorias._REGLAS]
 

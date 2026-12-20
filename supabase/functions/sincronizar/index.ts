@@ -2,7 +2,7 @@
 // - Con la sesión del usuario: procesa una tanda suya y dice cuántos faltan (la app repite hasta 0).
 // - Con la cabecera x-cron: recorre a todos los usuarios con Gmail conectado (lo nuevo de cada uno).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { CORS, type Mov, aTexto, categorizarRegla, claveDe, consultaGmail, descifrarTexto, json, parsear } from "../_comun/finanzas.ts";
+import { CORS, type Mov, ORDEN, aTexto, categorizarRegla, claveDe, consultaGmail, descifrarTexto, esDuplicado, json, noEsMovimiento, parsear } from "../_comun/finanzas.ts";
 
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const sb = createClient(URL_SB, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -67,8 +67,8 @@ function cuerpo(payload: any): string {
   return textos.sort((a, b) => b.length - a.length)[0] || "";
 }
 
-async function traer(at: string, ids: string[]): Promise<{ id: string; asunto: string; texto: string }[]> {
-  const out: { id: string; asunto: string; texto: string }[] = [];
+async function traer(at: string, ids: string[]): Promise<{ id: string; asunto: string; texto: string; llegada: string }[]> {
+  const out: { id: string; asunto: string; texto: string; llegada: string }[] = [];
   const cola = [...ids];
   await Promise.all(Array.from({ length: 4 }, async () => {
     while (cola.length) {
@@ -76,23 +76,13 @@ async function traer(at: string, ids: string[]): Promise<{ id: string; asunto: s
       try {
         const m = await gmail(at, `messages/${id}?format=full`);
         const asunto = (m.payload?.headers || []).find((h: any) => h.name.toLowerCase() === "subject")?.value || "";
-        out.push({ id, asunto, texto: cuerpo(m.payload) });
+        // Hora de México (UTC−6, sin horario de verano)
+        const llegada = new Date(Number(m.internalDate) - 6 * 36e5).toISOString().slice(0, 16).replace("T", " ");
+        out.push({ id, asunto, texto: cuerpo(m.payload), llegada });
       } catch { /* se reintenta en la siguiente pasada */ }
     }
   }));
   return out;
-}
-
-/* ── Duplicados entre formatos (A tapa a C y B del mismo pago) ──────────── */
-const minutos = (h?: string) => (h ? +h.slice(0, 2) * 60 + +h.slice(3, 5) : null);
-function duplicadoDe(x: Mov, previos: Mov[]): Mov | null {
-  if (x.fmt !== "C" && x.fmt !== "B") return null;
-  for (const p of previos) {
-    if (p.fmt === x.fmt || p.f !== x.f || p.m !== x.m || (p.tj || "") !== (x.tj || "")) continue;
-    const a = minutos(x.h), b = minutos(p.h);
-    if (a == null || b == null || Math.abs(a - b) <= 3) return p;
-  }
-  return null;
 }
 
 /* ── Diccionario automático ─────────────────────────────────────────────── */
@@ -207,10 +197,11 @@ async function repasoNocturno() {
 }
 
 /* ── Un usuario ─────────────────────────────────────────────────────────── */
+/** Los «no» (correo de dinero que no se entendió) no cuentan como vistos: se reintentan. */
 async function todosLosVistos(uid: string): Promise<Set<string>> {
   const s = new Set<string>();
   for (let desde = 0; ; desde += 1000) {
-    const { data } = await sb.from("correos").select("msg_id").eq("user_id", uid).range(desde, desde + 999);
+    const { data } = await sb.from("correos").select("msg_id").eq("user_id", uid).neq("estado", "no").order("msg_id").range(desde, desde + 999);
     for (const d of data || []) s.add(d.msg_id);
     if (!data || data.length < 1000) break;
   }
@@ -235,25 +226,36 @@ async function sincronizarUsuario(uid: string, lote: number) {
 
   const movs: Mov[] = [];
   const estados: { user_id: string; msg_id: string; estado: string }[] = [];
+  // Algunos correos dan sólo 3 dígitos de la cuenta («750»): se completan con tus cuentas conocidas.
+  const { data: ctas } = await sb.from("movimientos").select("tj").eq("user_id", uid).in("tipo", ["transferencia", "deposito"]).order("f", { ascending: false }).limit(500);
+  const cuentas = [...new Set((ctas || []).map((x) => x.tj as string).filter((x) => x?.length === 4))];
+  let sinLeer = 0;
   for (const c of correos) {
-    const m = parsear(c.texto, c.id, c.asunto);
-    if (!m) { estados.push({ user_id: uid, msg_id: c.id, estado: "no" }); continue; }
+    const m = parsear(c.texto, c.id, c.asunto, c.llegada);
+    if (!m) {
+      const aposta = noEsMovimiento(c.asunto);
+      if (!aposta) sinLeer++;
+      estados.push({ user_id: uid, msg_id: c.id, estado: aposta ? "ignorado" : "no" });
+      continue;
+    }
+    if (m.tj?.length === 3) m.tj = cuentas.find((x) => x.endsWith(m.tj!)) || m.tj;
     m.clave = claveDe(m);
     movs.push(m);
   }
-  // Duplicados contra lo ya guardado de esos días y dentro de la tanda (A primero)
-  const fechas = [...new Set(movs.filter((m) => m.tipo === "compra").map((m) => m.f))];
+  // Duplicados contra lo ya guardado de esos días y dentro de la tanda
+  const fechas = [...new Set(movs.map((m) => m.f))];
   const previos: Mov[] = [];
-  for (let i = 0; i < fechas.length; i += 100) {
-    const { data } = await sb.from("movimientos").select("id,f,h,m,tj,fmt").eq("user_id", uid).eq("tipo", "compra").in("f", fechas.slice(i, i + 100));
-    for (const d of data || []) previos.push({ ...d, m: Number(d.m), tipo: "compra", c: "" } as Mov);
+  for (let i = 0; i < fechas.length; i += 50) {
+    const { data } = await sb.from("movimientos").select("id,f,h,m,tj,fmt,tipo,c,extra").eq("user_id", uid).in("f", fechas.slice(i, i + 50)).limit(1000);
+    for (const d of data || []) previos.push({ ...d, m: Number(d.m) } as Mov);
   }
-  const orden = { A: 0, D: 1, C: 2, B: 3 } as Record<string, number>;
-  movs.sort((a, b) => (orden[a.fmt || "A"] ?? 9) - (orden[b.fmt || "A"] ?? 9));
+  movs.sort((a, b) => (ORDEN[a.fmt || "A"] ?? 9) - (ORDEN[b.fmt || "A"] ?? 9));
   const guardar: Mov[] = [];
+  const tapados = new Set<string>();
   for (const m of movs) {
-    if (m.tipo === "compra" && duplicadoDe(m, previos)) { estados.push({ user_id: uid, msg_id: m.id, estado: "dup" }); continue; }
-    if (m.tipo === "compra") previos.push(m);
+    const p = previos.find((q) => esDuplicado(m, q) && !tapados.has(q.id + m.fmt));
+    if (p) { tapados.add(p.id + m.fmt); estados.push({ user_id: uid, msg_id: m.id, estado: "dup" }); continue; }
+    previos.push(m);
     guardar.push(m);
     estados.push({ user_id: uid, msg_id: m.id, estado: "ok" });
   }
@@ -263,10 +265,10 @@ async function sincronizarUsuario(uid: string, lote: number) {
     const { error } = await sb.from("movimientos").upsert(filas, { onConflict: "user_id,id", ignoreDuplicates: true });
     if (error) throw new Error(error.message);
   }
-  if (estados.length) await sb.from("correos").upsert(estados, { onConflict: "user_id,msg_id", ignoreDuplicates: true });
+  if (estados.length) await sb.from("correos").upsert(estados, { onConflict: "user_id,msg_id" });
 
   const pendientes = Math.max(0, nuevos.length - correos.length);
-  const cambios: Record<string, unknown> = { ultima_sync: new Date().toISOString(), sync_pendientes: pendientes, sync_estado: "ok", gmail_conectado: true };
+  const cambios: Record<string, unknown> = { ultima_sync: new Date().toISOString(), sync_pendientes: pendientes, sync_estado: sinLeer ? `sin_leer:${sinLeer}` : "ok", gmail_conectado: true };
   if (dias === null && pendientes === 0) cambios.historial_completo = true;
   await sb.from("perfiles").update(cambios).eq("user_id", uid);
   return { nuevos: guardar.length, pendientes, revisados: correos.length, total_correos: ids.length };

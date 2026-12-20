@@ -1293,6 +1293,8 @@ function analisisTendencias() {
 /* ── Alertas y oportunidades ────────────────────────────────────────────── */
 function calcularAlertas() {
   const out = [];
+  const sinLeer = +((E.perfil && E.perfil.sync_estado) || '').split('sin_leer:')[1] || 0;
+  if (sinLeer) out.push({ nivel: 'mal', icono: 'i-alerta', titulo: `${sinLeer} ${sinLeer === 1 ? 'correo' : 'correos'} de Santander sin entender`, texto: 'Puede que el banco haya cambiado su formato. No se inventó ningún monto: quedan pendientes y se reintentan solos.' });
   const hace60 = iso(sumaDias(hoy(), -60));
   const compras = E.movs.filter((m) => m.tipo === 'compra' && esGasto(m));
   // 1) Posibles cargos dobles: mismo comercio y monto a menos de 30 min
