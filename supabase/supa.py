@@ -4,7 +4,7 @@
     python supabase/supa.py desplegar <funcion> [--verify-jwt]
     python supabase/supa.py secreto NOMBRE   (lee el valor de la entrada estándar)
 
-Necesita SUPABASE_ACCESS_TOKEN en el entorno. El ref está en SUPABASE_REF.txt.
+Necesita SUPABASE_TOKEN_FINANZAS (o SUPABASE_ACCESS_TOKEN) en el entorno. El ref está en SUPABASE_REF.txt.
 """
 import json
 import os
@@ -16,7 +16,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 REF = (RAIZ / "SUPABASE_REF.txt").read_text().strip()
-H = {"Authorization": "Bearer " + os.environ["SUPABASE_ACCESS_TOKEN"], "User-Agent": "mis-finanzas"}
+H = {"Authorization": "Bearer " + (os.environ.get("SUPABASE_TOKEN_FINANZAS") or os.environ["SUPABASE_ACCESS_TOKEN"]), "User-Agent": "mis-finanzas"}
 
 
 def pedir(ruta, datos=None, metodo="GET", tipo="application/json"):
