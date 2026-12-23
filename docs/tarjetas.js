@@ -3,6 +3,8 @@
 
 /* ── Qué devuelve cada producto (se revisa a mano; «visto» = fecha de la fuente) ──────────────
    Los porcentajes de LikeU se comprobaron además con los avisos reales de compra (dic-2026). */
+// Como `o[k] ||= v`, que los Chrome y Safari anteriores a 2020 no entienden.
+const crea = (o, k, v) => o[k] || (o[k] = v);
 const PRODUCTOS = {
   likeu: { n: 'LikeU', banco: 'Santander', tipo: 'Crédito', color: 'rojo', santander: true,
     tasas: { farmacias: 6, restaurantes: 5, telecom: 4, super: 1 }, tope: 500, visto: 'mar 2026',
@@ -176,7 +178,7 @@ function porque(r, giro) {
 /* Compras que habrían dado cashback con otra de tus tarjetas */
 function cashbackPerdido(desde) {
   const F = misTarjetas().filter((x) => x.prod !== 'cuenta'), tasas = {};
-  const t = (f, g) => (tasas[f.tj + g] ??= tasaReal(f, g).tasa);
+  const t = (f, g) => (f.tj + g in tasas ? tasas[f.tj + g] : (tasas[f.tj + g] = tasaReal(f, g).tasa));
   let total = 0, n = 0;
   for (const m of E.movs) {
     if (m.f < desde || m.tipo !== 'compra' || cbDe(m) || !esGasto(m)) continue;

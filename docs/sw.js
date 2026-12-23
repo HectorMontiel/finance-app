@@ -1,6 +1,6 @@
 // Mis Finanzas — funciona sin red con lo último que bajó.
-const V = 'mf-20';
-const BASE = ['./', 'index.html', 'app.css?v=20', 'tarjetas.js?v=20', 'cartera.js?v=20', 'extras.js?v=20', 'informe.js?v=20', 'explorar.js?v=20', 'asesor.js?v=20', 'conectar.js?v=20', 'plan.js?v=20', 'grupos.js?v=20', 'demo.js?v=20', 'entrar.js?v=20', 'importar.js?v=20', 'fuentes/funnel.woff2', 'app.js?v=20', 'vendor/supabase.js?v=20', 'icono.svg?v=20', 'icono-180.png?v=20', 'manifest.webmanifest', 'instalar.html', 'instalar.js?v=20'];
+const V = 'mf-21';
+const BASE = ['./', 'index.html', 'app.css?v=21', 'tarjetas.js?v=21', 'cartera.js?v=21', 'extras.js?v=21', 'informe.js?v=21', 'explorar.js?v=21', 'asesor.js?v=21', 'conectar.js?v=21', 'plan.js?v=21', 'grupos.js?v=21', 'demo.js?v=21', 'entrar.js?v=21', 'importar.js?v=21', 'fuentes/funnel.woff2', 'app.js?v=21', 'vendor/supabase.js?v=21', 'icono.svg?v=21', 'icono-180.png?v=21', 'manifest.webmanifest', 'instalar.html', 'instalar.js?v=21'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(V).then((c) => c.addAll(BASE.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));

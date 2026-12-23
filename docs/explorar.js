@@ -193,7 +193,7 @@ function planMeses() {
   if (!P.length && D) return `<div class="tarjeta ex-cima"><div class="ex-total"><small>Te falta pagar</small><b class="num" data-cuenta>${fmt(debe)}</b>${debe ? `<small>Terminas en ${esc(fMes(mesDe(DH.map((x) => x.fin).sort().pop())))}</small>` : ''}</div></div>${D}<button class="btn ancho" style="margin-top:12px" data-acc="nuevoMsi">Agregar una compra a meses</button>`;
   if (!P.length) return `<div class="tarjeta">${vacio('i-calendario', 'No debes nada a meses', 'Si compraste algo a meses, abre ese movimiento y toca cuántos. Así no cuenta todo de golpe.')}<button class="btn primario ancho" data-acc="nuevoMsi">Agregar una compra a meses</button><button class="btn ancho" style="margin-top:8px" data-acc="nuevaDeuda">Agregar un préstamo</button></div>`;
   const todas = [...E.movs, ...E.msiFut].filter((m) => m.msi), kH = mesDe(iso(hoy())), falta = P.reduce((a, p) => a + p.falta, debe), fin = [P[P.length - 1].fin, ...DH.map((x) => x.fin)].sort().pop(), porMes = {};
-  for (const m of todas) if (mesDe(m.f) >= kH) (porMes[mesDe(m.f)] ||= []).push(m);
+  for (const m of todas) if (mesDe(m.f) >= kH) crea(porMes, mesDe(m.f), []).push(m);
   const K = Object.keys(porMes).sort(), max = Math.max(1, ...K.map((k) => suma(porMes[k]))), sel = K.includes(E.msiMes) ? E.msiMes : K[0];
   return `<div class="tarjeta ex-cima"><div class="ex-total"><small>Te falta pagar</small><b class="num" data-cuenta>${fmt(falta)}</b><small>Terminas en ${esc(fMes(mesDe(fin)))}</small></div></div>
     <div class="seccion"><h2>${D ? 'Tus compras a meses' : 'Mes por mes'}</h2></div>

@@ -40,7 +40,7 @@ function cerrarCandado() {
   if (!datosCandado() || $('#candado')) return;
   const d = document.createElement('div');
   d.id = 'candado'; d.className = 'candado'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Mis Finanzas está con candado');
-  d.innerHTML = `<div><img class="logo" src="icono.svg?v=20" alt=""><h1>Hola${miNombre() ? `, ${esc(miNombre().split(' ')[0])}` : ''}</h1><button class="btn primario ancho" data-acc="abrirCandado">${ic('i-candado')}Abrir con ${LLAVE}</button><p id="cdError" class="texto-2 peq" role="alert"></p><button class="btn ancho liso" data-acc="cerrarSesion">Cerrar sesión</button></div>`;
+  d.innerHTML = `<div><img class="logo" src="icono.svg?v=21" alt=""><h1>Hola${miNombre() ? `, ${esc(miNombre().split(' ')[0])}` : ''}</h1><button class="btn primario ancho" data-acc="abrirCandado">${ic('i-candado')}Abrir con ${LLAVE}</button><p id="cdError" class="texto-2 peq" role="alert"></p><button class="btn ancho liso" data-acc="cerrarSesion">Cerrar sesión</button></div>`;
   document.documentElement.classList.add('con-candado'); document.body.append(d);
 }
 async function abrirCandado() {
@@ -68,7 +68,7 @@ document.addEventListener('visibilitychange', () => {
 
 /* ── Categorías propias ─────────────────────────────────────────────────── */
 let catsBase = null, catsPuestas = '';
-const deBase = () => (catsBase ||= Object.keys(CATS)), COLORES_CAT = ['#e34948', '#eb6834', '#d99400', '#6b8e23', '#1baf7a', '#0e9bb5', '#2a78d6', '#6250d6', '#e0679a', '#a0662b'];
+const deBase = () => (catsBase = catsBase || Object.keys(CATS)), COLORES_CAT = ['#e34948', '#eb6834', '#d99400', '#6b8e23', '#1baf7a', '#0e9bb5', '#2a78d6', '#6250d6', '#e0679a', '#a0662b'];
 /* Se suman a las de siempre con su color y el dibujo que elegiste; así toda la app las trata igual. */
 function ponerCats() {
   const base = deBase(), s0 = JSON.stringify(E.aj.cats || []);
@@ -145,7 +145,7 @@ const conRecordatorios = () => leer('mf_recordar') === '1' && 'Notification' in 
 /* Lo que se va a recordar en los próximos 40 días. Es lo único que se sube para esto. */
 function hacerAgenda() {
   const h = iso(hoy()), fin = iso(sumaDias(hoy(), 40)), dias = {};
-  const pon = (f, t) => { const a = iso(sumaDias(fecha(f), -1)); if (a >= h) (dias[a] ||= []).push(t); };
+  const pon = (f, t) => { const a = iso(sumaDias(fecha(f), -1)); if (a >= h) crea(dias, a, []).push(t); };
   for (const c of cargosPrevistos(h, fin)) if (c.f > h) pon(c.f, `${c.nombre} ${fmtMX.format(Math.round(c.monto))}`);
   const P = pagosDeTarjeta(fin).map((x) => ({ a: iso(sumaDias(fecha(x.f), -2)), t: `Paga tu ${fichaTarjeta(x.tj).nombre}`, c: `${fmtMX.format(Math.round(x.monto))}, a más tardar el ${fDia(x.f)}` })).filter((x) => x.a >= h).map((x) => ({ f: x.a, t: x.t, c: x.c }));
   return [...Object.entries(dias).map(([f, L]) => ({ f, t: L.length === 1 ? 'Mañana se cobra' : `Mañana se cobran ${L.length} pagos`, c: L.slice(0, 4).join(' · ').slice(0, 180) })), ...P].sort((a, b) => a.f.localeCompare(b.f)).slice(0, 60);

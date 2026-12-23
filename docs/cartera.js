@@ -205,7 +205,7 @@ function acomodarPieza(p, antes) {
 })();
 
 /* ── Estudio: la tarjeta arriba, todo lo demás a un toque ───────────────── */
-const cfgDe = (tj) => (E.aj.externas || []).find((x) => x.id === tj) || (((E.aj.plasticos ||= {})[tj]) ||= {});
+const cfgDe = (tj) => (E.aj.externas || []).find((x) => x.id === tj) || crea(crea(E.aj, 'plasticos', {}), tj, {});
 const PESTANAS = [['color', 'Color'], ['dis', 'Diseño'], ['aca', 'Acabado'], ['ver', 'Muestra'], ['datos', 'Datos']];
 function hojaTarjeta(tj, t = 'color') {
   const F = fichaTarjeta(tj);
@@ -261,7 +261,7 @@ function guardarTarjeta() {
   else {
     if (nombre) E.aj.tarjetas[tj] = nombre; else delete E.aj.tarjetas[tj];
     const corte = Math.min(28, Math.max(0, parseInt($('#edCorte').value, 10) || 0)), lim = numero($('#edLim').value);
-    E.aj.cortes ||= {}; E.aj.limites ||= {};
+    crea(E.aj, 'cortes', {}); crea(E.aj, 'limites', {});
     if (corte) E.aj.cortes[tj] = { corte, pago: Math.min(60, Math.max(1, parseInt($('#edPago').value, 10) || 20)) }; else delete E.aj.cortes[tj];
     if (lim > 0) E.aj.limites[tj] = lim; else delete E.aj.limites[tj];
   }
