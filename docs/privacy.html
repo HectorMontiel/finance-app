@@ -21,8 +21,9 @@
 <p>Mis Finanzas recopila la siguiente información cuando autorizas el acceso:</p>
 <ul>
   <li><strong>Tu correo y nombre</strong>, si entras con Google: para identificarte y crear tu cuenta. También puedes crearla sólo con Face ID, huella o PIN y el nombre que elijas, sin dar tu correo. Tu rostro o huella nunca sale de tu dispositivo; guardamos sólo la llave pública que comprueba que eres tú.</li>
-  <li><strong>Archivos y avisos que tú agregas</strong>: el archivo se lee en tu dispositivo y a tu cuenta sólo suben fecha, concepto, monto y los últimos números de la tarjeta. Del aviso que pegas se guarda el movimiento, y un fragmento sólo si hay que confirmar el monto.</li>
+  <li><strong>Archivos y avisos que tú agregas</strong> (PDF, fotos, Excel o texto): el archivo se lee en tu dispositivo, también cuando es una imagen; ni el archivo ni la contraseña de tu PDF se envían o se guardan, y a tu cuenta sólo suben fecha, concepto, monto y los últimos números de la tarjeta. Del aviso que pegas se guarda el movimiento, y un fragmento sólo si hay que confirmar el monto.</li>
   <li><strong>Correos electrónicos de notificación bancaria</strong>: leemos únicamente los avisos de Santander, Banamex y BBVA sobre compras, pagos, retiros y transferencias para extraer el monto y establecimiento de cada transacción. No leemos ningún otro correo.</li>
+  <li><strong>Estados de cuenta en tu correo</strong> (sólo cuando tocas «Buscarlos en mi correo»): buscamos los PDF que te mandaron tus bancos y te los pasamos a tu dispositivo, donde se abren. Nuestro servidor no los guarda. De cada uno sólo recordamos que ya se leyó.</li>
   <li><strong>Pagos que manda tu iPhone</strong> (sólo si tú lo conectas): el monto, el comercio y el nombre de la tarjeta de cada pago con Apple Pay, y el texto de las notificaciones de las apps que elijas. Los códigos de seguridad y la publicidad se descartan sin guardarse; el texto sólo se guarda si trae un pago que no se pudo entender. Tu enlace personal sólo permite agregar pagos, no verlos.</li>
   <li><strong>Pagos que manda tu Android</strong> (sólo si instalas la app y das el permiso de leer notificaciones): la app revisa dentro de tu teléfono los avisos de las apps de bancos y carteras que estén encendidas en su lista, y sólo envía los que parecen un cobro o un depósito (título, texto, app y hora). Tus chats, los códigos de seguridad y los avisos de las demás apps nunca salen del teléfono. Puedes apagar cada app o quitar el permiso cuando quieras. El aviso se usa sólo para anotar el movimiento en tu cuenta: no se vende, no se usa para publicidad ni se comparte.</li>
   <li><strong>Recordatorios</strong> (sólo si los enciendes): la dirección de avisos de tu aparato y la lista de tus próximos cobros (nombre, monto y fecha), para avisarte un día antes. Viajan cifrados y se borran al apagarlos o al borrar tu cuenta.</li>
@@ -38,7 +39,7 @@
   <li>Para conocer los beneficios de una tarjeta, una IA busca en internet <b>sólo el nombre del producto</b> (por ejemplo «Banamex Joy»). Nunca viaja quién la tiene, su número ni lo que gastas.</li>
   <li>El asesor contesta dentro de tu teléfono. Sólo si no entiende una pregunta, manda a un modelo de IA abierto <b>esa pregunta</b> y los porcentajes de tus tarjetas (por producto, sin números). Nunca manda tus movimientos, lo que gastas ni tu nombre.</li>
   <li>La categoría de cada comercio se aprende una vez y sirve para todos, pero cada persona sólo puede consultar los comercios donde ella misma ha comprado.</li>
-  <li>Los tokens de acceso a Gmail se almacenan cifrados con AES-256-GCM y solo se usan para el proceso automatizado de lectura de correos.</li>
+  <li>Los permisos y contraseñas de aplicación de tu correo se almacenan cifrados con AES-256-GCM y solo se usan para el proceso automatizado de lectura de correos.</li>
 </ul>
 
 <h2>Gastos compartidos</h2>
@@ -51,10 +52,12 @@
   <li>Nunca enviamos, modificamos ni eliminamos correos.</li>
   <li>El acceso puede revocarse en cualquier momento desde <a href="https://myaccount.google.com/permissions" target="_blank">myaccount.google.com/permissions</a>.</li>
 </ul>
+<h3>Outlook, iCloud, Yahoo y otros</h3>
+<p>También son opcionales. Outlook se conecta con el permiso de <strong>solo lectura</strong> de Microsoft (<code>Mail.Read</code>). Los demás usan una contraseña de aplicación que tú creas: se guarda cifrada, nadie puede verla y sólo se usa para leer los mismos correos de tus bancos, sin marcarlos ni moverlos. Se borra al tocar <b>Quitar</b> en Ajustes o al borrar tu cuenta, y la puedes anular desde tu proveedor de correo.</p>
 
 <h2>4. Almacenamiento y seguridad</h2>
 <ul>
-  <li>Todos los tokens de acceso están cifrados en reposo con AES-256-GCM.</li>
+  <li>Todos los permisos y contraseñas de correo están cifrados en reposo con AES-256-GCM.</li>
   <li>Los datos de transacciones están protegidos con Row Level Security (RLS) en Supabase — ningún usuario puede acceder a los datos de otro.</li>
   <li>La clave de cifrado nunca se almacena junto con los datos.</li>
 </ul>

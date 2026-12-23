@@ -55,6 +55,10 @@ Deno.serve(async (req) => {
     const { data, error } = await sb.rpc("importar_movimientos", { uid, filas, lote: crypto.randomUUID().slice(0, 8) });
     if (error) throw new Error(error.message);
     if (data.nuevos) await enDicc(filas);
+    // Tarjetas que sólo se conocían por su estado de cuenta: se sabe de qué banco son.
+    for (const [tj, f] of Object.entries(b.fichas || {}).slice(0, 10) as [string, { banco?: string; tipo?: string }][]) {
+      if (/^\d{3,4}$/.test(tj) && /^[a-z]{2,12}$/.test(f?.banco || "")) await altaTarjeta(sb, uid, tj, { banco: f.banco!, tipo: f.tipo === "debito" ? "debito" : "credito", n: f.tipo === "debito" ? "Débito" : "Crédito" });
+    }
     return json(data);
   } catch (e) {
     console.error(String((e as Error).message || e));

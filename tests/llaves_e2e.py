@@ -62,6 +62,16 @@ try:
     bien("sigue pendiente", fn("entrar", {"accion": "recoger", "pareo": p})[1].get("pendiente") is True)
     bien("código por correo apagado", fn("entrar", {"accion": "codigo", "correo": "a@example.com"})[0] == 503)
     # Importar y pegar
+    # Otros correos
+    bien("correo pide sesión", fn("correo", {"accion": "estados"})[0] == 401)
+    c, r = fn("correo", {"accion": "conectar", "correo": "prueba@hotmail.com", "clave": "x"}, T); bien("hotmail explica qué usar", c == 400 and "Outlook" in r["error"], r)
+    c, r = fn("correo", {"accion": "conectar", "correo": "prueba@midominio-inventado.com", "clave": "x"}, T); bien("dominio propio pide servidor", r.get("falta") == "servidor", r)
+    for h in ("127.0.0.1", "db.internal", "localhost"): bien(f"no se conecta a {h}", fn("correo", {"accion": "conectar", "correo": "p@midominio-inventado.com", "clave": "x", "servidor": h}, T)[0] == 400)
+    c, r = fn("correo", {"accion": "conectar", "correo": f"noexiste{os.urandom(5).hex()}@aol.com", "clave": "abcdabcdabcdabcd"}, T); bien("contraseña mala se explica (servidor real)", c == 400 and "contraseña de aplicación" in r["error"], r)
+    c, r = fn("correo", {"accion": "estados"}, T); bien("sin correo lo dice", c == 400 and "conectarlo" in r["error"], r)
+    bien("Microsoft con permiso inventado no entra", fn("correo", {"accion": "microsoft", "code": "x", "estado": "m" + "a" * 32})[0] == 400)
+    bien("la contraseña guardada no se puede leer", pide("GET", "/rest/v1/cuentas_correo?select=secreto_cifrado", None, T)[0] in (401, 403))
+    c, r = pide("GET", "/rest/v1/cuentas_correo?select=id,correo,estado", None, T); bien("lista mis correos", c == 200 and r == [], r)
     bien("importar pide sesión", fn("importar", {"filas": []})[0] == 401)
     F = [{"f": "2026-12-01", "m": 120.5, "tipo": "compra", "c": "Oxxo Centro"}, {"f": "2026-12-02", "m": 9000, "tipo": "deposito", "c": "Nomina"}, {"f": "2026-12-03", "m": 2500, "tipo": "compra", "c": "PAGO TARJETA DE CREDITO"}, {"f": "mal", "m": 1, "tipo": "compra", "c": "x"}]
     c, r1 = fn("importar", {"filas": F}, T); bien("importa 3", c == 200 and r1["nuevos"] == 3, r1)

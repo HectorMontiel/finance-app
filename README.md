@@ -14,6 +14,8 @@ personas (`grupos.js`) y tiene un ejemplo sin cuenta en `?demo` (`demo.js`, dato
 ```
 Google (entrar + gmail.readonly) ──► función «entrar» ──► Supabase Auth + token cifrado
 Gmail ──► función «sincronizar» (al entrar, botón Actualizar y cada hora con pg_cron) ──► tabla movimientos
+iCloud, Yahoo… (IMAP) y Outlook (Microsoft) ──► `_comun/buzon.ts` ──► la misma «sincronizar»
+PDF, foto o Excel ──► se lee en el teléfono (`estado.js`, `historial.js`) ──► función «importar»
 comercio nuevo ──► reglas (ingesta/categorias.py) o Gemini ──► tabla diccionario (compartida)
 docs/ (GitHub Pages, PWA) ──► lee sólo lo del usuario con su sesión (RLS)
 ```
@@ -26,6 +28,14 @@ docs/ (GitHub Pages, PWA) ──► lee sólo lo del usuario con su sesión (RLS
 - `supabase/supa.py` — SQL, despliegue de funciones y secretos por la Management API
   (necesita `SUPABASE_ACCESS_TOKEN`).
 - `ingesta/` — el lector original en Python (fuente de verdad de los patrones y sus pruebas).
+
+### Historial (v23)
+`estado.js` convierte un estado de cuenta en movimientos (formato oficial de tarjeta, cuentas con cargos/abonos/saldo, listas) y
+compara su suma con el total del banco. `historial.js` abre PDF (`vendor/pdf*.mjs`, pdf.js 4.10.38), lee imágenes en español
+(`vendor/ojo/`, tesseract.js 6) y guarda. Nada del archivo sale del teléfono. La función `correo` conecta otros correos y encuentra
+los PDF de los bancos. Outlook aparece cuando existen `MS_CLIENT_ID` y `MS_CLIENT_SECRET` (registro de app en Microsoft Entra, cuentas
+personales y de trabajo, permiso delegado `Mail.Read`, redirección web `https://hectormontiel.github.io/finance-app/`).
+Pruebas: `node --test tests/estado.test.js` y `POSTAL=<carpeta con postal-mime> node --test tests/buzon.test.ts`.
 
 ## Secretos de las funciones (Supabase → Edge Functions → Secrets)
 

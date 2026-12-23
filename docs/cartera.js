@@ -271,13 +271,10 @@ function guardarTarjeta() {
 /* La foto se recorta al tamaño de una tarjeta y se guarda chica. */
 async function ponerFoto(archivo) {
   try {
-    const u = URL.createObjectURL(archivo), img = new Image();
-    const lista = new Promise((s, n) => { img.onload = s; img.onerror = n; });
-    img.src = u; await lista;
+    const img = await aImagen(archivo);
     const c = document.createElement('canvas'), k = Math.max(640 / img.naturalWidth, 404 / img.naturalHeight);
     c.width = 640; c.height = 404;
     c.getContext('2d').drawImage(img, (640 - img.naturalWidth * k) / 2, (404 - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
-    URL.revokeObjectURL(u);
     localStorage.setItem(claveFoto(E.edTj.tj), c.toDataURL('image/jpeg', 0.72));
     cfgDe(E.edTj.tj).dis = 'foto'; repintarPrevia(); pintarPest();
   } catch { avisar('No se pudo usar esa imagen. Prueba con otra.'); }

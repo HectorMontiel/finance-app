@@ -224,7 +224,8 @@ function panelTarjeta(tj) {
     ${bloqueBeneficios(F)}
     ${cats.length ? `<div class="seccion"><h2>En qué la usas</h2></div><div class="tarjeta plana">${cats.map((c) => { const C = CATS[c.k] || CATS.otros; const v = c.total; return `<button class="cat-fila" data-acc="movsTarjeta" data-tj="${esc(tj)}" data-cat="${esc(c.k)}" style="--c:${C.c}"><span class="cat-ic chico">${ic('c-' + c.k)}</span><span class="cuerpo"><span class="arriba"><b>${esc(C.n)}</b><span class="monto num">${fmt(v)}</span></span><span class="barrita"><i style="width:${g ? ((100 * v) / g).toFixed(1) : 0}%"></i></span></span></button>`; }).join('')}</div>` : ''}
     ${ms.length ? `<div class="seccion"><h2>Últimos con esta tarjeta</h2><button class="enlace" data-acc="movsTarjeta" data-tj="${esc(tj)}">Ver todos</button></div><div class="tarjeta plana">${ms.slice(0, 5).map(filaMov).join('')}</div>` : `<div class="tarjeta" style="margin-top:12px">${vacio('i-tarjeta', 'Sin movimientos este mes', '')}</div>`}
-    <div style="margin-top:14px">${editar}</div>`;
+    <button class="btn ancho" style="margin-top:14px" data-acc="traerHistorial" data-tj="${esc(tj)}">${ic('i-descargar')}Traer lo anterior de esta tarjeta</button>
+    <div style="margin-top:8px">${editar}</div>`;
 }
 
 function bloqueBeneficios(F) {

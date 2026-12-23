@@ -52,7 +52,6 @@ async function leerArchivo(a) {
   if (a.size > 12e6) throw new Error('El archivo es demasiado grande.');
   const buf = await a.arrayBuffer(), u = new Uint8Array(buf.slice(0, 8));
   if (u[0] === 0x50 && u[1] === 0x4b) return leerXLSX(buf);
-  if (u[0] === 0x25 && u[1] === 0x50) throw new Error('Todavía no leo PDF. En la página de tu banco busca «Descargar en Excel» o «CSV».');
   if (u[0] === 0xd0 && u[1] === 0xcf) throw new Error('Es un Excel antiguo. Ábrelo y guárdalo como .xlsx o CSV.');
   let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { t = new TextDecoder('windows-1252').decode(buf); }
   if (u[0] === 0xff && u[1] === 0xfe) t = new TextDecoder('utf-16le').decode(buf);
@@ -134,29 +133,16 @@ function aMovimientos({ datos, col }, alReves) {
     const tipo = v > 0 ? 'deposito' : /retiro.*(cajero|atm|efectivo)|disposicion|^retiro$/.test(sinAc(x.c)) || /^retiro/.test(x.t) && col.tipo != null && col.cargo == null ? 'retiro' : /transfer|spei/.test(`${sinAc(x.c)} ${x.t}`) ? 'transferencia' : 'compra';
     filas.push({ f: x.f, h: x.h, m: Math.abs(v), tipo, c: x.c || (tipo === 'deposito' ? 'DEPÓSITO' : ''), tj: x.tj });
   }
-  // Lo que ya anotaste a mano tampoco se repite.
+  return { ...sinAMano(filas), fuera, pagos };
+}
+/* Lo que ya anotaste a mano tampoco se repite. */
+function sinAMano(filas) {
   const mano = (E.aj.manuales || []).map((m) => `${m.f}|${m.m}|${m.tipo === 'deposito'}`); let aMano = 0;
   const libres = filas.filter((x) => { const i = mano.indexOf(`${x.f}|${x.m}|${x.tipo === 'deposito'}`); if (i < 0) return true; mano.splice(i, 1); aMano++; return false; });
-  return { filas: libres, fuera, pagos, aMano };
+  return { filas: libres, aMano };
 }
 
 /* ── Pantallas ──────────────────────────────────────────────────────────── */
-function hojaImportar() {
-  E.imp = null;
-  abrirHoja(`${cabHoja('Traer de Excel o del banco')}
-    <p class="texto-2" style="margin-top:0">Descarga tus movimientos en la página de tu banco como <b>Excel</b> o <b>CSV</b>, o usa el archivo de otra app. Reconozco las columnas y no repito lo que ya tienes.</p>
-    <label class="btn primario ancho" for="impArch">Elegir archivo</label><input id="impArch" class="solo-lector" type="file" accept=".csv,.txt,.tsv,.xlsx,.xls,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
-    ${errorHoja()}<p class="texto-3 peq" style="margin:14px 0 0">El archivo se lee aquí. A tu cuenta sólo suben fecha, concepto, monto y los últimos números de la tarjeta.</p>`);
-  $('#impArch').addEventListener('change', async (e) => {
-    const a = e.target.files[0]; if (!a) return;
-    decirError('');
-    try {
-      const x = entender(await leerArchivo(a));
-      if (!x.datos.length) throw new Error('El archivo está vacío.');
-      E.imp = { ...x, alReves: false }; pintarImportar();
-    } catch (err) { decirError(err.message || 'No pude leer el archivo.'); e.target.value = ''; }
-  });
-}
 function pintarImportar() {
   const I = E.imp, R = aMovimientos(I, I.alReves); I.R = R;
   const g = R.filas.filter((x) => x.tipo !== 'deposito'), d = R.filas.filter((x) => x.tipo === 'deposito'), fs = R.filas.map((x) => x.f).sort();
@@ -189,7 +175,7 @@ async function textoCompartido() {
 }
 
 const ACC_IMPORTAR = {
-  importar: hojaImportar,
+  importar: () => hojaHistorial(''),
   pegar: () => hojaPegar(),
   impVoltear: () => { E.imp.alReves = !E.imp.alReves; pintarImportar(); },
   impGuardar: (d, b) => ocupado(b, async () => {

@@ -137,7 +137,7 @@ const E = {
   vista: 'inicio', periodoInicio: 'pago',
   f: { q: '', cat: null, tj: null, k: null, tipo: 'gastos', mes: null, todo: false, limite: 120 },
   an: { rango: '6m', mes: null },
-  subiendo: null, sincronizando: false, progreso: null, msiFut: [], grupos: [], discreto: leer('mf_discreto') === '1',
+  buzones: [], subiendo: null, sincronizando: false, progreso: null, msiFut: [], grupos: [], discreto: leer('mf_discreto') === '1',
 };
 
 function ajustesBase() {
@@ -157,7 +157,8 @@ async function iniciar() {
   if (location.hash.includes('k=')) history.replaceState(null, '', location.pathname);
 
   const q = new URLSearchParams(location.search);
-  if (q.get('code') || q.get('error')) {
+  if (/^m[a-f0-9]{32}$/.test(q.get('state') || '')) { const v = { code: q.get('code'), estado: q.get('state') }; history.replaceState(null, '', location.pathname); if (await volverDeMicrosoft(v)) return; }
+  else if (q.get('code') || q.get('error')) {
     const estado = q.get('state') || '';
     history.replaceState(null, '', location.pathname);
     const vincular = estado[0] === 'v', pase = estado.replace(/^v/, '');
@@ -202,7 +203,7 @@ async function iniciar() {
   if (copia) ponerDatos(copia, null, true);
   else { pintarEsqueleto(); try { await cargarTodo(); } catch (e) { return pantallaError(e); } }
   cargarGrupos().then(() => { if (E.grupos.length && ['inicio', 'plan'].includes(E.vista) && $('#hoja').hidden) repintar(); }).catch(() => {});
-  if (!E.aj.bienvenida && !+E.aj.pago_monto && !E.movs.length && !E.perfil.gmail_conectado) return pantallaBienvenida(1);
+  if (!E.aj.bienvenida && !+E.aj.pago_monto && !E.movs.length && !conCorreo()) return pantallaBienvenida(1);
   $('#barra').hidden = false;
   const ultima = sessionStorage.getItem('mf_vista');
   ir(ultima === 'grupos' ? 'plan' : ultima || 'inicio');
@@ -211,12 +212,12 @@ async function iniciar() {
   else if (abrir === 'pegar') hojaPegar(await textoCompartido()); else if (abrir === 'gasto') hojaManual(); else if (abrir === 'alcanza') hojaAlcanza(); else if (abrir === 'tarjeta') hojaAsesor(); else if (abrir === 'plan') ir('plan');
   if (copia) await ponerseAlDia(); else revisarBeneficios();
   // Primera vez (o historial a medias): leer los correos ya, con barra de progreso.
-  if (E.perfil.gmail_conectado && (!E.perfil.historial_completo || E.perfil.sync_pendientes > 0)) sincronizarAhora(true);
+  if (conCorreo() && ((E.perfil.gmail_conectado && !E.perfil.historial_completo) || E.buzones.some((b) => b.estado === 'ok' && !b.ultima_sync) || E.perfil.sync_pendientes > 0)) sincronizarAhora(true);
 }
 
 /* La copia ya se ve; lo nuevo se trae por detrás y sólo se vuelve a pintar si algo cambió. */
 async function ponerseAlDia() {
-  const huella = () => JSON.stringify([E.datos.generado, E.telUltimo, E.datos.movs.length, E.aj.actualizado, E.perfil.gmail_conectado, Object.keys(E.dicc).length]), antes = huella();
+  const huella = () => JSON.stringify([E.datos.generado, E.telUltimo, E.datos.movs.length, E.aj.actualizado, E.perfil.gmail_conectado, E.buzones, Object.keys(E.dicc).length]), antes = huella();
   $('#app').classList.add('al-dia');
   try { await cargarTodo(); if (huella() !== antes && $('#hoja').hidden && !E.ordenar) repintar(); revisarBeneficios(); }
   catch { E.sinRed = true; avisar(`Sin internet. Ves lo último que se guardó${E.datos.generado ? `, ${haceCuanto(E.datos.generado)}` : ''}`); }
@@ -253,7 +254,7 @@ function esperarPase(estado) {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
   $('#app').innerHTML = `<div class="bloqueo">
-    <img class="logo" src="icono.svg?v=23" alt="">
+    <img class="logo" src="icono.svg?v=24" alt="">
     <h1>Termina en Google</h1>
     <ol class="pasos">
       <li><span>Elige tu cuenta en la ventana que se abrió.</span></li>
@@ -299,7 +300,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function pantallaConfirmaPase(pase) {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=23" alt="" style="margin:0 auto 18px">
+  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=24" alt="" style="margin:0 auto 18px">
     <h1>¿Ves este número en tu app?</h1><b class="num-pase grande">${numeroPase(pase)}</b>
     <p>Debe ser igual al de <b>Mis Finanzas</b> en este mismo teléfono. Si alguien te mandó un enlace para llegar aquí, toca No.</p>
     <button class="btn primario ancho" data-acc="confirmarPase">Sí, es el mismo</button>
@@ -310,7 +311,7 @@ function pantallaVuelveALaApp() {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
   $('#app').innerHTML = `<div class="bloqueo centro">
-    <img class="logo" src="icono.svg?v=23" alt="" style="margin:0 auto 18px">
+    <img class="logo" src="icono.svg?v=24" alt="" style="margin:0 auto 18px">
     <h1>Listo, ya puedes volver</h1>
     <p>Cierra esta ventana con la <b>X</b> de arriba y regresa a <b>Mis Finanzas</b>: entrará sola.</p>
     <button class="btn primario ancho" data-acc="cerrarVentana">Cerrar esta ventana</button>
@@ -319,14 +320,16 @@ function pantallaVuelveALaApp() {
 }
 
 async function cargarTodo() {
-  const [perf, movs, dicc, tel, lin] = await Promise.all([
+  const [perf, movs, dicc, tel, lin, bz] = await Promise.all([
     sb.from('perfiles').select('*').eq('user_id', E.usuario.id).maybeSingle(),
     todas('movimientos', 'id,f,h,m,tipo,c,tj,clave,cat_auto,extra'),
     todas('diccionario', 'clave,cat,sub,esencial,nombre,confianza,ia,creado'),
     sb.from('enlaces').select('ultimo').maybeSingle(),
     sb.from('avisos').select('id').neq('via', 'apple_pay').limit(1),
+    sb.from('cuentas_correo').select('id,tipo,correo,estado,ultima_sync').order('creado'),
     cargarBeneficios(),
   ]);
+  if (bz.data) E.buzones = bz.data;
   if (perf.error) throw new Error(perf.error.message);
   const base = E.perfil && E.perfil.ajustes; // lo último de la nube que conocía este teléfono
   ponerDatos({ perfil: perf.data || { gmail_conectado: false, ajustes: {} }, movs: movs.map((r) => ({ ...r, m: Number(r.m) })), dicc, tel: (tel.data && tel.data.ultimo) || null, linea: !!(lin.data && lin.data.length) }, base);
@@ -521,7 +524,11 @@ function pendientes() {
   if (porConf) pon('porConfirmar', 'i-alerta', `${porConf} ${porConf === 1 ? 'movimiento' : 'movimientos'} por confirmar`, 'Confírmalos con un toque', 'var(--aviso)');
   if (!E.telListo && !leer('mf_no_tel')) pon('conectarTel', 'i-tarjeta', esAndroid() ? 'Que tus pagos se anoten solos' : 'Conecta Apple Pay', esAndroid() ? 'Con los avisos de tus bancos y de tu cartera' : 'Cada pago entra al momento, con cualquier tarjeta', '', 'noTel');
   if (E.telListo && !E.lineaLista && esIOS() && !leer('mf_no_linea')) pon('conectarTel', 'i-tarjeta', 'Faltan tus compras en línea', 'Cambia al atajo nuevo: uno solo detecta todo', '', 'noLinea');
-  if (!E.perfil.gmail_conectado && !leer('mf_no_gmail')) pon('conectarGmail', 'i-candado', 'Conecta tu Gmail', 'Lee los avisos de tus bancos y trae tu historial', '', 'noGmail');
+  const roto = E.buzones.find((b) => b.estado === 'reconectar');
+  if (roto) pon('conectarGmail', 'i-alerta', 'Vuelve a conectar tu correo', `${esc(roto.correo)} dejó de dar permiso`, 'var(--aviso)');
+  if (!conCorreo() && !leer('mf_no_gmail')) pon('conectarGmail', 'i-candado', 'Conecta tu correo', 'Lee los avisos de tus bancos y trae tu historial', '', 'noGmail');
+  const cortas = E.demo || leer('mf_no_hist') ? [] : tarjetasCortas();
+  if (cortas.length) { E.cortas = cortas.map((F) => F.tj); pon('traerCortas', 'i-descargar', cortas.length === 1 ? `Completa lo de tu ${esc(cortas[0].nombre)}` : `Completa ${cortas.length} tarjetas`, 'Sube su estado de cuenta y trae lo de antes', '', 'noHist'); }
   if (esIOS() && !esApp() && leer('mf_no_instalar') !== '1') pon('comoInstalar', 'i-descargar', 'Ponla en tu pantalla de inicio', 'Se abre como app y se queda con tu sesión', '', 'noInstalar');
   if (hayLlaves() && !E.demo && !cuentaSinCorreo() && !leer('mf_no_llave')) pon('misLlaves', 'i-candado', `Entra con ${LLAVE}`, 'Sin pasar por Google la próxima vez', '', 'noLlave');
   if (rev.length) pon('revisar', 'i-chispa', nuevos ? `La IA clasificó ${nuevos} ${nuevos === 1 ? 'comercio nuevo' : 'comercios nuevos'}` : `La IA tiene duda en ${rev.length} ${rev.length === 1 ? 'comercio' : 'comercios'}`, 'Ya tienen categoría. Revísalos si quieres');
@@ -1661,14 +1668,15 @@ function vistaAjustes() {
   <div class="seccion"><h2>${esAndroid() ? 'Tu Android' : 'Tu teléfono'}</h2></div>
   <div class="tarjeta plana lista-aj">${item('conectarTel', 'i-tarjeta', esAndroid() ? 'Avisos de tus bancos' : 'Apple Pay y notificaciones', E.telListo ? (E.lineaLista || esAndroid() ? 'Conectado' : 'Falta un paso') : 'Conectar')}</div>
   <p class="texto-3 peq" style="margin:8px 4px 0">Registra al momento lo que pagas con cualquier tarjeta, aunque el banco no mande correo.</p>
-  <div class="seccion"><h2>Tu Gmail</h2></div>
+  <div class="seccion"><h2>Tu correo</h2></div>
   <div class="tarjeta plana lista-aj">
     <div class="item">${ic('i-actualizar')}<span class="cuerpo">${cuentaSinCorreo() ? 'Sin correo' : esc(E.usuario.email || '')}<div class="texto-3 peq">${E.perfil.gmail_conectado ? `${E.datos.movs.length.toLocaleString('es-MX')} movimientos${primero ? ` desde ${esc(fMes(mesDe(primero)))}` : ''} · ${E.datos.generado ? esc(haceCuanto(E.datos.generado)) : 'sin leer aún'}` : 'Gmail sin conectar'}</div></span></div>
-    ${E.perfil.gmail_conectado ? item('sincronizar', 'i-actualizar', 'Actualizar ahora', 'sola cada hora') : item('conectarGmail', 'i-candado', 'Conectar Gmail', '')}
+    ${E.buzones.map((b) => `<div class="item">${ic('i-candado')}<span class="cuerpo">${esc(b.correo)}<div class="${b.estado === 'ok' ? 'texto-3' : 'sube'} peq">${b.estado === 'ok' ? 'Conectado' : b.estado === 'reconectar' ? 'Perdió el permiso: conéctalo otra vez' : 'No respondió la última vez'}</div></span><button class="enlace" data-acc="quitarCorreo" data-id="${esc(b.id)}">Quitar</button></div>`).join('')}
+    ${conCorreo() ? item('sincronizar', 'i-actualizar', 'Actualizar ahora', 'sola cada hora') : ''}${item('conectarGmail', 'i-mas', conCorreo() ? 'Conectar otro correo' : 'Conectar mi correo', '')}
   </div>
   <div class="seccion"><h2>Tus datos</h2></div>
   <div class="tarjeta plana lista-aj">
-    ${item('importar', 'i-sube', 'Traer de Excel o del banco', '')}
+    ${item('importar', 'i-descargar', 'Traer mi historial', 'PDF, foto o Excel')}
     ${item('pegar', 'i-mas', 'Pegar un aviso del banco', '')}
     ${item('informe', 'i-grafica', 'Reporte del mes en PDF', '')}
     ${item('exportar', 'i-descargar', 'Descargar en Excel (CSV)', '')}
@@ -1788,7 +1796,7 @@ function bloqueConfirmar(m) {
     ${m.extra.texto || correo ? `<details style="margin-top:6px"><summary class="texto-2 peq" style="cursor:pointer">Ver lo que decía el aviso</summary><p class="texto-3 peq">${esc(m.extra.texto || '')}</p>${correo ? enlaceCorreo(correo) : ''}</details>` : ''}</div>`;
 }
 /* Los pagos del teléfono («a…») sólo tienen correo si después llegó uno. */
-const idCorreo = (m) => (m.extra && m.extra.correo) || (/^a[0-9a-f]{32}$/.test(m.id) || m.manual ? '' : m.id.replace(/^([0-9a-f]{16})c$/, '$1'));
+const idCorreo = (m) => (m.extra && m.extra.correo) || (/^a[0-9a-f]{32}$/.test(m.id) || m.manual || m.id.includes(':') ? '' : m.id.replace(/^([0-9a-f]{16})c$/, '$1'));
 const enlaceCorreo = (id) => `<a class="enlace peq" target="_blank" rel="noopener" href="https://mail.google.com/mail/?authuser=${encodeURIComponent(E.usuario?.email || '')}#all/${encodeURIComponent(id)}">Abrir en Gmail</a>`;
 function cambiarMonto(id, valor) {
   const m = E.movs.find((x) => x.id === id);
@@ -2007,9 +2015,9 @@ function hojaTema() {
 /* ── Sincronizar (lee tus correos en tandas hasta terminar) ─────────────── */
 async function sincronizarAhora(primeraVez) {
   if (E.demo) { avisar('En el ejemplo ya está todo al día'); return; }
-  if (!E.perfil.gmail_conectado && E.telListo) { try { await cargarTodo(); repintar(); avisar('Al día'); } catch { avisar('Sin conexión'); } return; }
+  if (!conCorreo() && E.telListo) { try { await cargarTodo(); repintar(); avisar('Al día'); } catch { avisar('Sin conexión'); } return; }
   if (E.sincronizando) return;
-  if (!E.perfil.gmail_conectado) { hojaConectarGmail(); return; }
+  if (!conCorreo()) { hojaConectarCorreo(); return; }
   E.sincronizando = true;
   E.progreso = { hechos: 0, total: 0 };
   repintar();
@@ -2017,6 +2025,7 @@ async function sincronizarAhora(primeraVez) {
   try {
     for (let i = 0; i < 80; i++) {
       const r = await llamar('sincronizar');
+      if (r.error === 'buzon') { await cargarTodo(); throw new Error('Tu correo no respondió. Lo intento otra vez más tarde.'); }
       if (r.error === 'reconectar') { E.perfil.gmail_conectado = false; throw new Error('Google pidió volver a dar permiso a tu Gmail.'); }
       E.progreso.hechos += r.revisados || 0;
       E.progreso.total = Math.max(E.progreso.total, E.progreso.hechos + (r.pendientes || 0));
@@ -2110,7 +2119,7 @@ function pantallaBloqueo(error) {
   $('#app').classList.add('sin-barra');
   const inv = leer('mf_invita');
   $('#app').innerHTML = `<div class="bloqueo portada">
-    <div class="marca"><img src="icono.svg?v=23" alt="">Mis Finanzas</div>
+    <div class="marca"><img src="icono.svg?v=24" alt="">Mis Finanzas</div>
     <h1>${inv ? 'Te invitaron a dividir gastos' : 'Sabe cuánto te queda antes de que lo gastes'}</h1>
     <p>${inv ? 'Entra para ver el grupo. Tus propios movimientos no los ve nadie más.' : 'Tus pagos se anotan solos y se resta lo que falta por cobrarse antes de tu próximo pago.'}</p>
     <div class="franja muestra" aria-hidden="true">${[34, 12, 58, 22, 40, 8, 74, 30, 18].map((v, i) => `<span class="d ${i === 8 ? 'hoy' : ''}"><i style="height:${v}%"></i></span>`).join('')}${[1, 2, 3, 4, 5].map((i) => `<span class="d fut">${i === 3 ? '<u></u>' : ''}<i style="height:32%"></i></span>`).join('')}<span class="cobro"><i>${ic('i-cartera')}</i></span></div>
@@ -2138,8 +2147,8 @@ function pantallaBienvenida(paso) {
       <button class="btn primario ancho" data-acc="bvSigue">Continuar</button><button class="btn ancho liso" data-acc="bvSalta">Lo pongo después</button>`
     : `<h1>¿Cómo quieres anotar tus gastos?</h1><p>Elige una o varias. Si el mismo pago llega por dos lados, cuenta una vez.</p>
       ${via('conectarTel', 'i-tarjeta', esAndroid() ? 'Los avisos de tus bancos' : 'Apple Pay en tu iPhone', 'Al momento, con cualquier banco. No necesita tu correo.', E.telListo)}
-      ${via('conectarGmail', 'i-candado', 'Avisos en tu Gmail', 'Santander, Banamex y BBVA. Trae también tu historial.', E.perfil.gmail_conectado)}
-      ${via('importar', 'i-sube', 'Un archivo de tu banco', 'Excel o CSV, para empezar con tu historial.', E.movs.some((m) => m.extra && m.extra.lote))}
+      ${via('conectarGmail', 'i-candado', 'Avisos en tu correo', 'Santander, Banamex y BBVA. Trae también tu historial.', conCorreo())}
+      ${via('importar', 'i-sube', 'Tus estados de cuenta', 'PDF, foto o Excel, para empezar con tu historial.', E.movs.some((m) => m.extra && m.extra.lote))}
       ${via('bvManual', 'i-mas', 'A mano', 'Con el botón + en dos toques.')}
       <button class="btn primario ancho" style="margin-top:16px" data-acc="bvFin">Ir a mi pantalla</button>`}</div>`;
   if ($('#bvM')) acomodarPrecio($('#bvM'));
@@ -2149,7 +2158,7 @@ function terminarBienvenida() { E.bv = 0; E.aj.bienvenida = 1; guardarAjustes();
 const ICONO_G = '<svg viewBox="0 0 48 48" style="width:20px;height:20px;stroke:none"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 function pintarCargando(texto) {
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=23" alt="" style="margin:0 auto 18px"><p>${esc(texto)}</p></div>`;
+  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=24" alt="" style="margin:0 auto 18px"><p>${esc(texto)}</p></div>`;
 }
 function pantallaError(e) {
   $('#app').innerHTML = `<div class="bloqueo">${vacio('i-alerta', 'No se pudieron cargar tus datos', e.message || 'Revisa tu conexión.')}
@@ -2184,8 +2193,12 @@ const ACC = {
   ...ACC_GRUPOS,
   ...ACC_ENTRAR,
   ...ACC_IMPORTAR,
+  ...ACC_HISTORIAL,
+  ...ACC_CORREO,
   discreto: () => { E.discreto = !E.discreto; guardar('mf_discreto', E.discreto ? '1' : null); repintar(); },
   verPend: () => { E.verPend = !E.verPend; repintar(); },
+  noHist: () => { guardar('mf_no_hist', '1'); repintar(); avisar('Lo encuentras dentro de cada tarjeta'); },
+  traerCortas: () => hojaHistorial((E.cortas || []).length === 1 ? E.cortas[0] : ''),
   noGmail: () => { guardar('mf_no_gmail', '1'); repintar(); avisar('Lo encuentras en tu cuenta'); },
   comoInstalar: () => abrirHoja(`${cabHoja('Ponla en tu pantalla de inicio')}<ol class="pasos"><li><div>Toca <b>Compartir</b> en Safari.</div></li><li><div>Elige <b>«Agregar a inicio»</b>.</div></li><li><div>Ábrela desde ahí y entra una vez con Google.</div></li></ol>`),
   verDemo: () => entrarDemo(),
@@ -2270,7 +2283,8 @@ const ACC = {
   revisarPase: () => revisarPase(),
   cancelarPase: () => { clearInterval(esperaT); guardar('mf_pareo', null); if (E.usuario) location.reload(); else pantallaBloqueo(); },
   cerrarVentana: () => { try { window.close(); } catch { /* nada */ } avisar('Toca la X de arriba para cerrar'); },
-  conectarGmail: () => hojaConectarGmail(),
+  conectarGmail: () => hojaConectarCorreo(),
+  conectarSoloGmail: () => hojaConectarGmail(),
   invitar: () => hojaInvitar(),
   copiarEnlace: async () => { try { await navigator.clipboard.writeText(URL_APP); avisar('Enlace copiado'); } catch { avisar('No se pudo copiar'); } },
   compartirEnlace: async () => {
@@ -2318,7 +2332,7 @@ const ACC = {
   },
 };
 
-const SOLO_CUENTA = new Set(['misLlaves', 'importar', 'pegar', 'conectarTel', 'conectarGmail', 'conectarGmailYa', 'invitarGrupo', 'tengoInvitacion', 'invitar', 'cerrarSesion', 'borrarCuenta']);
+const SOLO_CUENTA = new Set(['misLlaves', 'importar', 'traerHistorial', 'pegar', 'conectarTel', 'conectarGmail', 'conectarGmailYa', 'invitarGrupo', 'tengoInvitacion', 'invitar', 'cerrarSesion', 'borrarCuenta']);
 document.addEventListener('click', (e) => {
   const nav = e.target.closest('[data-ir]');
   if (nav) {

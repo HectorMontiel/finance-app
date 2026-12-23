@@ -565,3 +565,38 @@ drop trigger if exists tope_buzones on public.buzones;
 create trigger tope_buzones after insert on public.buzones for each row execute function public.tope_buzones();
 -- 9:00 de la mañana en el centro de México.
 select cron.schedule('recordar-finanzas', '0 15 * * *', replace((select command from cron.job where jobname = 'sincronizar-finanzas'), '/sincronizar', '/recordar'));
+
+-- v23: correos que no son Gmail (iCloud, Yahoo, Outlook…). La persona sólo ve cuál es y si funciona; la contraseña, nadie.
+create table if not exists public.cuentas_correo (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  tipo text not null check (tipo in ('imap', 'microsoft')),
+  correo text not null,
+  servidor text,
+  secreto_cifrado text not null,
+  estado text not null default 'ok',
+  historial_completo boolean not null default false,
+  ultima_sync timestamptz,
+  creado timestamptz not null default now(),
+  unique (user_id, correo)
+);
+alter table public.cuentas_correo enable row level security;
+revoke all on public.cuentas_correo from anon, authenticated;
+grant select (id, user_id, tipo, correo, estado, ultima_sync, creado) on public.cuentas_correo to authenticated;
+drop policy if exists "correos propios" on public.cuentas_correo;
+create policy "correos propios" on public.cuentas_correo for select to authenticated using (user_id = (select auth.uid()));
+create table if not exists public.buzon_uso (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  dia date not null default current_date,
+  n int not null default 0,
+  primary key (user_id, dia)
+);
+alter table public.buzon_uso enable row level security;
+revoke all on public.buzon_uso from anon, authenticated;
+create or replace function public.contar_buzon(uid uuid) returns int
+language sql security definer set search_path = '' as $$
+  insert into public.buzon_uso as a (user_id, n) values (uid, 1)
+  on conflict (user_id, dia) do update set n = a.n + 1 returning n;
+$$;
+revoke all on function public.contar_buzon(uuid) from public, anon, authenticated;
+grant execute on function public.contar_buzon(uuid) to service_role;

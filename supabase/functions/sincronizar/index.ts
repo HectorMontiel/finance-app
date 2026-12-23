@@ -2,90 +2,13 @@
 // - Con la sesión del usuario: procesa una tanda suya y dice cuántos faltan (la app repite hasta 0).
 // - Con la cabecera x-cron: recorre a todos los usuarios con Gmail conectado (lo nuevo de cada uno).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { CORS, type Mov, ORDEN, aTexto, categorizarRegla, claveDe, consultasGmail, descifrarTexto, esDuplicado, esGasolina, json, parsear, sinEntender } from "../_comun/finanzas.ts";
+import { CORS, type Mov, ORDEN, categorizarRegla, claveDe, consultasGmail, esDuplicado, esGasolina, json, parsear, sinEntender } from "../_comun/finanzas.ts";
+import { accesoGmail, type Correo, espera, listarIds, traer } from "../_comun/gmail.ts";
+import { abrirBuzon, type Buzon, type FilaBuzon } from "../_comun/buzon.ts";
 import { CONSULTAS_OTROS, leerOtro, otroBanco, sinPagosDeTarjeta, tarjetasDe } from "../_comun/bancos.ts";
 
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const sb = createClient(URL_SB, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/* ── Google ─────────────────────────────────────────────────────────────── */
-async function accesoGmail(uid: string): Promise<string | null> {
-  const { data } = await sb.from("tokens").select("refresh_cifrado").eq("user_id", uid).maybeSingle();
-  if (!data) return null;
-  const r = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    body: new URLSearchParams({
-      refresh_token: await descifrarTexto(data.refresh_cifrado), grant_type: "refresh_token",
-      client_id: Deno.env.get("GOOGLE_CLIENT_ID")!, client_secret: Deno.env.get("GOOGLE_CLIENT_SECRET")!,
-    }),
-  });
-  const j = await r.json();
-  if (!r.ok) {
-    if (j.error === "invalid_grant") {
-      await sb.from("tokens").delete().eq("user_id", uid);
-      await sb.from("perfiles").update({ gmail_conectado: false, sync_estado: "reconectar" }).eq("user_id", uid);
-    }
-    return null;
-  }
-  return j.access_token;
-}
-
-async function gmail(at: string, ruta: string, intento = 0): Promise<any> {
-  const r = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/" + ruta, { headers: { Authorization: "Bearer " + at } });
-  if (r.ok) return r.json();
-  const cuerpo = await r.json().catch(() => ({}));
-  const motivo = cuerpo?.error?.errors?.[0]?.reason || cuerpo?.error?.status || "";
-  // Gmail avisa «vas muy rápido» con 429 o con 403 rateLimitExceeded/userRateLimitExceeded: se espera y se reintenta.
-  const ritmo = r.status === 429 || r.status >= 500 || (r.status === 403 && /rate|quota|limit/i.test(motivo));
-  if (ritmo && intento < 5) { await espera(2000 * 2 ** intento); return gmail(at, ruta, intento + 1); }
-  throw new Error(r.status === 403 && !ritmo ? "Gmail no dio permiso: vuelve a entrar y marca el permiso de Gmail" : `Gmail ${r.status}${motivo ? " " + motivo : ""}`);
-}
-
-async function listarIds(at: string, q: string): Promise<string[]> {
-  const ids: string[] = [];
-  let token = "";
-  do {
-    const j = await gmail(at, `messages?maxResults=500&q=${encodeURIComponent(q)}${token ? "&pageToken=" + token : ""}`);
-    for (const m of j.messages || []) ids.push(m.id);
-    token = j.nextPageToken || "";
-  } while (token);
-  return ids;
-}
-
-function decodificar(d: string): string {
-  const b = atob(d.replace(/-/g, "+").replace(/_/g, "/"));
-  return new TextDecoder().decode(Uint8Array.from(b, (c) => c.charCodeAt(0)));
-}
-function cuerpo(payload: any): string {
-  const partes: [string, string][] = [];
-  const andar = (p: any) => {
-    if (p?.mimeType?.startsWith("text/") && p.body?.data) partes.push([p.mimeType, decodificar(p.body.data)]);
-    for (const q of p?.parts || []) andar(q);
-  };
-  andar(payload);
-  const textos = partes.map(([, x]) => aTexto(x));
-  return textos.sort((a, b) => b.length - a.length)[0] || "";
-}
-
-interface Correo { id: string; asunto: string; de: string; texto: string; llegada: string }
-async function traer(at: string, ids: string[]): Promise<Correo[]> {
-  const out: Correo[] = [];
-  const cola = [...ids];
-  await Promise.all(Array.from({ length: 4 }, async () => {
-    while (cola.length) {
-      const id = cola.shift()!;
-      try {
-        const m = await gmail(at, `messages/${id}?format=full`);
-        const cab = (n: string) => (m.payload?.headers || []).find((h: any) => h.name.toLowerCase() === n)?.value || "";
-        // Hora de México (UTC−6, sin horario de verano)
-        const llegada = new Date(Number(m.internalDate) - 6 * 36e5).toISOString().slice(0, 16).replace("T", " ");
-        out.push({ id, asunto: cab("subject"), de: cab("from"), texto: cuerpo(m.payload), llegada });
-      } catch { /* se reintenta en la siguiente pasada */ }
-    }
-  }));
-  return out;
-}
 
 /* ── Diccionario automático ─────────────────────────────────────────────── */
 // Cada comercio se clasifica UNA vez y queda para todos. La IA recibe tandas de hasta 80
@@ -234,10 +157,9 @@ async function guardarMovs(uid: string, movs: Mov[]): Promise<number> {
 }
 
 /** Banamex y BBVA. Si algo falla aquí, Santander ya quedó guardado. */
-async function otrosBancos(uid: string, at: string, vistos: Set<string>): Promise<number> {
-  const ids: string[] = [];
-  for (const q of CONSULTAS_OTROS) ids.push(...await listarIds(at, q));
-  const correos = await traer(at, ids.filter((i) => !vistos.has(i)).slice(0, 120));
+async function otrosBancos(uid: string, F: Fuente, vistos: Set<string>): Promise<number> {
+  const ids = await F.otros();
+  const correos = await F.traer(ids.filter((i) => !vistos.has(i)).slice(0, 120));
   if (!correos.length) return 0;
   const leidos = correos.map((c) => { const b = otroBanco(c.de); return b ? leerOtro(b, c.texto, c.id, c.asunto, c.llegada) : { movs: [] }; });
   const tarjetas = Object.assign({}, ...correos.map((c) => { const b = otroBanco(c.de); return b ? tarjetasDe(b, c.texto) : {}; }));
@@ -257,24 +179,60 @@ async function otrosBancos(uid: string, at: string, vistos: Set<string>): Promis
   return n;
 }
 
+/** De dónde salen los correos: Gmail u otro buzón (iCloud, Yahoo, Outlook…). Lo demás es igual para todos. */
+interface Fuente { pre: string; completo: boolean; listar(dias: number | null): Promise<string[]>; otros(): Promise<string[]>; traer(ids: string[]): Promise<Correo[]>; listo(): Promise<void>; cerrar(): void }
+const varias = async (at: string, qs: string[]) => { const ids: string[] = []; for (const q of qs) ids.push(...await listarIds(at, q)); return ids; };
+const deGmail = (uid: string, at: string, completo: boolean): Fuente => ({
+  pre: "", completo, listar: (d) => varias(at, consultasGmail(d)), otros: () => varias(at, CONSULTAS_OTROS), traer: (ids) => traer(at, ids),
+  listo: async () => { await sb.from("perfiles").update({ historial_completo: true }).eq("user_id", uid); }, cerrar: () => {},
+});
+const deBuzon = (f: FilaBuzon, b: Buzon): Fuente => ({
+  pre: f.id.slice(0, 8) + ":", completo: f.historial_completo,
+  listar: (d) => b.listar(["santander"], d), otros: () => b.listar(["notificaciones@banamex.com", "clientes@bbva.mx"], f.historial_completo ? 30 : null), traer: (ids) => b.traer(ids),
+  listo: async () => { await sb.from("cuentas_correo").update({ historial_completo: true }).eq("id", f.id); }, cerrar: () => b.cerrar(),
+});
+
 async function sincronizarUsuario(uid: string, lote: number) {
-  const at = await accesoGmail(uid);
-  if (!at) return { error: "reconectar", pendientes: 0, nuevos: 0 };
+  const [{ data: p }, { data: bz }] = await Promise.all([
+    sb.from("perfiles").select("historial_completo,gmail_conectado").eq("user_id", uid).maybeSingle(),
+    sb.from("cuentas_correo").select("*").eq("user_id", uid).neq("estado", "reconectar").order("creado"),
+  ]);
+  const at = p?.gmail_conectado || !bz?.length ? await accesoGmail(sb, uid) : null, tot = { nuevos: 0, pendientes: 0, revisados: 0, total_correos: 0 };
+  let leidas = 0, falla = "";
+  const suma = (r: typeof tot) => { leidas++; for (const k of Object.keys(tot) as (keyof typeof tot)[]) tot[k] += r[k]; };
+  if (at) suma(await leerFuente(uid, deGmail(uid, at, !!p?.historial_completo), lote));
+  for (const f of (bz || []) as FilaBuzon[]) {
+    let F: Fuente | null = null;
+    try {
+      F = deBuzon(f, await abrirBuzon(sb, f)); suma(await leerFuente(uid, F, Math.min(lote, 50)));
+      await sb.from("cuentas_correo").update({ estado: "ok", ultima_sync: new Date().toISOString() }).eq("id", f.id);
+    } catch (e) {
+      falla = String((e as Error).message || e); console.error("buzón", f.tipo, falla);
+      await sb.from("cuentas_correo").update({ estado: (e as { clave?: boolean }).clave ? "reconectar" : "falla" }).eq("id", f.id);
+    } finally { F?.cerrar(); }
+  }
+  if (!leidas) return bz?.length ? { ...tot, error: "buzon" } : { ...tot, error: "reconectar" };
+  // Avisos de dinero que siguen sin entenderse: la app los enseña con su enlace a Gmail.
+  const { data: faltan } = await sb.from("correos").select("msg_id").eq("user_id", uid).eq("estado", "no").limit(40);
+  const sinLeer = faltan?.length || 0;
+  await sb.from("perfiles").update({ ultima_sync: new Date().toISOString(), sync_pendientes: tot.pendientes, sync_estado: sinLeer ? `sin_leer:${sinLeer}:${faltan!.map((x) => x.msg_id).filter((x) => !x.includes(":")).slice(0, 10).join(",")}` : "ok", ...(at ? { gmail_conectado: true } : {}) }).eq("user_id", uid);
+  return tot;
+}
+
+async function leerFuente(uid: string, F: Fuente, lote: number) {
   // Hasta terminar el historial completo se lista todo; después, sólo los días recientes.
-  const { data: perfil } = await sb.from("perfiles").select("historial_completo").eq("user_id", uid).maybeSingle();
   let dias: number | null = null;
-  if (perfil?.historial_completo) {
+  if (F.completo) {
     const { data: ult } = await sb.from("movimientos").select("f").eq("user_id", uid).order("f", { ascending: false }).limit(1);
     dias = ult?.length ? Math.max(10, Math.ceil((Date.now() - Date.parse(ult[0].f)) / 864e5) + 4) : 30;
   }
-  const ids: string[] = [];
-  for (const q of consultasGmail(dias)) ids.push(...await listarIds(at, q));
+  const ids = await F.listar(dias);
   // Los que no se entendieron se vuelven a intentar siempre, aunque ya sean viejos.
   const { data: noLeidos } = await sb.from("correos").select("msg_id").eq("user_id", uid).eq("estado", "no").limit(40);
   const vistos = await todosLosVistos(uid);
-  const nuevos = [...new Set([...ids, ...(noLeidos || []).map((x) => x.msg_id as string)])].filter((i) => !vistos.has(i));
+  const nuevos = [...new Set([...ids, ...(noLeidos || []).map((x) => x.msg_id as string).filter((x) => (F.pre ? x.startsWith(F.pre) : !x.includes(":")))])].filter((i) => !vistos.has(i));
   const tanda = nuevos.slice(0, lote);
-  const correos = await traer(at, tanda);
+  const correos = await F.traer(tanda);
 
   const movs: Mov[] = [];
   const estados: { user_id: string; msg_id: string; estado: string }[] = [];
@@ -321,15 +279,10 @@ async function sincronizarUsuario(uid: string, lote: number) {
 
   const pendientes = Math.max(0, nuevos.length - correos.length);
   if (!pendientes) {
-    try { nuevosMovs += await otrosBancos(uid, at, vistos); } catch (e) { console.error("otros bancos", String(e)); }
+    try { nuevosMovs += await otrosBancos(uid, F, vistos); } catch (e) { console.error("otros bancos", String(e)); }
     await sb.rpc("revisar_sin_confirmar", { uid });
   }
-  // Avisos de dinero que siguen sin entenderse: la app los enseña con su enlace a Gmail.
-  const { data: faltan } = await sb.from("correos").select("msg_id").eq("user_id", uid).eq("estado", "no").limit(40);
-  const sinLeer = faltan?.length || 0;
-  const cambios: Record<string, unknown> = { ultima_sync: new Date().toISOString(), sync_pendientes: pendientes, sync_estado: sinLeer ? `sin_leer:${sinLeer}:${faltan!.slice(0, 10).map((x) => x.msg_id).join(",")}` : "ok", gmail_conectado: true };
-  if (dias === null && pendientes === 0) cambios.historial_completo = true;
-  await sb.from("perfiles").update(cambios).eq("user_id", uid);
+  if (dias === null && pendientes === 0) await F.listo();
   return { nuevos: nuevosMovs, pendientes, revisados: correos.length, total_correos: ids.length };
 }
 
@@ -373,7 +326,8 @@ Deno.serve(async (req) => {
       const cuerpo = await req.json().catch(() => ({}));
       if (cuerpo.accion === "repaso") return json({ repaso: await repasoNocturno() });
       const t0 = Date.now();
-      const { data: us } = await sb.from("perfiles").select("user_id").eq("gmail_conectado", true).order("ultima_sync", { ascending: true, nullsFirst: true });
+      const { data: conB } = await sb.from("cuentas_correo").select("user_id").neq("estado", "reconectar").limit(2000), ids = [...new Set((conB || []).map((x) => x.user_id))];
+      const { data: us } = await sb.from("perfiles").select("user_id").or(`gmail_conectado.eq.true${ids.length ? `,user_id.in.(${ids.join(",")})` : ""}`).order("ultima_sync", { ascending: true, nullsFirst: true });
       const hechos: unknown[] = [], cola = [...(us || [])];
       // De cuatro en cuatro y empezando por quien lleva más tiempo sin leerse: si no caben todos, siguen en la próxima.
       await Promise.all(Array.from({ length: 4 }, async () => {
@@ -381,7 +335,7 @@ Deno.serve(async (req) => {
           const u = cola.shift()!;
           try {
             const r = await sincronizarUsuario(u.user_id, 60);
-            if (!r.error && r.nuevos) await clasificarUsuario(u.user_id); // sin IA: queda para la noche
+            if (!("error" in r) && r.nuevos) await clasificarUsuario(u.user_id); // sin IA: queda para la noche
             hechos.push(r);
           } catch (e) { hechos.push({ error: String(e) }); }
         }
