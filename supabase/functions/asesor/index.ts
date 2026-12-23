@@ -26,8 +26,11 @@ const recorta = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
-    const { data: { user } } = await sb.auth.getUser((req.headers.get("Authorization") || "").replace("Bearer ", ""));
-    if (!user) return json({ error: "Entra otra vez" }, 401);
+    // Con la clave interna (la misma del cron) se puede comprobar la IA sin la sesión de nadie.
+    const clave = Deno.env.get("CRON_SECRET");
+    const prueba = !!clave && req.headers.get("x-cron") === clave;
+    const { data: { user } } = prueba ? { data: { user: null } } : await sb.auth.getUser((req.headers.get("Authorization") || "").replace("Bearer ", ""));
+    if (!user && !prueba) return json({ error: "Entra otra vez" }, 401);
     if (!LLAVE) return json({ ia: false });
     const e = await req.json().catch(() => ({}));
     const pregunta = recorta(e.pregunta, 300);
@@ -35,9 +38,11 @@ Deno.serve(async (req) => {
     const tarjetas = (Array.isArray(e.tarjetas) ? e.tarjetas : []).slice(0, 12).map((t: unknown) => recorta(t, 260));
     const mejor = Object.fromEntries(GIROS.map((g) => [g, recorta(e.mejor?.[g], 120) || "ninguna"]));
 
-    const { data: n, error } = await sb.rpc("contar_asesor", { uid: user.id });
-    if (error) throw new Error(error.message);
-    if (n > POR_DIA) return json({ ia: false, limite: true });
+    if (user) {
+      const { data: n, error } = await sb.rpc("contar_asesor", { uid: user.id });
+      if (error) throw new Error(error.message);
+      if (n > POR_DIA) return json({ ia: false, limite: true });
+    }
 
     const r = await fetch(URL_IA, {
       method: "POST",
@@ -51,7 +56,7 @@ Deno.serve(async (req) => {
         ],
       }),
     });
-    if (!r.ok) { console.error("ia", r.status); return json({ ia: false }); }
+    if (!r.ok) { console.error("ia", r.status); return json(prueba ? { ia: false, estado: r.status, detalle: (await r.text()).slice(0, 300) } : { ia: false }); }
     const j = JSON.parse((await r.json()).choices?.[0]?.message?.content || "{}");
     const consejo = recorta(j.consejo, 700);
     if (!consejo) return json({ ia: false });
