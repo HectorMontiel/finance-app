@@ -530,3 +530,38 @@ drop policy if exists "beneficios legibles" on public.beneficios;
 create policy "beneficios legibles" on public.beneficios for select to authenticated using (true);
 -- Cada hora revisa a lo más un producto con más de una semana (copia la llamada del cron de sincronizar, que lleva la clave).
 select cron.schedule('beneficios-finanzas', '37 * * * *', replace((select command from cron.job where jobname = 'sincronizar-finanzas'), '/sincronizar', '/beneficios'));
+
+/* ═══ v20: recordatorios un día antes de cada cobro ══════════════════════ */
+-- Un buzón por aparato que pidió avisos, y lo que se va a recordar (lo calcula el teléfono).
+create table if not exists public.buzones (
+  endpoint text primary key check (length(endpoint) between 20 and 1000 and endpoint like 'https://%'),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  p256dh text not null check (length(p256dh) between 80 and 100),
+  auth text not null check (length(auth) between 16 and 40),
+  visto date, creado timestamptz not null default now()
+);
+create index if not exists buzones_user on public.buzones(user_id);
+create table if not exists public.agendas (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  items jsonb not null default '[]'::jsonb check (jsonb_typeof(items) = 'array' and length(items::text) < 40000),
+  actualizado timestamptz not null default now()
+);
+alter table public.buzones enable row level security;
+alter table public.agendas enable row level security;
+revoke all on public.buzones, public.agendas from anon, authenticated;
+grant select, insert, update, delete on public.buzones, public.agendas to authenticated;
+drop policy if exists "buzon propio" on public.buzones;
+create policy "buzon propio" on public.buzones for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+drop policy if exists "agenda propia" on public.agendas;
+create policy "agenda propia" on public.agendas for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+-- A lo más 10 aparatos por persona: el más viejo se va.
+create or replace function public.tope_buzones() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.buzones where user_id = new.user_id and endpoint in (select b.endpoint from public.buzones b where b.user_id = new.user_id order by b.creado desc offset 10);
+  return null;
+end $$;
+revoke all on function public.tope_buzones() from public, anon, authenticated;
+drop trigger if exists tope_buzones on public.buzones;
+create trigger tope_buzones after insert on public.buzones for each row execute function public.tope_buzones();
+-- 9:00 de la mañana en el centro de México.
+select cron.schedule('recordar-finanzas', '0 15 * * *', replace((select command from cron.job where jobname = 'sincronizar-finanzas'), '/sincronizar', '/recordar'));

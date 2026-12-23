@@ -196,12 +196,27 @@ function ponerRespuesta(q, h, ideas) {
   c.innerHTML = `<div class="turno"><div class="mia">${esc(q)}</div><div class="suya">${h}</div>${chipsQ(ideas)}</div>`;
   contarCifras(c); $('#hoja').scrollTo({ top: 0, behavior: quieto() ? 'auto' : 'smooth' });
 }
+/* «Gasté 120 en tacos», «pagué $350 de gasolina con mi LikeU»: abre el gasto ya lleno, sólo falta guardar. */
+function anotarDeTexto(q) {
+  if (/[?¿]|cu[aá]nto|cu[aá]l/i.test(q)) return null;
+  const m = q.trim().match(/^(?:anota|agrega|apunta|registra|gast[eé]|pagu[eé]|compr[eé]|me gast[eé])\s+(?:un gasto de\s+)?(?:([^\d$].{1,39}?)\s+(?:(?:por|de|en)\s+)?)?\$?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(?:pesos|varos|mxn)?\s*(?:(?:en|de|por|para)\s+)?(.*)$/i);
+  if (!m) return null;
+  let desc = (m[3] || m[1] || '').trim().replace(/[.!]+$/, ''), tj = '';
+  const con = desc.match(/^(.*?)\s*\bcon\s+(?:mi\s+|la\s+|el\s+)?(.+)$/i);
+  if (con) { desc = con[1].trim(); const w = sinAc(con[2]), F = misTarjetas().find((x) => [x.nombre, x.banco, x.tj].some((y) => { const z = sinAc(y); return z.length > 1 && (w.includes(z) || z.includes(w)); })); tj = F ? F.tj : ''; }
+  const monto = parseFloat(m[2].replace(/,/g, ''));
+  if (!desc || !(monto > 0)) return null;
+  const antes = E.movs.find((x) => esGasto(x) && x.cat !== 'otros' && x.g.includes(sinAc(desc)) && sinAc(desc).length > 3), g = giroDeTexto(desc), c = g && GIROS[g].ic.slice(2);
+  return { desc: cap(desc), monto, tj, cat: antes ? antes.cat : c && CATS_GASTO.includes(c) && c !== 'otros' ? c : 'compras' };
+}
 async function preguntarAsesor(txt) {
   const q = (typeof txt === 'string' ? txt : $('#asQ').value).trim();
   if (!q) { $('#asQ').focus(); return; }
   $('#asQ').blur(); $('#asQ').value = '';
   const turno = (E.asTurno = (E.asTurno || 0) + 1);
   const pinta = (r) => { if (r.tarjeta) { ponerRespuesta(q, '<div id="asTj"></div>', ['¿Me alcanza para algo de $1,000?', '¿Cuánto cashback llevo?']); pintarRespuesta(r.tarjeta, r.monto); } else ponerRespuesta(q, r.h, r.s); };
+  const nuevo = anotarDeTexto(q);
+  if (nuevo) { hojaManual(nuevo); return; }
   const r = responderAqui(q);
   if (r) { pinta(r); return; }
   ponerRespuesta(q, '<div class="burbuja pensando"><i></i><i></i><i></i></div>');

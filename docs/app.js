@@ -1,7 +1,7 @@
 /* Mis Finanzas — pantallas y estado. Los datos vienen de Supabase; cada quien sólo ve lo suyo (RLS). */
 'use strict';
 
-const VERSION = '5.0';
+const VERSION = '6.0';
 
 /* ── Categorías ─────────────────────────────────────────────────────────── */
 const CATS = {
@@ -70,6 +70,7 @@ const suma = (arr) => arr.reduce((a, m) => a + m.m, 0);
 const leer = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const guardar = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } };
 const esApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const esAndroid = () => /Android/.test(navigator.userAgent);
 const esIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
 const haceCuanto = (isoTxt) => {
   const min = Math.round((Date.now() - new Date(isoTxt)) / 60000);
@@ -152,6 +153,7 @@ async function iniciar() {
   aplicarTema(leer('mf_tema') || 'auto');
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   guardar('mf_clave', null); // la versión con código ya no se usa
+  leerApk();
   if (location.hash.includes('k=')) history.replaceState(null, '', location.pathname);
 
   const q = new URLSearchParams(location.search);
@@ -186,7 +188,8 @@ async function iniciar() {
   const abrir = q.get('abrir');
   if (q.has('demo')) return entrarDemo();
   if (location.search) history.replaceState(null, '', location.pathname);
-  const { data: { session } } = await sb.auth.getSession();
+  let { data: { session } } = await sb.auth.getSession();
+  if (!session && !navigator.onLine && usuarioLocal()) session = { user: usuarioLocal() }; // sin internet se ve la copia
   if (!session) {
     const pase = leer('mf_pareo');
     if (pase && Date.now() - (+leer('mf_pareo_t') || 0) < 10 * 60_000) return esperarPase(pase);
@@ -194,19 +197,30 @@ async function iniciar() {
   }
   E.usuario = session.user;
   if (leer('mf_falta_llave') === E.usuario.id && cuentaSinCorreo()) return pantallaPonerLlave();
-  pintarEsqueleto();
-  try { await cargarTodo(); } catch (e) { return pantallaError(e); }
+  cerrarCandado();
+  const copia = await leerCopia(E.usuario.id);
+  if (copia) ponerDatos(copia, null, true);
+  else { pintarEsqueleto(); try { await cargarTodo(); } catch (e) { return pantallaError(e); } }
   cargarGrupos().then(() => { if (E.grupos.length && ['inicio', 'plan'].includes(E.vista) && $('#hoja').hidden) repintar(); }).catch(() => {});
   if (!E.aj.bienvenida && !+E.aj.pago_monto && !E.movs.length && !E.perfil.gmail_conectado) return pantallaBienvenida(1);
   $('#barra').hidden = false;
   const ultima = sessionStorage.getItem('mf_vista');
   ir(ultima === 'grupos' ? 'plan' : ultima || 'inicio');
-  revisarBeneficios();
   if (E.alEntrar) { avisar(E.alEntrar); E.alEntrar = null; }
   if (leer('mf_invita')) hojaUnirse(leer('mf_invita'));
-  else if (abrir === 'pegar') hojaPegar(await textoCompartido()); else if (abrir === 'gasto') hojaManual(); else if (abrir === 'alcanza') hojaAlcanza(); else if (abrir === 'tarjeta') hojaAsesor();
+  else if (abrir === 'pegar') hojaPegar(await textoCompartido()); else if (abrir === 'gasto') hojaManual(); else if (abrir === 'alcanza') hojaAlcanza(); else if (abrir === 'tarjeta') hojaAsesor(); else if (abrir === 'plan') ir('plan');
+  if (copia) await ponerseAlDia(); else revisarBeneficios();
   // Primera vez (o historial a medias): leer los correos ya, con barra de progreso.
   if (E.perfil.gmail_conectado && (!E.perfil.historial_completo || E.perfil.sync_pendientes > 0)) sincronizarAhora(true);
+}
+
+/* La copia ya se ve; lo nuevo se trae por detrás y sólo se vuelve a pintar si algo cambió. */
+async function ponerseAlDia() {
+  const huella = () => JSON.stringify([E.datos.generado, E.telUltimo, E.datos.movs.length, E.aj.actualizado, E.perfil.gmail_conectado, Object.keys(E.dicc).length]), antes = huella();
+  $('#app').classList.add('al-dia');
+  try { await cargarTodo(); if (huella() !== antes && $('#hoja').hidden && !E.ordenar) repintar(); revisarBeneficios(); }
+  catch { E.sinRed = true; avisar(`Sin internet. Ves lo último que se guardó${E.datos.generado ? `, ${haceCuanto(E.datos.generado)}` : ''}`); }
+  $('#app').classList.remove('al-dia');
 }
 
 function entrarConGoogle(conGmail = false) {
@@ -239,7 +253,7 @@ function esperarPase(estado) {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
   $('#app').innerHTML = `<div class="bloqueo">
-    <img class="logo" src="icono.svg?v=19" alt="">
+    <img class="logo" src="icono.svg?v=20" alt="">
     <h1>Termina en Google</h1>
     <ol class="pasos">
       <li><span>Elige tu cuenta en la ventana que se abrió.</span></li>
@@ -285,7 +299,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function pantallaConfirmaPase(pase) {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=19" alt="" style="margin:0 auto 18px">
+  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=20" alt="" style="margin:0 auto 18px">
     <h1>¿Ves este número en tu app?</h1><b class="num-pase grande">${numeroPase(pase)}</b>
     <p>Debe ser igual al de <b>Mis Finanzas</b> en este mismo teléfono. Si alguien te mandó un enlace para llegar aquí, toca No.</p>
     <button class="btn primario ancho" data-acc="confirmarPase">Sí, es el mismo</button>
@@ -296,7 +310,7 @@ function pantallaVuelveALaApp() {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
   $('#app').innerHTML = `<div class="bloqueo centro">
-    <img class="logo" src="icono.svg?v=19" alt="" style="margin:0 auto 18px">
+    <img class="logo" src="icono.svg?v=20" alt="" style="margin:0 auto 18px">
     <h1>Listo, ya puedes volver</h1>
     <p>Cierra esta ventana con la <b>X</b> de arriba y regresa a <b>Mis Finanzas</b>: entrará sola.</p>
     <button class="btn primario ancho" data-acc="cerrarVentana">Cerrar esta ventana</button>
@@ -314,30 +328,38 @@ async function cargarTodo() {
     cargarBeneficios(),
   ]);
   if (perf.error) throw new Error(perf.error.message);
-  E.perfil = perf.data || { gmail_conectado: false, ajustes: {} };
-  E.telUltimo = (tel.data && tel.data.ultimo) || null;
-  E.telListo = !!E.telUltimo;
-  E.lineaLista = !!(lin.data && lin.data.length);
-  E.dicc = Object.fromEntries(dicc.map((d) => [d.clave, d]));
-  E.datos = { movs: movs.map((r) => ({ ...r, m: Number(r.m) })), generado: E.perfil.ultima_sync };
-  cargarAjustes(E.perfil.ajustes || {});
+  const base = E.perfil && E.perfil.ajustes; // lo último de la nube que conocía este teléfono
+  ponerDatos({ perfil: perf.data || { gmail_conectado: false, ajustes: {} }, movs: movs.map((r) => ({ ...r, m: Number(r.m) })), dicc, tel: (tel.data && tel.data.ultimo) || null, linea: !!(lin.data && lin.data.length) }, base);
+  E.sinRed = false;
   if (!E.aj.revisado_en && E.datos.movs.length) { E.aj.revisado_en = Date.now(); guardarAjustes(); }
-  preparar();
   E.ultimaCarga = Date.now();
+  guardarCopia(); subirAgenda();
+}
+/* Lo mismo venga de la nube o de la copia del teléfono (la copia nunca escribe en la nube). */
+function ponerDatos(D, base, deCopia = false) {
+  E.perfil = D.perfil; E.telUltimo = D.tel; E.telListo = !!D.tel; E.lineaLista = D.linea;
+  if (D.benef) E.benef = D.benef;
+  E.dicc = Object.fromEntries(D.dicc.map((d) => [d.clave, d]));
+  E.datos = { movs: D.movs, generado: E.perfil.ultima_sync };
+  cargarAjustes(E.perfil.ajustes || {}, base, deCopia);
+  preparar();
 }
 
-function cargarAjustes(remoto) {
+function cargarAjustes(remoto, base, deCopia = false) {
   if (E.demo) { E.aj = Object.assign(ajustesBase(), remoto, { uid: 'demo' }); return; }
   let local = null;
   try { local = JSON.parse(leer('mf_aj') || 'null'); } catch { local = null; }
   if (local && local.uid !== E.usuario.id) local = null; // otra cuenta en este dispositivo
-  const elegido = !local ? remoto : ((local.actualizado || 0) > (remoto.actualizado || 0) ? local : remoto);
+  const mio = local && (local.actualizado || 0), suyo = remoto.actualizado || 0;
+  // Si los dos cambiaron desde la última vez que se vieron, se juntan en vez de que gane uno.
+  const choque = local && base && mio > (base.actualizado || 0) && suyo > (base.actualizado || 0) && mio !== suyo;
+  const elegido = choque ? Object.assign(fusionar(base, local, remoto), { actualizado: Date.now() }) : !local ? remoto : mio > suyo ? local : remoto;
   E.aj = Object.assign(ajustesBase(), elegido || {}, { uid: E.usuario.id });
   delete E.aj.gh_token;
   guardar('mf_aj', JSON.stringify(E.aj));
   guardar('mf_tema', E.aj.tema);
   aplicarTema(E.aj.tema);
-  if (local && elegido === local) programarSubida();
+  if (!deCopia && local && elegido !== remoto) programarSubida();
 }
 
 /* ── Movimientos con las correcciones del usuario ───────────────────────── */
@@ -358,6 +380,7 @@ function nombreDe(m, k) {
 const ESENCIAL = { super: true, transporte: true, salud: true, servicios: true, comida: false, suscripciones: false, entretenimiento: false, apuestas: false, compras: false, viajes: false, otros: null, transferencias: null, efectivo: null };
 const terminacion = (c) => (String(c).split('·')[1] || '').trim();
 function preparar() {
+  ponerCats();
   const aj = E.aj;
   const base = (E.datos.movs || []).concat((aj.manuales || []).map((m) => ({ ...m, manual: true })));
   // Dinero entre tus cuentas: una cuenta a la que mandas Y de la que recibes es tuya (o se compensa).
@@ -447,6 +470,7 @@ function ir(v, conservarScroll) {
 }
 function pintarVista(v, conservarScroll) {
   E.vista = v;
+  if (v !== 'tarjetas') E.ordenar = false;
   sessionStorage.setItem('mf_vista', v);
   if (v === 'grupos') E.planV = 'grupos';
   const pos = ORDEN_VISTAS.indexOf(MADRE[v] || v);
@@ -495,7 +519,7 @@ function pendientes() {
   if (!+E.aj.pago_monto) pon('editarPago', 'i-cartera', '¿Cuánto te pagan y cada cuándo?', 'Con eso te digo cuánto puedes gastar al día');
   if (sl) pon('irAlertas', 'i-alerta', `${sl} ${sl === 1 ? 'aviso' : 'avisos'} del banco sin entender`, 'Ábrelos en Gmail y agrega el gasto a mano', 'var(--critico)');
   if (porConf) pon('porConfirmar', 'i-alerta', `${porConf} ${porConf === 1 ? 'movimiento' : 'movimientos'} por confirmar`, 'Confírmalos con un toque', 'var(--aviso)');
-  if (!E.telListo && !/Android/.test(navigator.userAgent) && !leer('mf_no_tel')) pon('conectarTel', 'i-tarjeta', 'Conecta Apple Pay', 'Cada pago entra al momento, con cualquier tarjeta', '', 'noTel');
+  if (!E.telListo && !leer('mf_no_tel')) pon('conectarTel', 'i-tarjeta', esAndroid() ? 'Que tus pagos se anoten solos' : 'Conecta Apple Pay', esAndroid() ? 'Con los avisos de tus bancos y de tu cartera' : 'Cada pago entra al momento, con cualquier tarjeta', '', 'noTel');
   if (E.telListo && !E.lineaLista && esIOS() && !leer('mf_no_linea')) pon('conectarTel', 'i-tarjeta', 'Faltan tus compras en línea', 'Cambia al atajo nuevo: uno solo detecta todo', '', 'noLinea');
   if (!E.perfil.gmail_conectado && !leer('mf_no_gmail')) pon('conectarGmail', 'i-candado', 'Conecta tu Gmail', 'Lee los avisos de tus bancos y trae tu historial', '', 'noGmail');
   if (esIOS() && !esApp() && leer('mf_no_instalar') !== '1') pon('comoInstalar', 'i-descargar', 'Ponla en tu pantalla de inicio', 'Se abre como app y se queda con tu sesión', '', 'noInstalar');
@@ -540,7 +564,7 @@ function vistaInicio() {
     <div>
       ${viene.length ? `<div class="seccion"><h2>Lo que viene</h2><button class="enlace" data-ir="plan">Ver plan</button></div><div class="tarjeta plana">${viene.map(filaCargo).join('')}</div>` : ''}
       <div class="seccion"><h2>Últimos movimientos</h2><button class="enlace" data-ir="movimientos">Ver todos</button></div>
-      <div class="tarjeta plana">${ultimos.map(filaMov).join('') || vacio('i-lista', 'Sin movimientos todavía', 'Conecta tu iPhone o tu Gmail, o agrega uno con el botón +')}</div>
+      <div class="tarjeta plana">${ultimos.map(filaMov).join('') || vacio('i-lista', 'Sin movimientos todavía', 'Conecta tu teléfono o tu Gmail, o agrega uno con el botón +')}</div>
       <div class="seccion"><h2>Tu mes</h2></div>
       <div class="mosaicos">
         <div class="mosaico"><div class="et">Gastado</div><div class="va num" data-cuenta>${fmt(gMes)}</div><div class="de ${dif > 0 ? 'sube' : 'baja'}">${gMesAnt ? `${ic(dif > 0 ? 'i-sube' : 'i-baja')}${fmt(Math.abs(dif))} vs ${MESES[fecha(mesAntK + '-01').getMonth()]}` : 'primer mes'}</div></div>
@@ -1599,14 +1623,15 @@ function vistaAjustes() {
   <div class="seccion"><h2>Categorías y tarjetas</h2></div>
   <div class="tarjeta plana lista-aj">
     ${item('irTarjetas', 'i-tarjeta', 'Tus tarjetas y cuentas', `${E.tarjetasVistas.length}`)}
+    ${item('misCats', 'i-paleta', 'Tus categorías', `${(aj.cats || []).length || 'Crear'}`)}
     ${item('editarReglas', 'i-regla', 'Tus correcciones', `${nReglas}`)}
     ${item('revisar', 'i-chispa', 'Revisar lo que clasificó la IA', `${gruposPorRevisar().length}`)}
     ${E.ocultos.length ? item('mostrarOcultos', 'i-regla', 'Volver a contar los que quitaste', `${E.ocultos.length}`) : ''}
   </div>
   <p class="texto-3 peq" style="margin:8px 4px 0">La IA clasifica sola cada comercio nuevo. Las tarjetas aparecen solas con su primer correo; aquí sólo les pones nombre.</p>
   </div><div>
-  <div class="seccion"><h2>Tu iPhone</h2></div>
-  <div class="tarjeta plana lista-aj">${item('conectarTel', 'i-tarjeta', 'Apple Pay y notificaciones', E.telListo ? (E.lineaLista ? 'Conectado' : 'Falta un paso') : 'Conectar')}</div>
+  <div class="seccion"><h2>${esAndroid() ? 'Tu Android' : 'Tu teléfono'}</h2></div>
+  <div class="tarjeta plana lista-aj">${item('conectarTel', 'i-tarjeta', esAndroid() ? 'Avisos de tus bancos' : 'Apple Pay y notificaciones', E.telListo ? (E.lineaLista || esAndroid() ? 'Conectado' : 'Falta un paso') : 'Conectar')}</div>
   <p class="texto-3 peq" style="margin:8px 4px 0">Registra al momento lo que pagas con cualquier tarjeta, aunque el banco no mande correo.</p>
   <div class="seccion"><h2>Tu Gmail</h2></div>
   <div class="tarjeta plana lista-aj">
@@ -1617,11 +1642,14 @@ function vistaAjustes() {
   <div class="tarjeta plana lista-aj">
     ${item('importar', 'i-sube', 'Traer de Excel o del banco', '')}
     ${item('pegar', 'i-mas', 'Pegar un aviso del banco', '')}
+    ${item('informe', 'i-grafica', 'Reporte del mes en PDF', '')}
     ${item('exportar', 'i-descargar', 'Descargar en Excel (CSV)', '')}
   </div>
   <div class="seccion"><h2>Cuenta</h2></div>
   <div class="tarjeta plana lista-aj">
     ${item('misLlaves', 'i-candado', 'Formas de entrar', cuentaSinCorreo() ? 'Face ID o huella' : '')}
+    <button class="item" data-acc="ponerRecordatorios" aria-pressed="${conRecordatorios()}">${ic('i-campana')}<span class="cuerpo">Avisarme un día antes de cada cobro</span><span class="sw ${conRecordatorios() ? 'on' : ''}"></span></button>
+    ${hayLlaves() ? `<button class="item" data-acc="ponerCandado" aria-pressed="${!!datosCandado()}">${ic('i-candado')}<span class="cuerpo">Pedir ${LLAVE} al abrir</span><span class="sw ${datosCandado() ? 'on' : ''}"></span></button>` : ''}
     <button class="item" data-acc="discreto" aria-pressed="${E.discreto}">${ic('i-ojo-no')}<span class="cuerpo">Ocultar cantidades</span><span class="sw ${E.discreto ? 'on' : ''}"></span></button>
     ${item('invitar', 'i-grupo', 'Invitar a alguien', '')}
     ${item('editarTema', 'i-ajustes', 'Apariencia', { auto: 'Automática', claro: 'Clara', oscuro: 'Oscura' }[aj.tema])}
@@ -1661,7 +1689,7 @@ const cabHoja = (t) => `<div class="cab"><h3>${esc(t)}</h3><button class="icono-
 
 function rejillaCats(lista, actual, acc, extra = '') {
   return `<div class="cats">${lista.map((c) => `<button class="${c === actual ? 'on' : ''}" style="--c:${CATS[c].c}" data-acc="${acc}" data-cat="${c}" ${extra}>
-    <span class="cat-ic" style="--c:${CATS[c].c}">${ic('c-' + c)}</span>${esc(CATS[c].n)}</button>`).join('')}</div>`;
+    <span class="cat-ic" style="--c:${CATS[c].c}">${ic('c-' + c)}</span>${esc(CATS[c].n)}</button>`).join('')}${acc === 'ponerCat' && lista === CATS_GASTO ? `<button data-acc="nuevaCat" ${extra}><span class="cat-ic" style="--c:var(--texto-3)">${ic('i-mas')}</span>Nueva</button>` : ''}</div>`;
 }
 
 /* Detalle de un movimiento */
@@ -1883,10 +1911,10 @@ function hojaManual(pre) {
   E.manualTipo = 'compra';
   abrirHoja(`${cabHoja('Agregar movimiento')}
     <div class="seg" style="margin-bottom:14px"><button class="on" data-acc="manualTipo" data-v="compra">Gasto</button><button data-acc="manualTipo" data-v="deposito">Ingreso</button></div>
-    <label class="campo"><span>Monto</span><input id="manMonto" inputmode="decimal" placeholder="$0.00" style="font-size:24px;font-weight:650;height:58px" autocomplete="off"></label>
+    <label class="campo"><span>Monto</span><input id="manMonto" inputmode="decimal" value="${pre && pre.monto ? pre.monto : ''}" placeholder="$0.00" style="font-size:24px;font-weight:650;height:58px" autocomplete="off"></label>
     <label class="campo"><span>¿En qué?</span><input id="manDesc" value="${pre ? esc(pre.desc) : ''}" placeholder="Ej. tacos, propina, gasolina" autocomplete="off"></label>
     <div class="dos"><label class="campo"><span>Fecha</span><input id="manFecha" type="date" value="${iso(hoy())}" max="${iso(hoy())}"></label>
-      <label class="campo"><span>Pagaste con</span><select id="manTj"><option value="EFECTIVO">Efectivo</option>${E.tarjetasVistas.filter((t) => t !== 'EFECTIVO').map((t) => `<option value="${esc(t)}">${esc(nombreTarjeta(t))}</option>`).join('')}${E.tarjetasVistas.some((t) => t !== 'EFECTIVO') ? '' : '<option value="TARJETA">Tarjeta</option>'}</select></label></div>
+      <label class="campo"><span>Pagaste con</span><select id="manTj"><option value="EFECTIVO">Efectivo</option>${E.tarjetasVistas.filter((t) => t !== 'EFECTIVO').map((t) => `<option value="${esc(t)}" ${pre && pre.tj === t ? 'selected' : ''}>${esc(nombreTarjeta(t))}</option>`).join('')}${E.tarjetasVistas.some((t) => t !== 'EFECTIVO') ? '' : '<option value="TARJETA">Tarjeta</option>'}</select></label></div>
     <details id="manMeses" ${pre && pre.msi ? 'open' : ''}><summary class="texto-2 peq" style="cursor:pointer;padding:0 2px 10px">Fue a meses sin intereses</summary><label class="campo"><select id="manMsi" aria-label="Cuántos meses"><option value="1">No, de contado</option>${MSI.map((x) => `<option value="${x}" ${pre && pre.msi && x === 12 ? 'selected' : ''}>${x} meses</option>`).join('')}</select><div class="ayuda">Pon el precio total y el día en que la compraste.</div></label></details>
     <div id="manCats"><h4>Categoría</h4>${rejillaCats(CATS_GASTO.filter((c) => !['otros', 'propias', 'transferencias'].includes(c)), pre ? pre.cat : 'efectivo', 'manualCat')}</div>
     <button class="btn primario ancho" style="margin-top:18px" data-acc="guardarManual">Guardar</button>
@@ -2025,8 +2053,10 @@ function guardarAjustes() {
 function programarSubida() {
   clearTimeout(E.subiendo);
   E.subiendo = setTimeout(async () => {
-    const { error } = await sb.from('perfiles').update({ ajustes: E.aj }).eq('user_id', E.usuario.id);
-    if (error) avisar('No se guardaron tus ajustes en la nube; siguen en este dispositivo.');
+    const enviado = JSON.parse(JSON.stringify(E.aj));
+    const { error } = await sb.from('perfiles').update({ ajustes: enviado }).eq('user_id', E.usuario.id);
+    if (error) { if (navigator.onLine) avisar('No se guardaron tus ajustes en la nube; siguen en este dispositivo.'); return; }
+    E.perfil.ajustes = enviado; guardarCopia(); subirAgenda();
   }, 1200);
 }
 
@@ -2052,7 +2082,7 @@ function pantallaBloqueo(error) {
   $('#app').classList.add('sin-barra');
   const inv = leer('mf_invita');
   $('#app').innerHTML = `<div class="bloqueo portada">
-    <div class="marca"><img src="icono.svg?v=19" alt="">Mis Finanzas</div>
+    <div class="marca"><img src="icono.svg?v=20" alt="">Mis Finanzas</div>
     <h1>${inv ? 'Te invitaron a dividir gastos' : 'Sabe cuánto te queda antes de que lo gastes'}</h1>
     <p>${inv ? 'Entra para ver el grupo. Tus propios movimientos no los ve nadie más.' : 'Tus pagos se anotan solos y se resta lo que falta por cobrarse antes de tu próximo pago.'}</p>
     <div class="franja muestra" aria-hidden="true">${[34, 12, 58, 22, 40, 8, 74, 30, 18].map((v, i) => `<span class="d ${i === 8 ? 'hoy' : ''}"><i style="height:${v}%"></i></span>`).join('')}${[1, 2, 3, 4, 5].map((i) => `<span class="d fut">${i === 3 ? '<u></u>' : ''}<i style="height:32%"></i></span>`).join('')}<span class="cobro"><i>${ic('i-cartera')}</i></span></div>
@@ -2069,7 +2099,7 @@ function pantallaBloqueo(error) {
 /* Primera vez: tres pasos, todos se pueden saltar. */
 function pantallaBienvenida(paso) {
   E.bv = paso; $('#barra').hidden = true; $('#fab').hidden = true;
-  const app = $('#app'), aj = E.aj, android = /Android/.test(navigator.userAgent);
+  const app = $('#app'), aj = E.aj;
   app.classList.add('sin-barra', 'entra');
   const via = (acc, icono, t, txt, listo) => `<button class="salida" data-acc="${acc}"><span class="cat-ic" style="--c:${listo ? 'var(--bien)' : 'var(--dato)'}">${ic(listo ? 'i-check' : icono)}</span><span><b>${t}</b><small>${txt}</small></span>${ic('i-der')}</button>`;
   app.innerHTML = `<div class="bloqueo bienvenida"><div class="sem-prog">${[1, 2].map((i) => `<i class="${i <= paso ? 'ya' : ''}"></i>`).join('')}</div>
@@ -2079,7 +2109,7 @@ function pantallaBienvenida(paso) {
       <div id="bvExtra" style="margin-top:14px">${extraFrec()}</div>
       <button class="btn primario ancho" data-acc="bvSigue">Continuar</button><button class="btn ancho liso" data-acc="bvSalta">Lo pongo después</button>`
     : `<h1>¿Cómo quieres anotar tus gastos?</h1><p>Elige una o varias. Si el mismo pago llega por dos lados, cuenta una vez.</p>
-      ${android ? '' : via('conectarTel', 'i-tarjeta', 'Apple Pay en tu iPhone', 'Al momento, con cualquier banco. No necesita tu correo.', E.telListo)}
+      ${via('conectarTel', 'i-tarjeta', esAndroid() ? 'Los avisos de tus bancos' : 'Apple Pay en tu iPhone', 'Al momento, con cualquier banco. No necesita tu correo.', E.telListo)}
       ${via('conectarGmail', 'i-candado', 'Avisos en tu Gmail', 'Santander, Banamex y BBVA. Trae también tu historial.', E.perfil.gmail_conectado)}
       ${via('importar', 'i-sube', 'Un archivo de tu banco', 'Excel o CSV, para empezar con tu historial.', E.movs.some((m) => m.extra && m.extra.lote))}
       ${via('bvManual', 'i-mas', 'A mano', 'Con el botón + en dos toques.')}
@@ -2091,7 +2121,7 @@ function terminarBienvenida() { E.bv = 0; E.aj.bienvenida = 1; guardarAjustes();
 const ICONO_G = '<svg viewBox="0 0 48 48" style="width:20px;height:20px;stroke:none"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 function pintarCargando(texto) {
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=19" alt="" style="margin:0 auto 18px"><p>${esc(texto)}</p></div>`;
+  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=20" alt="" style="margin:0 auto 18px"><p>${esc(texto)}</p></div>`;
 }
 function pantallaError(e) {
   $('#app').innerHTML = `<div class="bloqueo">${vacio('i-alerta', 'No se pudieron cargar tus datos', e.message || 'Revisa tu conexión.')}
@@ -2109,17 +2139,16 @@ function exportarCSV() {
   const filas = [['Fecha', 'Hora', 'Tipo', 'Comercio', 'Categoría', 'Subcategoría', 'Monto', 'Tarjeta', 'Nota', 'Texto original']];
   for (const m of E.movs) filas.push([m.f, m.h || '', m.tipo, m.nombre, (CATS[m.cat] || CATS.otros).n, cap(m.sub || ''), (m.tipo === 'deposito' ? m.m : -m.m).toFixed(2), nombreTarjeta(m.tj), m.nota || '', m.c]);
   const csv = '﻿' + filas.map((f) => f.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = `mis-finanzas-${iso(hoy())}.csv`;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  compartirArchivo(csv, `mis-finanzas-${iso(hoy())}.csv`, 'text/csv');
 }
 
 /* ── Acciones (delegación de clics) ─────────────────────────────────────── */
 const verLista = (d) => { Object.assign(E.f, { cat: d.cat, sub: d.sub || null, tj: null, k: null, g: null, q: '', tipo: d.cat === 'ingreso' ? 'ingresos' : 'gastos', desde: d.desde, hasta: d.hasta, limite: 120 }); ir('movimientos'); };
 const ACC = {
   ...ACC_TARJETAS,
+  ...ACC_CARTERA,
+  ...ACC_EXTRAS,
+  ...ACC_INFORME,
   ...ACC_ASESOR,
   ...ACC_EXPLORAR,
   ...ACC_CONECTAR,
@@ -2217,15 +2246,15 @@ const ACC = {
   },
   cerrarSesion: async () => {
     if (!confirm('¿Cerrar sesión en este dispositivo?')) return;
+    await borrarLocal();
     await sb.auth.signOut();
-    guardar('mf_aj', null);
     location.replace(location.pathname);
   },
   borrarCuenta: async () => {
     if (!confirm('Se borrarán para siempre tu cuenta, tus movimientos y el permiso a tu Gmail. No se puede deshacer. ¿Continuar?')) return;
     try { await llamar('borrar-cuenta'); } catch (e) { avisar(e.message); return; }
+    await borrarLocal();
     await sb.auth.signOut();
-    guardar('mf_aj', null);
     location.replace(location.pathname);
   },
   deshacer: () => { const f = E.deshacer; $('#aviso').hidden = true; if (f) f(); },

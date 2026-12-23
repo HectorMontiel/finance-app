@@ -1,4 +1,4 @@
-// Recibe los pagos que manda el atajo del iPhone. El enlace personal sólo permite agregar pagos.
+// Recibe los pagos que mandan el atajo del iPhone y la app de Android. El enlace personal sólo permite agregar pagos.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { CORS, json } from "../_comun/finanzas.ts";
 import { bancoDe, leerTelefono } from "../_comun/telefono.ts";
@@ -21,13 +21,21 @@ Deno.serve(async (req) => {
 
     const crudo = (await req.text()).slice(0, 6000);
     let cuerpo: Record<string, unknown>;
-    try { const j = JSON.parse(crudo || "{}"); cuerpo = j && typeof j === "object" && !Array.isArray(j) ? j : { texto: String(j) }; } catch { cuerpo = { texto: crudo }; }
+    try { const j = JSON.parse(crudo || "{}"); cuerpo = j && typeof j === "object" && !Array.isArray(j) ? j : { texto: String(j) }; } catch {
+      // MacroDroid manda texto simple: el primer renglón dice la app («app=BBVA»).
+      const a = crudo.match(/^app=(.*)\n/); cuerpo = a ? { app: a[1].trim(), texto: crudo.slice(a[0].length) } : { texto: crudo };
+    }
     // El atajo usa un solo enlace: la vía se reconoce por lo que trae.
     const lleno = (k: string) => String(cuerpo[k] ?? "").trim() !== "";
     const vacio = !Object.keys(cuerpo).some(lleno);
     // El atajo único siempre trae «texto»: si llega vacío es la prueba de instalación, y ya sirve para todo.
-    const via = VIAS.includes(de) ? de : "texto" in cuerpo && vacio ? "atajo" : lleno("texto") && !lleno("monto") ? bancoDe(String(cuerpo.texto)) || "banco" : "apple_pay";
-    const r = leerTelefono(cuerpo, via, new Date(), "a" + crypto.randomUUID().replace(/-/g, ""));
+    // Android: la app dice de qué banco es y cuándo llegó el aviso (pudo esperar sin internet).
+    const app = String(cuerpo.app ?? ""), cartera = /walletnfcrel|android\.gms|samsung\.android\.spay/.test(app), cuando = Number(cuerpo.cuando);
+    const llego = cuando > Date.now() - 14 * 864e5 && cuando < Date.now() + 6e5 ? new Date(cuando) : new Date();
+    delete cuerpo.app; delete cuerpo.cuando; delete cuerpo.id;
+    const banco = String(cuerpo.banco ?? "") || (app.includes(".") ? "" : app);
+    const via = VIAS.includes(de) ? de : "texto" in cuerpo && vacio ? "atajo" : cartera ? "cartera" : lleno("texto") && !lleno("monto") ? bancoDe(banco) || bancoDe(String(cuerpo.texto)) || "banco" : "apple_pay";
+    const r = leerTelefono(cuerpo, via, llego, "a" + crypto.randomUUID().replace(/-/g, ""));
 
     let resultado: string = r.estado, mov_id: string | null = null, texto: string | null = null;
     if (r.estado === "mov") {

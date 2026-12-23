@@ -171,7 +171,7 @@ function hojaDevolucion(id) {
 const tjFuera = (tj) => (E.aj.tjFuera || {})[tj] || 0; // 1 = ya no se muestra · 2 = tampoco cuentan sus gastos
 function hojaOrganizar() {
   const vivas = misTarjetas(), viejas = tarjetasViejas().map(fichaTarjeta), fuera = Object.keys(E.aj.tjFuera || {}).map(fichaTarjeta);
-  const fila = (F, b, s) => `<div class="fila"><span class="mini-p p-${F.color}"></span><span class="cuerpo"><span class="t1">${esc(F.corto)}</span><span class="t2">${esc(s || `${F.banco} · ${F.tipo}`)}</span></span>${b}</div>`;
+  const fila = (F, b, s) => `<div class="fila">${miniP(F)}<span class="cuerpo"><span class="t1">${esc(F.corto)}</span><span class="t2">${esc(s || `${F.banco} · ${F.tipo}`)}</span></span>${b}</div>`;
   const quitar = (F) => `<button class="btn chico peligro" data-acc="${F.externa ? 'borrarExterna' : 'quitarTarjeta'}" data-tj="${esc(F.tj)}">Quitar</button>`;
   abrirHoja(`${cabHoja('Tus tarjetas')}
     ${vivas.length + viejas.length ? `<div class="tarjeta plana lisa">${[...vivas, ...viejas].map((F) => fila(F, quitar(F))).join('')}</div>` : vacio('i-tarjeta', 'No hay tarjetas a la vista', '')}
@@ -189,20 +189,22 @@ function hojaQuitar(tj) {
 
 /* ── A meses: cada mes por separado y cada compra con sus cuadros ───────── */
 function planMeses() {
-  const P = planesMsi();
-  if (!P.length) return `<div class="tarjeta">${vacio('i-calendario', 'No debes nada a meses', 'Si compraste algo a meses, abre ese movimiento y toca cuántos. Así no cuenta todo de golpe.')}<button class="btn primario ancho" data-acc="nuevoMsi">Agregar una compra a meses</button></div>`;
-  const todas = [...E.movs, ...E.msiFut].filter((m) => m.msi), kH = mesDe(iso(hoy())), falta = P.reduce((a, p) => a + p.falta, 0), fin = P[P.length - 1].fin, porMes = {};
+  const P = planesMsi(), D = bloqueDeudas(), DH = (E.aj.deudas || []).map((x) => deudaHoy(x)).filter((x) => x.falta), debe = DH.reduce((a, x) => a + x.falta, 0);
+  if (!P.length && D) return `<div class="tarjeta ex-cima"><div class="ex-total"><small>Te falta pagar</small><b class="num" data-cuenta>${fmt(debe)}</b>${debe ? `<small>Terminas en ${esc(fMes(mesDe(DH.map((x) => x.fin).sort().pop())))}</small>` : ''}</div></div>${D}<button class="btn ancho" style="margin-top:12px" data-acc="nuevoMsi">Agregar una compra a meses</button>`;
+  if (!P.length) return `<div class="tarjeta">${vacio('i-calendario', 'No debes nada a meses', 'Si compraste algo a meses, abre ese movimiento y toca cuántos. Así no cuenta todo de golpe.')}<button class="btn primario ancho" data-acc="nuevoMsi">Agregar una compra a meses</button><button class="btn ancho" style="margin-top:8px" data-acc="nuevaDeuda">Agregar un préstamo</button></div>`;
+  const todas = [...E.movs, ...E.msiFut].filter((m) => m.msi), kH = mesDe(iso(hoy())), falta = P.reduce((a, p) => a + p.falta, debe), fin = [P[P.length - 1].fin, ...DH.map((x) => x.fin)].sort().pop(), porMes = {};
   for (const m of todas) if (mesDe(m.f) >= kH) (porMes[mesDe(m.f)] ||= []).push(m);
   const K = Object.keys(porMes).sort(), max = Math.max(1, ...K.map((k) => suma(porMes[k]))), sel = K.includes(E.msiMes) ? E.msiMes : K[0];
   return `<div class="tarjeta ex-cima"><div class="ex-total"><small>Te falta pagar</small><b class="num" data-cuenta>${fmt(falta)}</b><small>Terminas en ${esc(fMes(mesDe(fin)))}</small></div></div>
-    <div class="seccion"><h2>Mes por mes</h2></div>
+    <div class="seccion"><h2>${D ? 'Tus compras a meses' : 'Mes por mes'}</h2></div>
     <div class="tarjeta"><div class="tira fija">${K.map((k) => `<button class="${k === sel ? 'on' : ''}" data-acc="msiMes" data-k="${k}"><small class="num">${fmtK(suma(porMes[k]))}</small><i style="height:${Math.max(4, (suma(porMes[k]) / max) * 60).toFixed(0)}px"></i><span>${MESES[+k.slice(5) - 1]}</span>${k.endsWith('-01') || k === K[0] ? `<em>${k.slice(0, 4)}</em>` : ''}</button>`).join('')}</div>
       <div class="mes-sep"><span>${esc(cap(fMes(sel)))}</span><b class="num">${fmt(suma(porMes[sel]))}</b></div>
       ${porMes[sel].sort((a, b) => a.f.localeCompare(b.f)).map((m) => `<button class="fila sin-orilla" data-acc="detalle" data-id="${esc(m.id)}"><span class="cat-ic" style="--c:${(CATS[m.cat] || CATS.otros).c}">${ic('c-' + m.cat)}</span><span class="cuerpo"><span class="t1">${esc(m.nombre)}</span><span class="t2">${esc(cap(fDia(m.f)))} · pago ${m.msi.i} de ${m.msi.n}${m.f <= iso(hoy()) ? ' · ya contado' : ''}</span></span><span class="monto num">${fmt2(m.m)}</span></button>`).join('')}</div>
     <div class="seccion"><h2>Tus compras</h2><button class="enlace" data-acc="nuevoMsi">Agregar</button></div>
     ${P.map((p) => { const mm = todas.filter((m) => m.msi.base === p.id).sort((a, b) => a.msi.i - b.msi.i), c = (CATS[p.cat] || CATS.otros).c; return `<button class="tarjeta compra-m" style="--c:${c}" data-acc="detalle" data-id="${esc(p.id)}"><span class="arriba"><span class="cat-ic">${ic('c-' + p.cat)}</span><span><b>${esc(p.nombre)}</b><small>${fmt(p.total)} en ${p.n} pagos de ${fmt2(p.cuota)}</small></span></span>
       <span class="cuadros" style="--n:${Math.min(12, p.n)}">${mm.map((m) => `<i class="${m.f <= iso(hoy()) ? 'ya' : m.msi.i === p.van + 1 ? 'sigue' : ''}"><em>${MESES[+m.f.slice(5, 7) - 1]}</em></i>`).join('')}</span>
-      <span class="abajo"><span>Van ${p.van} de ${p.n}</span><span>Faltan <b class="num">${fmt(p.falta)}</b></span></span></button>`; }).join('')}`;
+      <span class="abajo"><span>Van ${p.van} de ${p.n}</span><span>Faltan <b class="num">${fmt(p.falta)}</b></span></span></button>`; }).join('')}
+    ${D || '<button class="btn ancho" style="margin-top:12px" data-acc="nuevaDeuda">Agregar un préstamo</button>'}`;
 }
 
 /* ── Jalar hacia abajo para actualizar ──────────────────────────────────── */

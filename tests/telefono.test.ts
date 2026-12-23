@@ -120,3 +120,15 @@ test("atajo único: cada disparador llega por su rama y la prueba vacía sirve",
   const v = leer({ monto: "", comercio: "", tarjeta: "Banamex", texto: "Banamex\nSc*novibet\nMXN 50.00" });
   assert.equal(v.mov.m, 50);
 });
+test("Android: Google Wallet, Nu y Mercado Pago traen comercio, monto y banco", () => {
+  const w = leer({ titulo: "OXXO Verona", texto: "$82.50 con BBVA •••• 1234", banco: "Google Wallet" }, "cartera");
+  assert.deepEqual([w.fuente, w.mov.m, w.mov.c, w.mov.tj, w.mov.extra.banco], ["V", 82.5, "OXXO VERONA", "1234", "bbva"]);
+  const en = leer({ titulo: "Starbucks", texto: "MX$95.00 with Visa •••• 4021" }, "cartera");
+  assert.deepEqual([en.mov.m, en.mov.c, en.mov.tj], [95, "STARBUCKS", "4021"]);
+  assert.equal(leer({ titulo: "Google Pay", texto: "Gana $50 en tu próximo viaje" }, "cartera").estado, "ignorado");
+  const nu = leer({ titulo: "Compra aprobada", texto: "Compra de $120.00 en OXXO con tu tarjeta terminación 1234", banco: "Nu" });
+  assert.deepEqual([nu.mov.m, nu.mov.c, nu.mov.tj, nu.mov.extra.banco], [120, "OXXO", "1234", "nu"]);
+  const mp = leer({ titulo: "Mercado Pago", texto: "Pagaste $ 89.00 a Farmacia Guadalajara", banco: "Mercado Pago" });
+  assert.deepEqual([mp.mov.m, mp.mov.c, mp.mov.extra.banco], [89, "FARMACIA GUADALAJARA", "mercadopago"]);
+  assert.equal(leer({ texto: "Prueba", banco: "" }).estado, "prueba");
+});

@@ -73,6 +73,13 @@ try:
     c, r = fn("importar", {"deshacer": r1["lote"]}, T); bien("deshacer respeta lo confirmado", r.get("quitados") == 2, r)
     import time; t0 = time.time(); G = [{"f": f"2025-{i % 12 + 1:02d}-{i % 28 + 1:02d}", "m": 10 + i % 400, "tipo": "compra", "c": f"Tienda {i % 90}"} for i in range(5000)]
     c, r = fn("importar", {"filas": G}, T); t1 = time.time(); c2, r2 = fn("importar", {"filas": G}, T); bien(f"5,000 de una vez ({t1 - t0:.1f} s y {time.time() - t1:.1f} s)", c == 200 and r["nuevos"] == 5000 and c2 == 200 and r2["nuevos"] == 0, (c, r, c2, r2))
+    # Recordatorios: cada quien sólo lo suyo, y un aparato que ya no existe se borra solo
+    z = "00000000-0000-0000-0000-000000000000"; B = {"endpoint": "https://fcm.googleapis.com/fcm/send/prueba-" + os.urandom(8).hex(), "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", "auth": "BTBZMqHH6r4Tts7J_aSIgg"}
+    bien("buzón de otro no", pide("POST", "/rest/v1/buzones", {**B, "user_id": z}, T)[0] in (401, 403)); bien("buzón propio", pide("POST", "/rest/v1/buzones", {**B, "user_id": uid}, T)[0] == 200)
+    bien("agenda de otro no", pide("POST", "/rest/v1/agendas", {"user_id": z, "items": []}, T)[0] in (401, 403)); bien("agenda propia", pide("POST", "/rest/v1/agendas", {"user_id": uid, "items": [{"f": "2026-12-24", "t": "x"}]}, T)[0] == 200)
+    bien("buzones cerrados sin sesión", not (lambda r: r[0] == 200 and r[1])(pide("GET", "/rest/v1/buzones?select=endpoint")))
+    bien("recordar pide sesión", fn("recordar", {"prueba": True})[0] == 401); fn("recordar", {"prueba": True}, T)
+    bien("aparato muerto se borra", pide("GET", "/rest/v1/buzones?select=endpoint", None, T)[1] == [])
     bien("no se llaman por fuera", pide("POST", "/rest/v1/rpc/importar_movimientos", {"uid": uid, "filas": [], "lote": "z"}, T)[0] in (401, 403, 404))
 finally:
     if T: bien("borra la cuenta", fn("borrar-cuenta", {}, T)[0] == 200)

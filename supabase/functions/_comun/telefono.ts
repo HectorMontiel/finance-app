@@ -1,4 +1,4 @@
-// Entiende lo que manda el atajo del iPhone: el pago de Apple Pay o el texto de una notificación.
+// Entiende lo que manda el teléfono (iPhone o Android): el pago de Apple Pay o el texto de una notificación.
 import { PATRONES } from "./reglas.ts";
 import { leerGeneral } from "./general.ts";
 import { categorizarRegla, claveDe, type Mov } from "./finanzas.ts";
@@ -64,6 +64,7 @@ export function leerTelefono(cuerpo: Record<string, unknown>, via: string, ahora
   const monto = de("monto", "importe", "cantidad", "amount", "total"), comercio = de("comercio", "merchant", "establecimiento", "nombre", "name");
   const tarjeta = de("tarjeta", "card", "pase", "card or pass"), titulo = de("titulo", "title"), sub = de("subtitulo", "subtitle");
   const texto = de("texto", "cuerpo", "body", "mensaje", "message", "notificacion", "notification");
+  const deApp = de("banco"); // Android sí sabe qué app avisó
   if (!Object.values(c).some(Boolean)) return { estado: "prueba" };
 
   if (monto || comercio || tarjeta) { // Apple Pay al acercar el teléfono
@@ -79,6 +80,16 @@ export function leerTelefono(cuerpo: Record<string, unknown>, via: string, ahora
   const d = dinero(todo);
   if (!d || !(d.v > 0)) return { estado: "ignorado" };
 
+  // Google Wallet y Samsung Wallet: comercio en el título y «$82.50 con BBVA •••• 1234» en el texto.
+  if (via === "cartera") {
+    if (/reembolso|devoluci|refund|pedido|order|recibiste|env[ií]o/i.test(todo)) return { estado: "ignorado" };
+    if (RECHAZO.test(todo)) return { estado: "rechazado", m: d.v, banco: bancoDe(todo) || "" };
+    const x = texto.replace(/\s+/g, " ").match(/^(.*?)(?:MXN|USD|EUR|US\$|MX\$|\$|€)\s*[\d.,]+(?:\s*(?:MXN|USD|EUR))?\s*(?:(?:con|with|en|on|·|-)\s+)?(.*)$/i);
+    const t = (x?.[2] || "").replace(/^(?:tu|your)\s+/i, "").replace(/[.\s]+$/, "");
+    if (!TJ.test(t) && !bancoDe(t) && !otroBancoDe(t) && !/[•*]{2,}|visa|master|amex|american/i.test(t) && !SOLO_MONTO.test(texto)) return { estado: "ignorado" };
+    return armar(d.v, titulo && !/^(?:google |samsung )?(?:wallet|pay)$/i.test(titulo) ? titulo : (x?.[1] || "").replace(/\b(?:en|at|a)\s*$/i, ""), t, "V", d.moneda);
+  }
+
   // Aviso de Wallet: tarjeta, comercio y monto, cada uno en su renglón. Llega igual para cualquier banco.
   const renglones = [...new Set(todo.split("\n").map((x) => x.trim()).filter(Boolean))];
   const deWallet = renglones.length >= 2 && renglones.length <= 4 && renglones.some((x) => SOLO_MONTO.test(x)) && renglones.every((x) => x.length <= 50) && !PROMO.test(todo) && !GASTO.test(todo) && !TRANSF.test(todo);
@@ -90,7 +101,7 @@ export function leerTelefono(cuerpo: Record<string, unknown>, via: string, ahora
     return armar(d.v, partes.find((x) => x !== t) || "", t, "V", d.moneda);
   }
 
-  const banco = ["santander", "bbva", "banamex"].includes(via) ? via : bancoDe(todo);
+  const banco = ["santander", "bbva", "banamex"].includes(via) ? via : bancoDe(todo) || otroBancoDe(deApp);
   if (RECHAZO.test(todo)) return GASTO.test(todo) ? { estado: "rechazado", m: d.v, banco: banco || "" } : { estado: "ignorado" };
   const b = todo.replace(/\s+/g, " ").match(BANAMEX);
   if (b && (banco === "banamex" || !banco)) {

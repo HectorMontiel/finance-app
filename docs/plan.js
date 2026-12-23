@@ -58,6 +58,7 @@ function cargosPrevistos(desde, hasta) {
     }
   }
   for (const m of E.msiFut) if (m.f >= desde && m.f < hasta) out.push({ id: m.msi.base, nombre: m.nombre, cat: m.cat, monto: m.m, f: m.f, msi: m.msi });
+  out.push(...pagosDeuda(desde, hasta));
   return out.sort((a, b) => a.f.localeCompare(b.f));
 }
 const sumaMonto = (a) => redondo(a.reduce((s, x) => s + x.monto, 0));
@@ -120,8 +121,8 @@ function pagosDeTarjeta(hasta) {
 }
 function filaCargo(c) {
   const cat = CATS[c.cat] || CATS.otros;
-  const acc = c.msi ? `data-acc="detalle" data-id="${esc(c.id)}"` : c.fijo ? `data-acc="editarFijo" data-id="${esc(c.fijo)}"` : `data-acc="hojaCargo" data-g="${esc(c.g)}"`;
-  const que = c.msi ? `Mensualidad ${c.msi.i} de ${c.msi.n}` : c.tarde ? 'Ya debía llegar' : c.fijo ? 'Pago fijo' : 'Se repite cada mes';
+  const acc = c.deuda ? `data-acc="editarDeuda" data-id="${esc(c.deuda)}"` : c.msi ? `data-acc="detalle" data-id="${esc(c.id)}"` : c.fijo ? `data-acc="editarFijo" data-id="${esc(c.fijo)}"` : `data-acc="hojaCargo" data-g="${esc(c.g)}"`;
+  const que = c.deuda ? `Préstamo · ${c.van === 1 ? 'último pago' : `faltan ${c.van} pagos`}` : c.msi ? `Mensualidad ${c.msi.i} de ${c.msi.n}` : c.tarde ? 'Ya debía llegar' : c.fijo ? 'Pago fijo' : 'Se repite cada mes';
   return `<button class="fila" ${acc}><span class="cat-ic" style="--c:${cat.c}">${ic('c-' + c.cat)}</span>
     <span class="cuerpo"><span class="t1">${esc(c.nombre)}</span><span class="t2">${esc(cap(fDia(c.f)))} · ${que}</span></span><span class="monto num">${fmt(c.monto)}</span></button>`;
 }

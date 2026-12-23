@@ -51,6 +51,10 @@ python -m venv .venv && .venv/Scripts/pip install -r ingesta/requirements.txt py
 python supabase/supa.py desplegar sincronizar
 ```
 
+## Android
+
+`android/` es la app: abre la página a pantalla completa y manda los avisos de cobro de los bancos a la función `avisos`. Se construye y se prueba en emuladores con `.github/workflows/android.yml`. Para la tienda, ver `android/PLAY_STORE.md`.
+
 ## Pagos desde el iPhone
 
 La función `avisos` recibe lo que mandan los atajos del iPhone (Apple Pay y notificaciones) con el

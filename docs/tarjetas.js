@@ -28,7 +28,7 @@ const PRODUCTOS = {
 const BUSCA = { likeu: ['santander', 'LikeU'], debito: ['santander', 'Débito LikeU'], puntos: ['santander', 'Unique Rewards'], joy: ['banamex', 'Joy'], bbvaazul: ['bbva', 'Azul'], hsbc2now: ['hsbc', '2Now'], rappi: ['rappi', 'RappiCard'] };
 const BANCOS_N = { santander: 'Santander', banamex: 'Banamex', bbva: 'BBVA', nu: 'Nu', hsbc: 'HSBC', banorte: 'Banorte', scotiabank: 'Scotiabank', amex: 'American Express', inbursa: 'Inbursa', hey: 'Hey Banco', stori: 'Stori', klar: 'Klar', plata: 'Plata', rappi: 'Rappi', mercadopago: 'Mercado Pago', invex: 'INVEX', uala: 'Ualá', afirme: 'Afirme', banregio: 'Banregio', didi: 'DiDi', liverpool: 'Liverpool', falabella: 'Falabella' };
 const claveProd = (b, n) => `${b}|${n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`;
-const COLORES = { rojo: 'Rojo', vino: 'Vino', noche: 'Noche', grafito: 'Grafito', mar: 'Mar', bosque: 'Bosque', plata: 'Plata' };
+const COLORES = { rojo: 'Rojo', vino: 'Vino', coral: 'Coral', sol: 'Sol', bosque: 'Bosque', mar: 'Mar', cielo: 'Cielo', noche: 'Noche', lila: 'Lila', rosa: 'Rosa', grafito: 'Grafito', negro: 'Negro', plata: 'Plata', nieve: 'Nieve' };
 
 /* Giros: cómo clasifica un banco la compra, y qué categoría nuestra le toca. */
 const GIROS = {
@@ -104,9 +104,11 @@ function fichaTarjeta(tj) {
     const of = (ben.fuentes || []).some((f) => f.oficial), t = ben.tasas || {};
     p = { ...p, tasas: of ? { ...p.tasas, ...t } : { ...t, ...p.tasas }, tope: ben.tope || p.tope, visto: Object.keys(t).length && ben.visto ? fDia(ben.visto.slice(0, 10)) : p.visto };
   }
-  return { tj, prod, p, ben, busca, ad: !!ficha.ad, externa: !!mia, tipo: ficha.ad ? `${p.tipo} adicional` : p.tipo, banco: (mia && mia.banco) || p.banco,
+  const F = { tj, prod, p, ben, busca, ad: !!ficha.ad, externa: !!mia, tipo: ficha.ad ? `${p.tipo} adicional` : p.tipo, banco: (mia && mia.banco) || p.banco,
     nombre: mia ? mia.n : E.aj.tarjetas[tj] || (/^\d+$/.test(tj) ? p.n : tj), corto: mia ? mia.n : /^\d+$/.test(tj) ? `${E.aj.tarjetas[tj] || p.n} ·${tj}` : E.aj.tarjetas[tj] || tj,
-    color: COLORES[cfg.color] ? cfg.color : p.color, tasas: cfg.tasas || p.tasas, tope: p.tope || 0 };
+    color: COLORES[cfg.color] || esMio(cfg.color) ? cfg.color : p.color, aca: ACABADOS[cfg.aca] ? cfg.aca : 'brillo', ver: MUESTRA[cfg.ver] ? cfg.ver : 'titular', tasas: cfg.tasas || p.tasas, tope: p.tope || 0 };
+  F.dis = disenoDe(F, cfg);
+  return F;
 }
 /* Con movimientos en los últimos 6 meses, la más usada primero; luego las de otros bancos. */
 function misTarjetas() {
@@ -115,7 +117,10 @@ function misTarjetas() {
   for (const m of E.movs) if (m.tj && m.tj !== 'EFECTIVO' && m.f >= desde && esGasto(m) && !tjFuera(m.tj)) n[m.tj] = (n[m.tj] || 0) + 1;
   const vivas = Object.keys(n).sort((a, b) => n[b] - n[a]);
   const cuentas = vivas.filter((t) => productoDe(t) === 'cuenta');
-  return [...vivas.filter((t) => !cuentas.includes(t)), ...(E.aj.externas || []).map((x) => x.id), ...cuentas].map(fichaTarjeta);
+  const todas = [...vivas.filter((t) => !cuentas.includes(t)), ...(E.aj.externas || []).map((x) => x.id), ...cuentas];
+  // Tu orden manda; las que lleguen después van al final.
+  const O = E.aj.ordenTj || [], lugar = (t) => { const i = O.indexOf(t); return i < 0 ? O.length + todas.indexOf(t) : i; };
+  return (O.length ? [...todas].sort((a, b) => lugar(a) - lugar(b)) : todas).map(fichaTarjeta);
 }
 const tarjetasViejas = () => { const v = new Set(misTarjetas().map((x) => x.tj)); return E.tarjetasVistas.filter((t) => t !== 'EFECTIVO' && !v.has(t) && !tjFuera(t)); };
 
@@ -187,45 +192,10 @@ function titular() {
   const n = String((E.usuario && E.usuario.user_metadata && (E.usuario.user_metadata.full_name || E.usuario.user_metadata.name)) || (E.perfil && E.perfil.nombre) || '').trim();
   return n.toUpperCase().slice(0, 26);
 }
-function plastico(F, { mini = false } = {}) {
-  const k = mesDe(iso(hoy()));
-  const ben = Object.entries(F.tasas).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
-  const c = !F.externa && cicloTarjeta(F.tj);
-  return `<div class="plastico p-${F.color} ${mini ? 'mini' : ''}" data-tj="${esc(F.tj)}">
-    <div class="giro3d">
-      <div class="cara frente">
-        <i class="ondas"></i><i class="brillo"></i>
-        <div class="fila-p"><b class="banco">${esc(F.banco)}</b><span class="prod">${esc(F.nombre)}</span></div>
-        <div class="fila-p"><svg class="chip-t" viewBox="0 0 44 34"><rect x="1" y="1" width="42" height="32" rx="7"/><path d="M1 12h13v10H1M43 12H30v10h13M14 6v22M30 6v22M14 6q8-6 16 0M14 28q8 6 16 0"/></svg>
-          <svg class="aire" viewBox="0 0 24 24"><path d="M7 8.5a7 7 0 0 1 0 7M11 6a12 12 0 0 1 0 12M15 3.5a17 17 0 0 1 0 17"/></svg></div>
-        <div class="numero num">${F.externa || !/^\d+$/.test(F.tj) ? '••••  ••••  ••••  ••••' : `••••  ••••  ••••  ${esc(F.tj)}`}</div>
-        <div class="fila-p abajo-p"><span>${esc(titular())}</span><span>${esc(F.tipo)}</span></div>
-      </div>
-      ${mini ? '' : `<div class="cara reverso"><i class="banda"></i>
-        <div class="rev-t">${ben.length ? 'Te devuelve' : 'Beneficios'}</div>
-        ${ben.length ? `<div class="rev-b">${ben.map(([g, v]) => `<span><b>${v} %</b>${esc(g === 'todo' ? 'en todo' : (GIROS[g] || {}).n || g)}</span>`).join('')}</div>` : `<p>${esc((F.ben && (promosDe(F)[0] || {}).texto) || (F.ben && (F.ben.ventajas || [])[0]) || F.p.nota || 'Sin cashback en compras.')}</p>`}
-        <div class="rev-p">${c ? `Corta el ${esc(fDia(c.corte))}` : F.tope ? `Tope de ${fmt(F.tope)} al mes · llevas ${fmt2(cbDelMes(F.tj, k))}` : ''}</div></div>`}
-    </div></div>`;
-}
-
 /* ── Pantalla «Tarjetas» ────────────────────────────────────────────────── */
-function vistaTarjetas() {
-  const T = misTarjetas();
-  if (!T.length) return `<header class="encabezado"><h1>Tarjetas</h1></header>${vacio('i-tarjeta', 'Aún no hay tarjetas', 'Aparecen solas con el primer aviso de tu banco o de Apple Pay')}${Object.keys(E.aj.tjFuera || {}).length ? '<button class="btn ancho" data-acc="organizar">Ver las que quité</button>' : ''}`;
-  if (!T.some((x) => x.tj === E.tj)) E.tj = T[0].tj;
-  const viejas = tarjetasViejas();
-  return `<header class="encabezado"><div><h1>Tarjetas</h1><div class="sub">Toca la tarjeta para voltearla</div></div>
-      <button class="btn chico" data-acc="organizar">Organizar</button></header>
-    <div class="carrusel" id="carrusel" tabindex="0" aria-label="Tus tarjetas">${T.map((F) => `<button class="lugar ${F.tj === E.tj ? 'on' : ''}" data-acc="tocarTarjeta" data-tj="${esc(F.tj)}" aria-label="${esc(F.corto)}">${plastico(F)}</button>`).join('')}</div>
-    <div class="puntos" id="puntos">${T.map((F) => `<i class="${F.tj === E.tj ? 'on' : ''}"></i>`).join('')}</div>
-    <button class="asesor-btn" data-acc="asesor"><span class="ic">${ic('i-chispa')}</span><span><b>Pregúntame</b><small>Con cuál pagar, cuánto llevas, qué viene…</small></span>${ic('i-der')}</button>
-    <div id="panelTj">${panelTarjeta(E.tj)}</div>
-    ${viejas.length ? `<details class="viejas"><summary>Tarjetas anteriores (${viejas.length})</summary><div class="tarjeta plana">${viejas.map((t) => { const F = fichaTarjeta(t), ms = E.movs.filter((m) => m.tj === t); return `<button class="fila" data-acc="movsTarjeta" data-tj="${esc(t)}" data-todo="1"><span class="mini-p p-${F.color}"></span><span class="cuerpo"><span class="t1">${esc(F.corto)}</span><span class="t2">último uso: ${esc(fDia(ms[0].f))} ${ms[0].f.slice(0, 4)}</span></span><span class="monto num">${fmt(suma(ms.filter(esGasto)))}</span></button>`; }).join('')}</div></details>` : ''}`;
-}
-
 function panelTarjeta(tj) {
   const F = fichaTarjeta(tj);
-  const editar = `<button class="btn ancho" data-acc="editarTarjeta" data-tj="${esc(tj)}">${ic('i-ajustes')}Diseño, nombre y beneficios</button>${F.externa ? '' : `<button class="btn ancho liso peligro" data-acc="quitarTarjeta" data-tj="${esc(tj)}">${ic('i-papelera')}Quitar esta tarjeta</button>`}`;
+  const editar = `<button class="btn ancho liso peligro" data-acc="${F.externa ? 'borrarExterna' : 'quitarTarjeta'}" data-tj="${esc(tj)}">${ic('i-papelera')}Quitar esta tarjeta</button>`;
   if (F.externa) return `<div class="tarjeta"><b>${esc(F.nombre)}</b><p class="texto-2 peq" style="margin:6px 0 12px">La agregaste a mano, así que no sumo lo que gastas con ella. Conecta Apple Pay y tus pagos aparecerán solos en su propia tarjeta. El asesor ya la toma en cuenta.</p><button class="btn primario ancho" style="margin-bottom:8px" data-acc="conectarTel">Conectar Apple Pay</button>${editar}</div>`;
   const kHoy = mesDe(iso(hoy())), k = E.tjMes && E.tjMes <= kHoy ? E.tjMes : kHoy;
   const ms = E.movs.filter((m) => m.tj === tj && esGasto(m) && mesDe(m.f) === k);
@@ -236,7 +206,7 @@ function panelTarjeta(tj) {
   const anio = cbEntre(kHoy.slice(0, 4) + '-01', kHoy, tj);
   const frac = F.tope ? Math.min(1, cb / F.tope) : 0;
   const perd = cashbackPerdido(iso(sumaDias(hoy(), -90)));
-  return `<div class="navmes"><button class="icono-btn" data-acc="tjMes" data-d="-1" aria-label="Mes anterior">${ic('i-izq')}</button><b>${esc(cap(fMes(k)))}</b><button class="icono-btn" data-acc="tjMes" data-d="1" aria-label="Mes siguiente" ${k >= kHoy ? 'disabled style="opacity:.3"' : ''}>${ic('i-der')}</button></div>
+  return `${bloqueCorte(F)}<div class="navmes"><button class="icono-btn" data-acc="tjMes" data-d="-1" aria-label="Mes anterior">${ic('i-izq')}</button><b>${esc(cap(fMes(k)))}</b><button class="icono-btn" data-acc="tjMes" data-d="1" aria-label="Mes siguiente" ${k >= kHoy ? 'disabled style="opacity:.3"' : ''}>${ic('i-der')}</button></div>
     <div class="dos-paneles">
       <button class="tarjeta panel-g" data-acc="movsTarjeta" data-tj="${esc(tj)}"><span class="et">${F.prod === 'cuenta' ? 'Salió de esta cuenta' : 'Gastaste'}</span><span class="cifra-t num" data-cuenta>${fmt(g)}</span><span class="de">${ms.length} ${ms.length === 1 ? 'movimiento' : 'movimientos'} ${ic('i-der')}</span></button>
       ${hayCb ? `<div class="tarjeta panel-g cb"><span class="et">Cashback estimado</span><span class="cifra-t num" data-cuenta>${fmt2(cb)}</span>
@@ -247,6 +217,8 @@ function panelTarjeta(tj) {
     <div class="tarjeta"><div class="barras-cb" role="img" aria-label="Cashback por mes: ${esc(serie.map((s) => `${fMes(s.x)} ${fmt2(s.v)}`).join(', '))}">${serie.map((s) => `<button data-acc="tjMesA" data-k="${s.x}" class="${s.x === k ? 'on' : ''}"><small class="num">${s.v ? fmt(s.v) : '–'}</small><i style="height:${Math.max(3, (s.v / maxCb) * 84).toFixed(0)}px"></i><span>${MESES[+s.x.slice(5) - 1]}</span></button>`).join('')}</div>
       ${perd.n && perd.total >= 1 ? `<p class="texto-2 peq" style="margin:12px 0 0">En 90 días hiciste ${perd.n} ${perd.n === 1 ? 'compra' : 'compras'} con otra tarjeta que te devolvía menos: dejaste ir unos <b>${fmt(perd.total)}</b>.</p>` : ''}
       <p class="texto-3 peq" style="margin:10px 0 0">Es lo que anuncia cada aviso de compra («podría darte hasta…»). Santander lo confirma y lo abona al mes siguiente.</p></div>` : ''}
+    ${bloqueUsala(F)}
+    ${bloqueCargos(F)}
     ${bloqueBeneficios(F)}
     ${cats.length ? `<div class="seccion"><h2>En qué la usas</h2></div><div class="tarjeta plana">${cats.map((c) => { const C = CATS[c.k] || CATS.otros; const v = c.total; return `<button class="cat-fila" data-acc="movsTarjeta" data-tj="${esc(tj)}" data-cat="${esc(c.k)}" style="--c:${C.c}"><span class="cat-ic chico">${ic('c-' + c.k)}</span><span class="cuerpo"><span class="arriba"><b>${esc(C.n)}</b><span class="monto num">${fmt(v)}</span></span><span class="barrita"><i style="width:${g ? ((100 * v) / g).toFixed(1) : 0}%"></i></span></span></button>`; }).join('')}</div>` : ''}
     ${ms.length ? `<div class="seccion"><h2>Últimos con esta tarjeta</h2><button class="enlace" data-acc="movsTarjeta" data-tj="${esc(tj)}">Ver todos</button></div><div class="tarjeta plana">${ms.slice(0, 5).map(filaMov).join('')}</div>` : `<div class="tarjeta" style="margin-top:12px">${vacio('i-tarjeta', 'Sin movimientos este mes', '')}</div>`}
@@ -294,7 +266,7 @@ function elegirTarjeta(tj) {
   document.querySelectorAll('#carrusel .lugar').forEach((b, i) => {
     const on = b.dataset.tj === tj;
     b.classList.toggle('on', on);
-    if (!on) b.querySelector('.plastico').classList.remove('volteada');
+    if (!on && b.dataset.tj) b.querySelector('.plastico').classList.remove('volteada');
     const p = $('#puntos').children[i]; if (p) p.classList.toggle('on', on);
   });
   pintarPanel();
@@ -305,22 +277,6 @@ function pintarPanel() {
   p.classList.remove('cambia'); void p.offsetWidth; p.classList.add('cambia');
   contarCifras(p);
 }
-function prepararCarrusel() {
-  const c = $('#carrusel');
-  if (!c) return;
-  const on = c.querySelector('.lugar.on');
-  if (on) c.scrollLeft = on.offsetLeft - (c.clientWidth - on.offsetWidth) / 2;
-  let t;
-  c.addEventListener('scroll', () => {
-    clearTimeout(t);
-    t = setTimeout(() => {
-      const medio = c.scrollLeft + c.clientWidth / 2;
-      const cerca = [...c.children].sort((a, b) => Math.abs(a.offsetLeft + a.offsetWidth / 2 - medio) - Math.abs(b.offsetLeft + b.offsetWidth / 2 - medio))[0];
-      if (cerca) elegirTarjeta(cerca.dataset.tj);
-    }, 90);
-  }, { passive: true });
-}
-
 /* Inicio: tus tarjetas en chico */
 function seccionTarjetas() {
   const T = misTarjetas().filter((F) => !F.externa).slice(0, 4);
@@ -331,47 +287,6 @@ function seccionTarjetas() {
 }
 
 /* ── Editar diseño y beneficios ─────────────────────────────────────────── */
-function hojaTarjeta(tj) {
-  const F = fichaTarjeta(tj), c = (E.aj.cortes || {})[tj] || {};
-  E.edTj = { tj, color: F.color, prod: F.prod };
-  const prods = Object.entries(PRODUCTOS).filter(([k, p]) => (F.externa ? p.de !== '' : F.p.santander ? p.santander : !p.santander && p.de !== '') || k === F.prod);
-  abrirHoja(`${cabHoja(F.externa ? 'Tarjeta de otro banco' : `Tarjeta ·${tj}`)}
-    <div id="edPrevia" class="previa">${plastico(F, { mini: true })}</div>
-    <h4>Color</h4><div class="colores">${Object.entries(COLORES).map(([k, n]) => `<button class="p-${k} ${k === F.color ? 'on' : ''}" data-acc="edColor" data-v="${k}" aria-label="${n}"></button>`).join('')}</div>
-    <h4>Datos</h4>
-    <label class="campo"><span>Nombre</span><input id="edNombre" value="${esc(F.externa ? F.nombre : E.aj.tarjetas[tj] || '')}" placeholder="${esc(F.p.n)}" maxlength="24" autocomplete="off"></label>
-    ${F.externa ? `<label class="campo"><span>Banco</span><input id="edBanco" value="${esc(F.banco)}" maxlength="16" autocomplete="off"></label>` : ''}
-    <label class="campo"><span>Qué tarjeta es</span><select id="edProd">${prods.map(([k, p]) => `<option value="${k}" ${k === F.prod ? 'selected' : ''}>${esc(p.santander ? p.n : `${p.banco} ${p.n}`)}</option>`).join('')}</select></label>
-    ${F.externa ? '' : `<div class="dos"><label class="campo"><span>Día de corte</span><input id="edCorte" inputmode="numeric" value="${esc(c.corte || '')}" placeholder="débito: vacío"></label><label class="campo"><span>Pagas a los … días</span><input id="edPago" inputmode="numeric" value="${esc(c.pago || '')}" placeholder="20"></label></div>`}
-    <details ${F.externa ? 'open' : ''}><summary class="texto-2 peq" style="cursor:pointer;padding:6px 2px">Porcentajes de cashback</summary>
-      <p class="texto-3 peq">${esc(F.p.nota || '')} Si tu banco los cambió, corrígelos aquí.</p>
-      <div class="dos">${[['todo', { n: 'En todo' }], ...Object.entries(GIROS).filter(([k]) => ['restaurantes', 'farmacias', 'super', 'telecom', 'gasolina', 'linea', 'viajes'].includes(k))].map(([k, g]) => `<label class="campo"><span>${esc(g.n)} (%)</span><input data-tasa="${k}" inputmode="decimal" value="${esc(F.tasas[k] || '')}" placeholder="0"></label>`).join('')}</div></details>
-    <button class="btn primario ancho" data-acc="guardarTarjeta">Guardar</button>
-    ${F.externa ? `<button class="btn ancho peligro" style="margin-top:8px" data-acc="borrarExterna" data-tj="${esc(tj)}">Quitar esta tarjeta</button>` : ''}`);
-}
-function guardarTarjeta() {
-  const { tj, color, prod: antes } = E.edTj, prod = $('#edProd').value;
-  const tasas = {};
-  document.querySelectorAll('[data-tasa]').forEach((i) => { const v = parseFloat(i.value.replace(',', '.')); if (v > 0 && v <= 30) tasas[i.dataset.tasa] = v; });
-  // Si cambiaste de producto se usan los suyos, salvo que también hayas tocado los porcentajes.
-  const previas = fichaTarjeta(tj).tasas;
-  const tocadas = JSON.stringify(Object.entries(tasas).sort()) !== JSON.stringify(Object.entries(previas).filter(([k]) => document.querySelector(`[data-tasa="${k}"]`)).sort());
-  const cfg = { prod, color: prod !== antes && color === PRODUCTOS[antes].color ? PRODUCTOS[prod].color : color };
-  if (tocadas) cfg.tasas = tasas;
-  else if (prod === antes) { const g = (E.aj.externas || []).find((x) => x.id === tj) || (E.aj.plasticos || {})[tj]; if (g && g.tasas) cfg.tasas = g.tasas; }
-  const nombre = $('#edNombre').value.trim();
-  const externa = (E.aj.externas || []).find((x) => x.id === tj);
-  if (externa) { delete externa.tasas; delete externa.nueva; Object.assign(externa, cfg, { n: nombre || PRODUCTOS[prod].n, banco: $('#edBanco').value.trim().replace(/^Otro banco$/, '') || PRODUCTOS[prod].banco }); }
-  else {
-    E.aj.plasticos = { ...(E.aj.plasticos || {}), [tj]: cfg };
-    if (nombre) E.aj.tarjetas[tj] = nombre; else delete E.aj.tarjetas[tj];
-    E.aj.cortes = E.aj.cortes || {};
-    const corte = Math.min(28, Math.max(0, parseInt($('#edCorte').value, 10) || 0));
-    if (corte) E.aj.cortes[tj] = { corte, pago: Math.min(60, Math.max(1, parseInt($('#edPago').value, 10) || 20)) }; else delete E.aj.cortes[tj];
-  }
-  guardarAjustes(); cerrarHojaSinGuardar(); repintar(); avisar('Tarjeta guardada');
-}
-
 /* ── Asesor ─────────────────────────────────────────────────────────────── */
 const GIROS_RAPIDOS = ['restaurantes', 'super', 'farmacias', 'gasolina', 'telecom', 'cine', 'linea', 'viajes'];
 /* Primero tus propios comercios («Costco» → súper); luego palabras. */
@@ -399,7 +314,7 @@ function pintarRespuesta(giro, monto) {
       <b>${hay ? `Paga con tu ${esc(a.F.nombre)}` : 'Con cualquiera da igual'}</b>
       ${hay ? `<span class="pct">${a.tasa} %${monto ? ` <em>≈ ${fmt2(a.gana)} de regreso</em>` : ' de cashback'}</span>` : ''}
       <p>${esc(hay || a.llena || a.por === 'nunca' ? porque(a, giro) : `Ninguna de tus tarjetas devuelve en ${GIROS[giro].n.toLowerCase()}. Usa la que cierre más tarde para tener más días para pagar.`)}</p></div></div>
-    ${resto.length ? `<h4>Tus otras tarjetas</h4><div class="tarjeta plana comparadas">${resto.map((r) => `<div class="fila"><span class="mini-p p-${r.F.color}"></span><span class="cuerpo"><span class="t1">${esc(r.F.corto)}</span><span class="t2" style="white-space:normal">${esc(r.F.prod === 'santander' ? 'Dime qué tarjeta es para conocer sus beneficios' : porque(r, giro))}</span></span>${r.F.prod === 'santander' ? `<button class="enlace peq" data-acc="editarTarjeta" data-tj="${esc(r.F.tj)}">Decirle</button>` : `<span class="monto num">${r.tasa} %</span>`}</div>`).join('')}</div>` : ''}`;
+    ${resto.length ? `<h4>Tus otras tarjetas</h4><div class="tarjeta plana comparadas">${resto.map((r) => `<div class="fila">${miniP(r.F)}<span class="cuerpo"><span class="t1">${esc(r.F.corto)}</span><span class="t2" style="white-space:normal">${esc(r.F.prod === 'santander' ? 'Dime qué tarjeta es para conocer sus beneficios' : porque(r, giro))}</span></span>${r.F.prod === 'santander' ? `<button class="enlace peq" data-acc="editarTarjeta" data-tj="${esc(r.F.tj)}">Decirle</button>` : `<span class="monto num">${r.tasa} %</span>`}</div>`).join('')}</div>` : ''}`;
 }
 /* ── Acciones ───────────────────────────────────────────────────────────── */
 const ACC_TARJETAS = {
@@ -411,9 +326,6 @@ const ACC_TARJETAS = {
   tjMes: (d) => { const h = mesDe(iso(hoy())), k = mesMas(E.tjMes || h, +d.d); E.tjMes = k > h ? h : k; pintarPanel(); },
   tjMesA: (d) => { E.tjMes = d.k; pintarPanel(); },
   movsTarjeta: (d) => { const k = E.tjMes || mesDe(iso(hoy())); Object.assign(E.f, { tj: d.tj, cat: d.cat || null, sub: null, k: null, g: null, q: '', tipo: 'gastos', desde: d.todo ? null : k + '-01', hasta: d.todo ? null : mesMas(k, 1) + '-01', todo: !!d.todo, limite: 120 }); ir('movimientos'); },
-  editarTarjeta: (d) => hojaTarjeta(d.tj),
-  guardarTarjeta,
-  edColor: (d, b) => { E.edTj.color = d.v; b.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); const p = document.querySelector('#edPrevia .plastico'); p.className = p.className.replace(/p-\w+/, 'p-' + d.v); },
-  agregarExterna: () => { const id = 'x' + Date.now(); E.aj.externas = [...(E.aj.externas || []), { id, n: 'Mi tarjeta', prod: 'otra', banco: 'Otro banco', color: 'mar', nueva: 1 }]; hojaTarjeta(id); alCerrarHoja = () => { const x = E.aj.externas.find((y) => y.id === id); if (x && x.nueva) E.aj.externas = E.aj.externas.filter((y) => y.id !== id); }; },
+  agregarExterna: () => { const id = 'x' + Date.now(); E.aj.externas = [...(E.aj.externas || []), { id, n: 'Mi tarjeta', prod: 'otra', banco: 'Otro banco', color: 'mar', nueva: 1 }]; hojaTarjeta(id, 'datos'); const antes = alCerrarHoja; alCerrarHoja = () => { const x = E.aj.externas.find((y) => y.id === id); if (x && x.nueva) E.aj.externas = E.aj.externas.filter((y) => y.id !== id); antes(); }; },
   borrarExterna: (d) => { const antes = JSON.stringify(E.aj); E.aj.externas = E.aj.externas.filter((x) => x.id !== d.tj); guardarAjustes(); cerrarHojaSinGuardar(); repintar(); avisar('Tarjeta quitada', () => { E.aj = JSON.parse(antes); guardarAjustes(); repintar(); }); },
 };

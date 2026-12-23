@@ -81,7 +81,9 @@ ve("al regresar internet sale solo", espera(lambda: any("33.00" in x["texto"] fo
 ve("cada pago llegó una vez", sum("120.00" in x["texto"] for x in llego) == 1 and sum("77.00" in x["texto"] for x in llego) == 1)
 
 sh("cmd uimode night yes"); sh(f"am start -W -n {PKG}/app.misfinanzas.Conectar"); time.sleep(3); foto("4-listo-oscuro"); sh("cmd uimode night no")
-sh(f"am start -W -n {PKG}/app.misfinanzas.Entrada --es abrir gasto"); time.sleep(14); foto("5-app")
+# Sin la bienvenida de Chrome, para ver la página de verdad a pantalla completa.
+sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line"); sh("am set-debug-app --persistent com.android.chrome"); sh("am force-stop com.android.chrome")
+sh(f"am start -W -n {PKG}/app.misfinanzas.Entrada --es abrir gasto"); time.sleep(20); foto("5-app")
 ve("la app se queda abierta", PKG in pantalla() or "chrome" in sh("dumpsys activity activities | grep ResumedActivity"))
 print("actividad:", [x for x in sh("dumpsys activity activities").splitlines() if "ResumedActivity" in x][:2])
 r = sh(f"logcat -d -s AndroidRuntime:E | grep -A12 'Process: {PKG}'")

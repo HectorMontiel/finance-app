@@ -1,7 +1,7 @@
-/* Mis Finanzas — conectar el iPhone: Apple Pay y notificaciones. Se carga antes que app.js. */
+/* Mis Finanzas — conectar el teléfono: Apple Pay y notificaciones en iPhone, avisos de los bancos en Android. Se carga antes que app.js. */
 'use strict';
 
-const VIAS = { atajo: 'Prueba', apple_pay: 'Apple Pay', wallet: 'Notificación de Wallet', santander: 'App de Santander', bbva: 'App de BBVA', banamex: 'App de Banamex', banco: 'Notificación' };
+const VIAS = { atajo: 'Prueba', apple_pay: 'Apple Pay', wallet: 'Notificación de Wallet', santander: 'App de Santander', bbva: 'App de BBVA', banamex: 'App de Banamex', banco: 'Notificación', cartera: 'Cartera del teléfono' };
 const FUENTES = { W: 'Apple Pay', V: 'Wallet', N: 'notificación del banco', C: 'correo' };
 const RESULTADOS = { nuevo: 'pago guardado', junto: 'mismo pago, no se repitió', repetido: 'repetido, no se contó', prueba: 'prueba recibida', ignorado: 'no era un pago', rechazado: 'pago rechazado, no se contó', sin_entender: 'no se entendió' };
 const fuentesDe = (m) => (m.manual ? '' : [...String((m.extra && m.extra.fuentes) || 'C')].map((x) => FUENTES[x]).filter(Boolean).join(', '));
@@ -18,12 +18,46 @@ async function cargarConexion() {
   if (E.con.linea && !E.lineaLista) { E.lineaLista = true; repintar(); }
   if (E.con.ultimo && !E.telListo) { E.telListo = true; E.telUltimo = E.con.ultimo; repintar(); } // quita el aviso de Inicio
 }
+/* ── Android ────────────────────────────────────────────────────────────── */
+const PAQUETE = 'io.github.hectormontiel.misfinanzas', APK_ACTUAL = 1, APK_URL = 'android/MisFinanzas.apk';
+/* La app de Android abre esta página con su versión y su pase después de «#»: eso no viaja a ningún servidor. */
+function leerApk() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  if (!/^\d{1,6}$/.test(q.get('apk') || '') || !/^[a-f0-9]{32}$/.test(q.get('n') || '')) return;
+  guardar('mf_apk', JSON.stringify({ v: +q.get('apk'), n: q.get('n'), c: q.get('c') === '1' }));
+  history.replaceState(null, '', location.pathname + location.search);
+}
+const apkDatos = () => { try { return esAndroid() ? JSON.parse(leer('mf_apk') || 'null') : null; } catch { return null; } };
+function conectarAndroidHtml() {
+  const A = apkDatos(), hay = E.con.avisos.length > 0, vieja = A && A.v < APK_ACTUAL;
+  const estado = `<div id="conEstado">${hay ? estadoConexion() : ''}</div>`;
+  if (A) return `${cabHoja('Tus pagos se anotan solos')}
+    ${hay ? '' : '<p class="texto-2">La app lee el aviso de cobro de tus bancos y lo anota. Los mensajes con código y tus chats se quedan en tu teléfono.</p>'}
+    <a class="btn ${A.c ? '' : 'primario'} ancho" href="intent://conectar?k=${E.con.clave}&n=${A.n}#Intent;scheme=misfinanzas;package=${PAQUETE};end">${ic(A.c ? 'i-ajustes' : 'i-check')}${A.c ? 'Elegir de qué apps leo' : 'Conectar'}</a>
+    ${vieja ? `<a class="btn ancho" style="margin-top:8px" href="${APK_URL}" download>${ic('i-descargar')}Hay una versión nueva de la app</a>` : ''}<div style="height:14px"></div>${estado}
+    <details><summary class="texto-2 peq resumen">Un pago no entró</summary><p class="texto-2 peq">Revisa que tu banco tenga encendidas sus notificaciones. En Samsung, Xiaomi, Oppo o Huawei quita también el ahorro de batería a <b>Mis Finanzas</b>: Ajustes → Aplicaciones → Mis Finanzas → Batería → Sin restricciones.</p>${botonesEnlace('La app')}</details>`;
+  const copia = (t, v, k) => `<div class="copiable"><span><small>${t}</small><code>${esc(v)}</code></span><button class="btn chico" data-acc="copiarDato" data-k="${k}">Copiar</button></div>`;
+  return `${cabHoja('Que se anoten solos')}
+    <div class="tarjeta con-paso lisa"><div class="${hay ? 'ya' : ''}"><div><i>${hay ? ic('i-check') : ''}</i><span><b>La app para Android</b><small>${hay ? 'Conectado' : 'Lee el aviso de cobro de tus bancos y de tu cartera. Se instala una vez y das un permiso'}</small></span></div></div>
+      <a class="btn primario ancho" href="${APK_URL}" download>${ic('i-descargar')}Descargar la app</a></div>
+    <p class="texto-2 peq" style="margin:12px 2px">Al terminar la descarga, ábrela y toca <b>Instalar</b>. Después abre <b>Mis Finanzas</b> desde su ícono y toca «Conectar».</p>
+    ${estado}
+    <details><summary class="texto-2 peq resumen">Android no me deja instalarla</summary>
+      <p class="texto-2 peq">Google bloquea en algunos teléfonos las apps que leen avisos y no vienen de Play Store. Mientras la publicamos ahí, puedes usar <b>MacroDroid</b>, que sí está en la tienda:</p>
+      <ol class="pasos-md"><li>Instala <a href="https://play.google.com/store/apps/details?id=com.arlosoft.macrodroid" target="_blank" rel="noopener noreferrer">MacroDroid</a> y toca <b>Agregar macro</b>.</li>
+        <li><b>Disparador</b> → Notificación → <b>Notificación recibida</b> → elige las apps de tus bancos → «Cualquier contenido».</li>
+        <li><b>Acción</b> → Interacción web → <b>Petición HTTP</b> → método <b>POST</b> y pega tu enlace:${copia('Tu enlace', enlaceTel(), 'enlace')}</li>
+        <li>En <b>Cuerpo</b> elige texto y pega esto:${copia('Cuerpo', 'app={not_app_name} {not_title} {notification}', 'cuerpo')}</li><li>Guarda. El próximo cobro aparece aquí.</li></ol></details>
+    <details><summary class="texto-2 peq resumen">Mi enlace</summary>${botonesEnlace('MacroDroid')}</details>`;
+}
+const botonesEnlace = (que) => `<p class="texto-3 peq">Tu enlace es personal y sólo permite agregar pagos, no verlos. Si alguien más lo tuvo, crea otro y vuelve a conectar ${que}.</p><button class="btn ancho" data-acc="renovarEnlace">Crear un enlace nuevo</button>`;
+
 const enlaceTel = () => `${SUPA_URL}/functions/v1/avisos?k=${E.con.clave}`;
 
 let vigiaCon = null;
 async function hojaConectar() {
   if (!E.con) {
-    abrirHoja(`${cabHoja('Conectar tu iPhone')}<p class="texto-2">Preparando tu enlace…</p>`);
+    abrirHoja(`${cabHoja(esAndroid() ? 'Conectar tu Android' : 'Conectar tu iPhone')}<p class="texto-2">Preparando tu enlace…</p>`);
     try {
       const { error } = await sb.rpc('crear_enlace', { renovar: false });
       if (error) throw error;
@@ -48,7 +82,7 @@ function abrirHojaIgual() { $('#hoja').innerHTML = `<div class="asa"></div>${hoj
 function estadoConexion() {
   const A = E.con.avisos;
   if (!A.length) return `<div class="con-estado"><i></i><span><b>Todavía no llega nada</b><small>Aquí dirá «Conectado» cuando quede listo.</small></span></div>`;
-  return `<div class="con-estado ok"><i></i><span><b>${A.some((a) => a.resultado !== 'prueba') ? 'Funcionando' : 'Tu iPhone ya se comunica'}</b><small>Último aviso ${haceCuanto(A[0].creado)}</small></span></div>
+  return `<div class="con-estado ok"><i></i><span><b>${A.some((a) => a.resultado !== 'prueba') ? 'Funcionando' : `Tu ${esAndroid() ? 'Android' : 'iPhone'} ya se comunica`}</b><small>Último aviso ${haceCuanto(A[0].creado)}</small></span></div>
     <details class="con-lista"><summary>Lo último que llegó</summary>${A.map((a) => `<div><span>${esc(VIAS[a.via] || 'Aviso')}${a.texto ? `<small>${esc(a.texto)}</small>` : ''}</span><b class="${a.resultado === 'sin_entender' ? 'mal' : ''}">${esc(RESULTADOS[a.resultado] || a.resultado)}</b><small>${haceCuanto(a.creado)}</small></div>`).join('')}</details>`;
 }
 
@@ -59,6 +93,7 @@ const instalar = (que, txt, clase = 'primario') => {
 };
 
 function hojaConectarHtml() {
+  if (esAndroid()) return conectarAndroidHtml();
   // Un solo atajo con dos disparadores: acercar el teléfono y las notificaciones de cobro.
   const tocar = E.con.avisos.length > 0 && (E.con.pago || !E.con.linea || E.con.avisos.some((a) => a.via === 'apple_pay' || a.via === 'atajo')), viejo = tocar && !E.con.linea;
   const paso = (listo, t, txt) => `<div><i>${listo ? ic('i-check') : ''}</i><span><b>${t}</b><small>${listo ? 'Conectado' : txt}</small></span></div>`;
@@ -78,13 +113,14 @@ function hojaConectarHtml() {
 }
 
 const ACC_CONECTAR = {
+  copiarDato: async (d) => { try { await navigator.clipboard.writeText(d.k === 'enlace' ? enlaceTel() : 'app={not_app_name}\n{not_title}\n{notification}'); avisar('Copiado'); } catch { avisar('No se pudo copiar'); } },
   conectarTel: () => { E.con = null; hojaConectar(); },
   copiarEnlaceTel: async () => { try { await navigator.clipboard.writeText(enlaceTel()); avisar('Enlace copiado'); } catch { avisar('No se pudo copiar'); } },
   renovarEnlace: async () => {
     if (!confirm('El enlace anterior dejará de funcionar. ¿Crear uno nuevo?')) return;
     const { error } = await sb.rpc('crear_enlace', { renovar: true });
     if (error) { avisar('No se pudo cambiar'); return; }
-    E.con = null; await hojaConectar(); avisar('Enlace nuevo: vuelve a instalar el atajo');
+    E.con = null; await hojaConectar(); avisar(esAndroid() ? 'Enlace nuevo: vuelve a tocar Conectar' : 'Enlace nuevo: vuelve a instalar el atajo');
   },
 };
 /* Se copia dentro del mismo toque que abre la descarga: si se espera, el iPhone no deja copiar. */
