@@ -9,7 +9,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ))
 
-from ingesta import categorias, parser  # noqa: E402
+from ingesta import categorias, general, parser  # noqa: E402
 
 
 MONTO = r"([\d,]+(?:\.\d{1,2})?)"
@@ -22,15 +22,18 @@ def js(rx) -> str:
     return p.replace(r"\w", r"[\p{L}\p{N}_]")
 
 
-nombres = ["_A", "_C", "_C2", "_C3", "_B", "_D_MONTO", "_D_FECHA", "_D_TJ", "_D_COMERCIO", "_TRANSF",
+nombres = ["_A", "_C", "_C2", "_C3", "_B", "_TRANSF",
            "_TRANSF_CONCEPTO", "_DEPOSITO", "_DEP_BANCO", "_DEP_ORIGEN", "_DEP_ORDENANTE", "_DEP_CONCEPTO", "_RETIRO",
            "_TRANSF2", "_DOMI", "_PAGO", "_RETIRO2", "_UNIQUE", "_UNIQUE_TJ"]
 patrones = {n.strip("_"): js(getattr(parser, n)) for n in nombres}
+patrones |= {n.strip("_"): js(v) for n, v in vars(general).items() if n.startswith("_G_")}
+patrones["GASOLINA"] = js(categorias._GASOLINA)
 reglas = [[p, c] for p, c in categorias._REGLAS]
 
 salida = (
     "// GENERADO por supabase/generar_ts.py desde ingesta/parser.py y ingesta/categorias.py. No editar a mano.\n"
     f"export const PATRONES: Record<string, string> = {json.dumps(patrones, ensure_ascii=False, indent=1)};\n\n"
+    f"export const ASUNTOS: string[] = {json.dumps(general.ASUNTOS, ensure_ascii=False)};\n\n"
     f"export const REGLAS: [string, string][] = {json.dumps(reglas, ensure_ascii=False, indent=1)};\n"
 )
 destino = RAIZ / "supabase" / "functions" / "_comun" / "reglas.ts"

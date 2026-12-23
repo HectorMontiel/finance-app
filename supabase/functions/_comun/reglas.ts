@@ -5,10 +5,6 @@ export const PATRONES: Record<string, string> = {
  "C2": "cashback en tu Cuenta Santander\\s*(?<tj>\\d{3,4})\\s*\\$[\\s$]*(?<m>[\\d,]+(?:\\.\\d{1,2})?)\\s*(?<mon>MXN|USD|EUR)?\\s*(?<c>.+?)\\s+(?<f>\\d{2}/\\d{2}/\\d{4})\\s+(?<h>\\d{1,2}:\\d{2})",
  "C3": "compra con tu tarjeta de [\\p{L}\\p{N}_]+ terminaci[oó]n:?\\s*\\**\\s*(?<tj>\\d{3,4})\\s+por\\s*\\$[\\s$]*(?<m>[\\d,]+(?:\\.\\d{1,2})?)\\s*(?<mon>MXN|M\\.N\\.|USD|EUR)?\\s+en el comercio\\s+(?<c>.+?),?\\s+el\\s+(?<d>\\d{1,2}) de (?<mes>\\d{1,2}) del (?<a>\\d{4})(?:\\s+a las\\s+(?<h>\\d{1,2}:\\d{2}))?",
  "B": "compra por\\s*\\$[\\s$]*(?<m>[\\d,]+(?:\\.\\d{1,2})?).{0,80}?terminaci[oó]n\\s*\\**\\s*(?<tj>\\d{3,4}).*?Establecimiento:\\s*(?<c>.+?)\\.\\s*Fecha:\\s*(?<f>\\d{2}/\\d{2}/\\d{4})",
- "D_MONTO": "\\$[\\s$]*(?<m>[\\d,]+(?:\\.\\d{1,2})?)\\s*MXN(?!\\s*de\\s*cashback)",
- "D_FECHA": "(\\d{2}/\\d{2}/\\d{4})(?:\\s+(?:a las\\s+)?(\\d{1,2}:\\d{2}))?",
- "D_TJ": "terminaci[oó]n:?\\s*\\**\\s*(\\d{3,4})",
- "D_COMERCIO": "(?:comercio|establecimiento)[:\\s]+(.{3,60}?)\\s+(?:con tu|por un|Fecha|\\.|,)",
  "TRANSF": "transferencia de tu cuenta terminaci[oó]n\\s*\\**\\s*(?<origen>\\d+)\\s+a la cuenta terminaci[oó]n\\s*\\**\\s*(?<dest>\\d+)(?:\\s+en\\s+(?<banco>.+?))?\\s*\\.\\s*Detalles?.*?Importe:\\s*\\$[\\s$]*(?<m>[\\d,]+(?:\\.\\d{1,2})?)\\s*MX[NP]?.*?Fecha:\\s*(?<f>\\d{2}/\\d{2}/\\d{4})(?:\\s*Hora:\\s*(?<h>\\d{1,2}:\\d{2}))?(?:.*?Referencia:\\s*(?<ref>\\S+))?",
  "TRANSF_CONCEPTO": "Concepto(?: de pago)?:\\s*(.+?)\\s+(?:Referencia|Clave|¿No|Fecha)",
  "DEPOSITO": "abono por\\s*\\$[\\s$]*(?<m>[\\d,]+(?:\\.\\d{1,2})?)\\s*MX[NP]?\\s*a tu cuenta terminaci[oó]n\\s*\\**\\s*(?<cuenta>\\d+).*?Fecha:\\s*(?<f>\\d{2}/\\d{2}/\\d{4})(?:\\s*Hora:\\s*(?<h>\\d{1,2}:\\d{2}))?",
@@ -22,8 +18,34 @@ export const PATRONES: Record<string, string> = {
  "PAGO": "realizar el pago de\\s+(?<c>.+?)\\s*,\\s*con cargo a su cuenta.{0,30}?terminaci[oó]n\\s*\\**\\s*(?<tj>\\d{3,4})\\s*,?\\s*por un (?:importe|monto) de\\s*\\$[\\s$]*(?<m>[\\d,]+(?:\\.\\d{1,2})?)\\s*,?\\s*el\\s+(?<f>\\d{1,2}/[\\p{L}\\p{N}_]{2,10}/\\d{2,4})\\s+a las\\s+(?<h>\\d{1,2}:\\d{2})",
  "RETIRO2": "retiro de efectivo(?: sin tarjeta)? de tu (?:cuenta|tarjeta) terminaci[oó]n\\s*\\**\\s*(?<cuenta>\\d{3,4})\\s*,?\\s*por un monto de\\s*\\$[\\s$]*(?<m>[\\d,]+(?:\\.\\d{1,2})?).*?Fecha:\\s*(?<f>\\d{2}/\\d{2}/\\d{2,4})\\s*Hora:\\s*(?<h>\\d{1,2}:\\d{2})",
  "UNIQUE": "se autoriz[oó] una compra en\\s+(?<c>.+?)\\s+por un monto de\\s*\\$[\\s$]*(?<m>[\\d,]+(?:\\.\\d{1,2})?)\\s*(?<mon>MXN|M\\.N\\.|USD|EUR)?",
- "UNIQUE_TJ": "terminaci[oó]n:?\\s*\\**\\s*(\\d{4})"
+ "UNIQUE_TJ": "terminaci[oó]n:?\\s*\\**\\s*(\\d{4})",
+ "G_OPERATIVO": "@(?:operaciones|notificaciones)\\.santander\\.com(?:\\.mx)?",
+ "G_BANCO": "@(?:[a-z0-9-]+\\.)*santander\\.com(?:\\.mx)?",
+ "G_NO": "no se pudo|no pudo|fallid[oa]|rechazad[oa]|declinad[oa]|no fue posible|no fue autorizad|referencia de retiro|cancelaci[oó]n de|monto autorizado|para pagar su tarjeta|tarjeta de cr[eé]dito propias|pago vencido|l[ií]mite para las operaciones|dar de (?:alta|baja)|alta de cuenta",
+ "G_PASO": "se (?:ha )?(?:realiz|autoriz|registr|efectu|carg|cobr|retir|proces)(?:[oó]|ado)|realizaste|compraste|pagaste|transferiste|retiraste|enviaste|recibiste|autorizamos|recibimos su solicitud para realizar|hiciste|usaste|esta compra|total pagado|te deposit|(?:compra|cargo|pago|retiro|transferencia|abono|dep[oó]sito|operaci[oó]n)\\s+(?:realizad|registrad|autorizad|exitos|aprobad|recibid|por\\s*\\$)",
+ "G_MONTO": "(?:\\$[\\s$]*|(?<![\\d,.$])(?=[\\d,]+\\.\\d{2}\\s*(?:MXN|MXP|pesos|M\\.N\\.))|(?:monto|importe|cantidad|total)(?:\\s+(?:de|del|la|tu|operaci[oó]n|compra|cargo|pago|pagado|cargado))*\\s*:?\\s*(?=[\\d,]+\\.\\d{2}(?!\\d)))(?<m>[\\d,]+(?:\\.\\d{1,2})?)",
+ "G_NO_DER": "^\\s*(?:MXN|MXP|M\\.?N\\.?|pesos)?\\s*(?:MXN)?\\s*(?:de|en|como)\\s+(?:tu\\s+)?(?:cash ?back|bonificaci|descuento|recompensa|regalo|puntos|unique|saldo|l[ií]mite|comisi)",
+ "G_NO_IZQ": "(?:hasta|m[aá]xim[oa]|m[ií]nim[oa]|l[ií]mite|saldo|disponible|comisi[oó]n|iva|anualidad|bonificaci[oó]n|recompensa|ganar[aá]s|ganaste|puntos|mensualidad)[^$.:]{0,22}:?\\s*$|cash ?back\\s*(?:de|por|:|es)*\\s*$",
+ "G_SI_IZQ": "(?:monto|importe|cantidad|total|valor)(?:\\s+(?:de|del|la|tu|su|compra|cargo|operaci[oó]n|pago|total|pagado|cargado))*\\s*:?\\s*$|(?:compra|cargo|abono|retiro|pago|transferencia)\\s+por\\s*$",
+ "G_FECHA": "(\\d{1,2})\\s?[/.-]\\s?(\\d{1,2}|[a-z]{3,10})\\.?\\s?[/.-]\\s?(\\d{4}|\\d{2})(?!\\d)",
+ "G_FECHA_ISO": "(20\\d{2})-(\\d{2})-(\\d{2})",
+ "G_FECHA_TXT": "(\\d{1,2}) (?:de )?([a-z]{3,10}|\\d{2})\\.?,? (?:de |del )?(20\\d{2})",
+ "G_HORA": "(\\d{1,2}):(\\d{2})(?::\\d{2})?\\s*([ap]\\.?\\s?m)?",
+ "G_TJ": "(?:terminaci[oó]n|termina(?:da)? en|(?:cuenta|tarjeta)(?: santander)?)\\s*:?\\s*[*•xX.\\s-]*(\\d{3,4})(?!\\d|[/:.,]\\d)|[*•]{2,}\\s?(\\d{3,4})(?!\\d)",
+ "G_COM": "(?:comercio|establecimiento|tienda|negocio|lugar|domiciliaci[oó]n del servicio)\\s*:?\\s+(.{2,60}?)\\s*(?=,\\s|(?<=[^\\s.]{3})\\.\\s|\\s(?:el (?=\\d)|(?:con|por|fecha|monto|importe|hora|tarjeta|terminaci[oó]n|referencia|folio|cada|a las|detalle|autorizaci[oó]n|cuenta|d[ií]a|folio)[\\s:])|\\$|$)",
+ "G_COM2": "(?:compra|cargo|pago|consumo)(?:\\s+por\\s+\\$?[\\s$]*[\\d,.]+\\s*(?:MXN|MXP|pesos|M\\.N\\.)?)?\\s+(?:en|a)\\s+(?!meses|tu |su |el comercio)(.{2,60}?)\\s*(?=,\\s|(?<=[^\\s.]{3})\\.\\s|\\s(?:el (?=\\d)|(?:con|por|fecha|monto|importe)[\\s:])|\\$|$)",
+ "G_COM3": "^\\s*(?:MXN|MXP|M\\.N\\.|pesos)?\\s*([^$]{3,45}?)\\s*$",
+ "G_BANCO_DEST": "^\\s*(?:en|de|del banco|banco:?)\\s+\\(?([^$.,)]{2,30}?)\\)?\\s*(?=\\.|,|por|detalle|importe|monto|$)",
+ "G_BANCO_ORI": "(?:banco (?:emisor|origen|ordenante)|ordenante|remitente)\\s*:?\\s+(.{2,30}?)\\s+(?=cuenta|clave|concepto|referencia|banco|fecha)",
+ "G_CTA_ORI": "cuenta (?:origen|ordenante|emisora)\\s*:?\\s*[*•]*\\d*?(\\d{4})(?!\\d)",
+ "G_ABONO": "recibiste|abono|te (?:deposit|transfiri)|dep[oó]sito",
+ "G_RETIRO": "retiro|retiraste",
+ "G_TRANSF": "transferencia|transferiste|spei|enviaste",
+ "G_COMPRA": "compra|cargo|cobro|consumo|domiciliaci",
+ "GASOLINA": "GASOL|(?<!ZETA )\\bGAS(?:\\s+(?!NATURAL|LP\\b|BIENESTAR)|$)|OXXO\\s?GAS|PEMEX|\\bPMX\\b|\\bFGS\\b|PETRO\\s?7|PETRUM|\\bSHELL\\b|\\bMOBIL\\b|\\bBP\\b|HIDROSINA|REPSOL|\\bG500\\b|COMBUSTIB|GAMERGAS|TEGAS\\b|\\bES\\s+[A-Z]+\\s+\\d+$|ESTACION(?:ES)?\\s+(?:DE\\s+SERV|SAN\\b|TLACOTE)|\\bEST\\s+SOL\\b|SERVICIO\\s+PONIENTE|\\bSERV\\s+(?:ORDAZ|SATELITE|SUJUXI|QUINTANA)|COSTCO\\s+GAS"
 };
+
+export const ASUNTOS: string[] = ["Pago/Compra", "Tu compra ha sido registrada", "Autorización por encima del límite", "Confirmación de transferencia", "Has recibido un depósito", "RETIRO SIN TARJETA EN ATM", "Notificación Transferencia", "Notificacion por cargo exitoso", "retiro de efectivo", "Pago de Impuestos", "Pago de servicio", "acaba de generar Unique Points", "Notificacion de cargos a su tarjeta"];
 
 export const REGLAS: [string, string][] = [
  [

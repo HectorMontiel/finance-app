@@ -2,7 +2,7 @@
 // - Con la sesión del usuario: procesa una tanda suya y dice cuántos faltan (la app repite hasta 0).
 // - Con la cabecera x-cron: recorre a todos los usuarios con Gmail conectado (lo nuevo de cada uno).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { CORS, type Mov, ORDEN, aTexto, categorizarRegla, claveDe, consultaGmail, descifrarTexto, esDuplicado, json, noEsMovimiento, parsear } from "../_comun/finanzas.ts";
+import { CORS, type Mov, ORDEN, aTexto, categorizarRegla, claveDe, consultasGmail, descifrarTexto, esDuplicado, esGasolina, json, parsear, sinEntender } from "../_comun/finanzas.ts";
 
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const sb = createClient(URL_SB, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -67,18 +67,19 @@ function cuerpo(payload: any): string {
   return textos.sort((a, b) => b.length - a.length)[0] || "";
 }
 
-async function traer(at: string, ids: string[]): Promise<{ id: string; asunto: string; texto: string; llegada: string }[]> {
-  const out: { id: string; asunto: string; texto: string; llegada: string }[] = [];
+interface Correo { id: string; asunto: string; de: string; texto: string; llegada: string }
+async function traer(at: string, ids: string[]): Promise<Correo[]> {
+  const out: Correo[] = [];
   const cola = [...ids];
   await Promise.all(Array.from({ length: 4 }, async () => {
     while (cola.length) {
       const id = cola.shift()!;
       try {
         const m = await gmail(at, `messages/${id}?format=full`);
-        const asunto = (m.payload?.headers || []).find((h: any) => h.name.toLowerCase() === "subject")?.value || "";
+        const cab = (n: string) => (m.payload?.headers || []).find((h: any) => h.name.toLowerCase() === n)?.value || "";
         // Hora de México (UTC−6, sin horario de verano)
         const llegada = new Date(Number(m.internalDate) - 6 * 36e5).toISOString().slice(0, 16).replace("T", " ");
-        out.push({ id, asunto, texto: cuerpo(m.payload), llegada });
+        out.push({ id, asunto: cab("subject"), de: cab("from"), texto: cuerpo(m.payload), llegada });
       } catch { /* se reintenta en la siguiente pasada */ }
     }
   }));
@@ -163,7 +164,7 @@ async function reservarLlamada(comercios: number): Promise<boolean> {
 /** Sin IA: el comercio entra al diccionario con la regla y la IA lo ve en la pasada nocturna. */
 async function guardarComoRegla(pendientes: { clave: string; ejemplo: string; pista: string }[]) {
   if (!pendientes.length) return;
-  await sb.from("diccionario").upsert(pendientes.map((p) => ({ clave: p.clave, cat: p.pista, fuente: "regla", ia: false, ejemplo: p.ejemplo, esencial: ESENCIAL_POR_DEFECTO[p.pista] ?? null })), { onConflict: "clave", ignoreDuplicates: true });
+  await sb.from("diccionario").upsert(pendientes.map((p) => ({ clave: p.clave, cat: p.pista, sub: esGasolina(p.ejemplo) ? "gasolina" : null, fuente: "regla", ia: esGasolina(p.ejemplo), ejemplo: p.ejemplo, esencial: ESENCIAL_POR_DEFECTO[p.pista] ?? null })), { onConflict: "clave", ignoreDuplicates: true });
 }
 
 /** Manda a la IA, en tandas de 80, lo que aún no ha visto, sin pasar el tope del día. Devuelve cuántas clasificó. */
@@ -175,7 +176,8 @@ async function pasarPorIA(pendientes: { clave: string; ejemplo: string; pista: s
     let r = await clasificarConIA(lote);
     if (!r && (await reservarLlamada(0))) { await espera(12000); r = await clasificarConIA(lote); } // límite por minuto
     const filas = lote.map((p) => {
-      const c = r?.[p.clave];
+      let c = r?.[p.clave];
+      if (c && esGasolina(p.ejemplo)) c = { ...c, cat: "transporte", sub: "gasolina", esencial: true, confianza: 1 }; // la regla manda
       return c
         ? { clave: p.clave, cat: c.cat, sub: c.sub ?? null, esencial: c.esencial ?? null, nombre: c.nombre ?? null, confianza: c.confianza ?? null, fuente: "ia", ia: true, ejemplo: p.ejemplo }
         : { clave: p.clave, cat: p.pista, fuente: "regla", ia: false, ejemplo: p.ejemplo, esencial: ESENCIAL_POR_DEFECTO[p.pista] ?? null };
@@ -218,9 +220,12 @@ async function sincronizarUsuario(uid: string, lote: number) {
     const { data: ult } = await sb.from("movimientos").select("f").eq("user_id", uid).order("f", { ascending: false }).limit(1);
     dias = ult?.length ? Math.max(10, Math.ceil((Date.now() - Date.parse(ult[0].f)) / 864e5) + 4) : 30;
   }
-  const ids = await listarIds(at, consultaGmail(dias));
+  const ids: string[] = [];
+  for (const q of consultasGmail(dias)) ids.push(...await listarIds(at, q));
+  // Los que no se entendieron se vuelven a intentar siempre, aunque ya sean viejos.
+  const { data: noLeidos } = await sb.from("correos").select("msg_id").eq("user_id", uid).eq("estado", "no").limit(40);
   const vistos = await todosLosVistos(uid);
-  const nuevos = ids.filter((i) => !vistos.has(i));
+  const nuevos = [...new Set([...ids, ...(noLeidos || []).map((x) => x.msg_id as string)])].filter((i) => !vistos.has(i));
   const tanda = nuevos.slice(0, lote);
   const correos = await traer(at, tanda);
 
@@ -229,13 +234,10 @@ async function sincronizarUsuario(uid: string, lote: number) {
   // Algunos correos dan sólo 3 dígitos de la cuenta («750»): se completan con tus cuentas conocidas.
   const { data: ctas } = await sb.from("movimientos").select("tj").eq("user_id", uid).in("tipo", ["transferencia", "deposito"]).order("f", { ascending: false }).limit(500);
   const cuentas = [...new Set((ctas || []).map((x) => x.tj as string).filter((x) => x?.length === 4))];
-  let sinLeer = 0;
   for (const c of correos) {
-    const m = parsear(c.texto, c.id, c.asunto, c.llegada);
+    const m = parsear(c.texto, c.id, c.asunto, c.llegada, c.de);
     if (!m) {
-      const aposta = noEsMovimiento(c.asunto);
-      if (!aposta) sinLeer++;
-      estados.push({ user_id: uid, msg_id: c.id, estado: aposta ? "ignorado" : "no" });
+      estados.push({ user_id: uid, msg_id: c.id, estado: sinEntender(c.de, c.asunto, c.texto) ? "no" : "ignorado" });
       continue;
     }
     if (m.tj?.length === 3) m.tj = cuentas.find((x) => x.endsWith(m.tj!)) || m.tj;
@@ -268,7 +270,10 @@ async function sincronizarUsuario(uid: string, lote: number) {
   if (estados.length) await sb.from("correos").upsert(estados, { onConflict: "user_id,msg_id" });
 
   const pendientes = Math.max(0, nuevos.length - correos.length);
-  const cambios: Record<string, unknown> = { ultima_sync: new Date().toISOString(), sync_pendientes: pendientes, sync_estado: sinLeer ? `sin_leer:${sinLeer}` : "ok", gmail_conectado: true };
+  // Avisos de dinero que siguen sin entenderse: la app los enseña con su enlace a Gmail.
+  const { data: faltan } = await sb.from("correos").select("msg_id").eq("user_id", uid).eq("estado", "no").limit(40);
+  const sinLeer = faltan?.length || 0;
+  const cambios: Record<string, unknown> = { ultima_sync: new Date().toISOString(), sync_pendientes: pendientes, sync_estado: sinLeer ? `sin_leer:${sinLeer}:${faltan!.slice(0, 10).map((x) => x.msg_id).join(",")}` : "ok", gmail_conectado: true };
   if (dias === null && pendientes === 0) cambios.historial_completo = true;
   await sb.from("perfiles").update(cambios).eq("user_id", uid);
   return { nuevos: guardar.length, pendientes, revisados: correos.length, total_correos: ids.length };

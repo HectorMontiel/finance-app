@@ -17,6 +17,7 @@ import html
 import re
 from dataclasses import dataclass, field, asdict
 
+from ingesta import general
 from ingesta.categorias import categorizar
 
 _MONTO = r"\$[\s$]*([\d,]+(?:\.\d{1,2})?)"
@@ -95,11 +96,6 @@ _B = re.compile(
     r".*?Establecimiento:\s*(?P<c>.+?)\.\s*Fecha:\s*(?P<f>\d{2}/\d{2}/\d{4})",
     re.I,
 )
-# Formato viejo genérico: «...compra ... $X MXN ... comercio ... dd/mm/aaaa»
-_D_MONTO = re.compile(_MONTO + r"\s*MXN(?!\s*de\s*cashback)", re.I)
-_D_FECHA = re.compile(r"(\d{2}/\d{2}/\d{4})(?:\s+(?:a las\s+)?(\d{1,2}:\d{2}))?")
-_D_TJ = re.compile(r"terminaci[oó]n:?\s*\**\s*(\d{3,4})", re.I)
-_D_COMERCIO = re.compile(r"(?:comercio|establecimiento)[:\s]+(.{3,60}?)\s+(?:con tu|por un|Fecha|\.|,)", re.I)
 
 # ── Transferencias, depósitos y retiros ───────────────────────────────────── #
 _TRANSF = re.compile(
@@ -160,7 +156,7 @@ def _hora(h: str | None) -> str:
     if not h:
         return ""
     hh, mm = h.split(":")
-    return f"{int(hh):02d}:{mm}"
+    return f"{int(hh) % 24:02d}:{mm}"  # SuperMóvil escribe «24:10» a medianoche
 
 
 def _limpia_comercio(c: str) -> str:
@@ -168,11 +164,29 @@ def _limpia_comercio(c: str) -> str:
     return c.upper()[:60]
 
 
-def parsear(texto: str, msg_id: str, asunto: str = "", llegada: str = "") -> Movimiento | None:
+def parsear(texto: str, msg_id: str, asunto: str = "", llegada: str = "", de: str = "") -> Movimiento | None:
     """Convierte el texto de un correo en un Movimiento, o None si no es uno.
 
+    1. Los formatos conocidos (abajo). 2. Se comprueba que su monto no sea cashback, saldo o límite.
+    3. Si nada encaja, el lector general (general.py), que no depende del diseño.
     `llegada` («AAAA-MM-DD HH:MM», hora de México) sólo se usa si el correo no trae fecha.
     """
+    if de and not general._G_BANCO.search(de):
+        return None
+    mov = _por_formato(texto, msg_id, asunto, llegada)
+    if mov and mov.m in general.montos(texto)[1]:
+        return mov
+    if not general.es_aviso(de, general.asunto_conocido(asunto), asunto, texto):
+        return None
+    g = general.leer(texto, asunto, llegada)
+    if not g:
+        return None
+    m = Movimiento(id=msg_id, fmt="G", **g)
+    m.cat = categorizar(m.c, m.tipo)
+    return m
+
+
+def _por_formato(texto: str, msg_id: str, asunto: str = "", llegada: str = "") -> Movimiento | None:
     t = texto
     a = asunto.lower()
 
@@ -275,15 +289,6 @@ def parsear(texto: str, msg_id: str, asunto: str = "", llegada: str = "") -> Mov
             mov.cat = categorizar(mov.c)
             return mov
 
-    # Formato genérico (correos viejos)
-    mm, mf, mc = _D_MONTO.search(t), _D_FECHA.search(t), _D_COMERCIO.search(t)
-    if mm and mf and mc and re.search(r"compra|cargo|pago", t, re.I):
-        tj = _D_TJ.search(t)
-        mov = Movimiento(id=msg_id, f=_fecha(mf.group(1)), h=_hora(mf.group(2)), m=_monto(mm.group(1)),
-                         tipo="compra", c=_limpia_comercio(mc.group(1)), tj=tj.group(1)[-4:] if tj else "",
-                         fmt="D")
-        mov.cat = categorizar(mov.c)
-        return mov
     return None
 
 
@@ -310,7 +315,7 @@ def _minutos(h: str) -> int | None:
 
 
 # Santander manda a veces dos correos DISTINTOS del mismo movimiento. Orden = cuál se queda.
-ORDEN = {"A": 0, "D": 1, "C": 2, "U": 3, "B": 4, "T": 0, "S": 1, "R": 0, "Q": 1}
+ORDEN = {"A": 0, "D": 1, "C": 2, "U": 3, "B": 4, "T": 0, "S": 1, "R": 0, "Q": 1, "G": 8}
 
 
 def es_duplicado(x: dict, p: dict) -> bool:

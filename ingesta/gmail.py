@@ -9,15 +9,10 @@ from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 
+from ingesta.general import ASUNTOS
 from ingesta.parser import a_texto
 
 ALCANCE = ["https://www.googleapis.com/auth/gmail.readonly"]
-ASUNTOS = [
-    "Pago/Compra", "Tu compra ha sido registrada", "Autorización por encima del límite",
-    "Confirmación de transferencia", "Has recibido un depósito", "RETIRO SIN TARJETA EN ATM",
-    "Notificación Transferencia", "Notificacion por cargo exitoso", "retiro de efectivo", "Pago de Impuestos",
-    "Pago de servicio", "acaba de generar Unique Points",
-]
 
 
 def consulta(dias: int | None) -> str:

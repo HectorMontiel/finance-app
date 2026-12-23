@@ -1,5 +1,5 @@
 from ingesta.cifrado import cifrar, descifrar, clave_desde_texto, nueva_clave
-from ingesta.categorias import categorizar
+from ingesta.categorias import categorizar, es_gasolina
 from ingesta.parser import parsear, quitar_duplicados
 
 A = ("Estimado Cliente: Te informamos que se ha realizado una compra en el comercio NMX*NOVIBET con tu "
@@ -114,3 +114,49 @@ def test_formatos_que_no_se_leian():
                     "pesos de su cuenta terminación 750 .", "n8", "NOTIFICACION DE RETIRO SIN TARJETA EN ATM.")
     assert len(quitar_duplicados([r.a_dict(), viejo.a_dict()])) == 1
     assert parsear("no pudo efectuarse por FONDOS INSUFICIENTES por un monto de $5,198.86 pesos", "n9", "Notificacion por cargo fallido") is None
+
+
+# ── Lector general: diseños que Santander nunca ha usado ──
+OPER = "Santander <notificacion@operaciones.santander.com.mx>"
+
+
+def leer_nuevo(texto, asunto="Un asunto que nunca habíamos visto", llegada="2026-12-22 20:21", de=OPER):
+    return parsear(texto, "g", asunto, llegada, de)
+
+
+def test_disenos_nuevos_se_leen_bien():
+    for t in ("Usaste tu tarjeta •••• 7531. Compra realizada Importe $ 300.00 MXN Establecimiento: GAS FGS GASOL Fecha: 22 de diciembre de 2026 20:20 h Tu saldo disponible: $8,520.00",
+              "¡Listo! Tu compra por $300.00 fue aprobada. Comercio GAS FGS GASOL Tarjeta terminación 7531 22-dic-2026, 20:20 Ganaste $15.00 de cashback",
+              "Podrías recibir hasta $$ 15.00 MXN de cash back. Detalle: Total pagado: $$ 300.00 MXN Lugar: GAS FGS GASOL Tarjeta: ****7531 Día: 22/12/2026 Hora: 20:20:09",
+              "Se registró un cargo por 300.00 MXN en GAS FGS GASOL con tu tarjeta terminada en 7531 el 22/12/2026 a las 20:20. Límite de crédito $15,000.00",
+              "Aviso de operación Tipo: Compra exitosa Monto de la operación: 300.00 Negocio: GAS FGS GASOL Cuenta: *7531 Fecha y hora: 2026-12-22 20:20"):
+        m = leer_nuevo(t)
+        assert (m.m, m.f, m.h, m.tj, m.c, m.tipo, m.cat) == (300.0, "2026-12-22", "20:20", "7531", "GAS FGS GASOL", "compra", "transporte"), t
+        assert not m.extra, t
+    t = leer_nuevo("Transferiste $400.00 desde tu cuenta •2468 a la cuenta •0022 de BBVA MEXICO. Fecha: 22 de diciembre de 2026, 19:04 h. Comisión $5.00")
+    assert (t.tipo, t.m, t.c, t.tj) == ("transferencia", 400.0, "BBVA MEXICO ·0022", "2468")
+
+
+def test_si_hay_duda_se_guarda_para_confirmar():
+    m = leer_nuevo("Tuviste actividad en tu tarjeta •7531: $120.00 y $300.00 en OXXO, 22/12/2026")
+    assert m.m == 300.0 and "monto" in m.extra["revisar"] and m.extra["montos"] == "120.00|300.00" and "OXXO" in m.extra["texto"]
+
+
+def test_publicidad_y_correos_falsos_no_entran():
+    promo = "Tu compra por $5,000.00 a meses con tu tarjeta terminación 7531: paga hasta $2,000 de bonificación"
+    assert leer_nuevo("Compra desde $2,000 pesos y obtén 3 meses sin intereses. Vigencia 22/12/2026", "Tu súper", de="Santander <clientes@envios.santander.com.mx>") is None
+    assert leer_nuevo(promo, "Tu compra ha sido registrada", de="Santander <santander@premios-mx.com>") is None
+    assert leer_nuevo("no se pudo completar tu compra por $300.00 en OXXO con tu tarjeta terminación 7531 el 22/12/2026", "Aviso") is None
+
+
+def test_gasolineras():
+    for c in ("GAS FGS GASOL", "SERVICIO PONIENTE", "M.N. ESTACION SAN ANDRES 2", "PMX*GAS JANTTLCO 11935", "OXXO GAS SAN PEDRO QRF", "PETRUM LEON GUZ", "QUADRUM GAS", "SERV SATELITE"):
+        assert es_gasolina(c) and categorizar(c) == "transporte", c
+    for c in ("OXXO CENTRO", "GAS NATURAL MEXICO", "ZETA GAS", "GASTRONOMIA MX", "OXXO PETROMEX QRO", "CLIP MX*SERV CONTRA PU"):
+        assert not es_gasolina(c), c
+
+
+def test_medianoche_de_supermovil():
+    m = parsear("recibimos su solicitud para realizar una transferencia, de su cuenta terminación 2468 , a la cuenta terminación 6420 en BANAMEX "
+                "por un importe de $ 90.00 el 20/Ene/2026 a las 24:10 , con la referencia 9634124 .", "h", "Notificación Transferencia")
+    assert m.h == "00:10"

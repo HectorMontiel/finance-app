@@ -109,6 +109,17 @@ _REGLAS: list[tuple[str, str]] = [
     (r"OVG\s+EDC|MASCOTA|MINISO|TIKTOK|PAYPAL|FLORERIA|PERFUME|AUTOZONE|REFACC|GLOBOS|BALAUSTRADA|CASHI", "compras"),
 ]
 
+# Gasolineras: cómo las escribe el banco. Se aplica antes que nada y también corrige a la IA.
+_GASOLINA = re.compile(
+    r"GASOL|(?<!ZETA )\bGAS(?:\s+(?!NATURAL|LP\b|BIENESTAR)|$)|OXXO\s?GAS|PEMEX|\bPMX\b|\bFGS\b|PETRO\s?7|PETRUM|\bSHELL\b|\bMOBIL\b|\bBP\b|HIDROSINA|"
+    r"REPSOL|\bG500\b|COMBUSTIB|GAMERGAS|TEGAS\b|\bES\s+[A-Z]+\s+\d+$|ESTACION(?:ES)?\s+(?:DE\s+SERV|SAN\b|TLACOTE)|\bEST\s+SOL\b|"
+    r"SERVICIO\s+PONIENTE|\bSERV\s+(?:ORDAZ|SATELITE|SUJUXI|QUINTANA)|COSTCO\s+GAS", re.I)
+
+
+def es_gasolina(comercio: str) -> bool:
+    return bool(_GASOLINA.search(comercio or ""))
+
+
 _COMPILADAS = [(re.compile(p, re.IGNORECASE), cat) for p, cat in _REGLAS]
 
 
@@ -120,6 +131,8 @@ def categorizar(comercio: str, tipo: str = "compra") -> str:
         return "efectivo"
     if tipo == "deposito":
         return "ingreso"
+    if es_gasolina(comercio):
+        return "transporte"
     for patron, cat in _COMPILADAS:
         if patron.search(comercio or ""):
             return cat

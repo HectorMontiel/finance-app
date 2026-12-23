@@ -1,6 +1,8 @@
 // Lógica compartida de Mis Finanzas para las funciones de Supabase.
 // Los patrones vienen de reglas.ts (generado desde ingesta/ en Python).
-import { PATRONES, REGLAS } from "./reglas.ts";
+import { ASUNTOS, PATRONES, REGLAS } from "./reglas.ts";
+import { asuntoConocido, esAviso, esDelBanco, leerGeneral, montos } from "./general.ts";
+export { sinEntender } from "./general.ts";
 
 const RX: Record<string, RegExp> = Object.fromEntries(
   Object.entries(PATRONES).map(([k, p]) => [k, new RegExp(p, "iu")]),
@@ -12,18 +14,17 @@ export interface Mov {
   tj?: string; cat_auto?: string; fmt?: string; extra?: Record<string, string>; clave?: string; dup?: string[];
 }
 
-export const ASUNTOS = [
-  "Pago/Compra", "Tu compra ha sido registrada", "Autorización por encima del límite",
-  "Confirmación de transferencia", "Has recibido un depósito", "RETIRO SIN TARJETA EN ATM",
-  "Notificación Transferencia", "Notificacion por cargo exitoso", "retiro de efectivo", "Pago de Impuestos",
-  "Pago de servicio", "acaba de generar Unique Points",
-];
-/** Correos que entran en la búsqueda pero a propósito no son un movimiento. */
-export const noEsMovimiento = (asunto: string) => /referencia de retiro|cancelaci[oó]n de retiro|cargo fallido|propias|bloqueo/i.test(asunto);
+/** Avisos conocidos que a propósito no son un movimiento. */
+const noEsMovimiento = (asunto: string) => /referencia de retiro|cancelaci[oó]n de retiro|cargo fallido|propias|bloqueo/i.test(asunto);
 
-export function consultaGmail(dias: number | null): string {
-  const q = `from:santander (${ASUNTOS.map((a) => `subject:"${a}"`).join(" OR ")})`;
-  return dias ? `${q} newer_than:${dias}d` : q;
+/**
+ * Qué correos se piden a Gmail.
+ * - Lo reciente: TODO lo que mande Santander, con cualquier asunto (la publicidad se descarta después).
+ * - Historial completo: por asunto conocido y, aparte, todo lo de los remitentes de operaciones.
+ */
+export function consultasGmail(dias: number | null): string[] {
+  if (dias) return [`from:santander newer_than:${dias}d`];
+  return [`from:santander (${ASUNTOS.map((a) => `subject:"${a}"`).join(" OR ")})`, "from:operaciones.santander.com.mx", "from:notificaciones.santander.com.mx"];
 }
 
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
@@ -45,21 +46,37 @@ const fecha = (dmy: string) => {
   const [d, m, y] = dmy.split("/");
   return `${y.length === 2 ? "20" + y : y}-${/^\d+$/.test(m) ? m.padStart(2, "0") : MES[m.slice(0, 3).toLowerCase()]}-${d.padStart(2, "0")}`;
 };
-const hora = (h?: string) => { if (!h) return ""; const [a, b] = h.split(":"); return `${a.padStart(2, "0")}:${b}`; };
+const hora = (h?: string) => { if (!h) return ""; const [a, b] = h.split(":"); return `${String(+a % 24).padStart(2, "0")}:${b}`; }; // SuperMóvil escribe «24:10»
 const limpia = (c: string) => c.replace(/\s+/g, " ").replace(/^[\s.,:;]+|[\s.,:;]+$/g, "").toUpperCase().slice(0, 60);
 
+export const esGasolina = (c: string) => RX.GASOLINA.test(c || "");
 export function categorizarRegla(comercio: string, tipo = "compra"): string {
   if (tipo === "transferencia") return "transferencias";
   if (tipo === "retiro") return "efectivo";
   if (tipo === "deposito") return "ingreso";
+  if (esGasolina(comercio)) return "transporte";
   for (const [rx, cat] of REGLAS_RX) if (rx.test(comercio || "")) return cat;
   return "otros";
 }
 
 const catServicio = (c: string) => { const k = categorizarRegla(c); return k === "otros" ? "servicios" : k; };
 
-/** `llegada` («AAAA-MM-DD HH:MM», hora de México) sólo se usa si el correo no trae fecha. */
-export function parsear(t: string, id: string, asunto = "", llegada = ""): Mov | null {
+/**
+ * 1. Formatos conocidos. 2. Se comprueba que el monto no sea cashback, saldo o límite.
+ * 3. Si nada encaja, el lector general, que no depende del diseño del correo.
+ * `llegada` («AAAA-MM-DD HH:MM», hora de México) sólo se usa si el correo no trae fecha.
+ */
+export function parsear(t: string, id: string, asunto = "", llegada = "", de = ""): Mov | null {
+  if (de && !esDelBanco(de)) return null;
+  const mov = porFormato(t, id, asunto, llegada);
+  if (mov && montos(t)[1].includes(mov.m)) return mov;
+  if (!esAviso(de, asuntoConocido(asunto), asunto, t)) return null;
+  const g = leerGeneral(t, asunto, llegada);
+  if (!g) return null;
+  return { id, fmt: "G", ...g, extra: Object.keys(g.extra).length ? g.extra : undefined, cat_auto: categorizarRegla(g.c, g.tipo) };
+}
+
+function porFormato(t: string, id: string, asunto = "", llegada = ""): Mov | null {
   const a = asunto.toLowerCase();
   const tl = t.toLowerCase();
   if (a.includes("tarjeta de crédito propias") || a.includes("tarjeta de credito propias")) return null;
@@ -133,19 +150,12 @@ export function parsear(t: string, id: string, asunto = "", llegada = ""): Mov |
     }
   }
 
-  const mm = t.match(RX.D_MONTO), mf = t.match(RX.D_FECHA), mc = t.match(RX.D_COMERCIO);
-  if (mm?.groups && mf && mc && /compra|cargo|pago/i.test(t)) {
-    const tj = t.match(RX.D_TJ);
-    const mov: Mov = { id, f: fecha(mf[1]), h: hora(mf[2]), m: monto(mm.groups.m), tipo: "compra", c: limpia(mc[1]), tj: tj ? tj[1].slice(-4) : "", fmt: "D" };
-    mov.cat_auto = categorizarRegla(mov.c);
-    return mov;
-  }
   return null;
 }
 
 /* ── Duplicados: Santander manda a veces dos correos DISTINTOS del mismo movimiento ── */
 /** Orden = cuál se queda. Dos correos del mismo formato siempre son movimientos distintos. */
-export const ORDEN: Record<string, number> = { A: 0, D: 1, C: 2, U: 3, B: 4, T: 0, S: 1, R: 0, Q: 1 };
+export const ORDEN: Record<string, number> = { A: 0, D: 1, C: 2, U: 3, B: 4, T: 0, S: 1, R: 0, Q: 1, G: 8 };
 const minutos = (h?: string | null) => (h ? +h.slice(0, 2) * 60 + +h.slice(3, 5) : null);
 export function esDuplicado(x: Mov, p: Mov): boolean {
   if (x.tipo !== p.tipo || x.fmt === p.fmt || x.f !== p.f || Math.abs(x.m - p.m) > 0.004) return false;
