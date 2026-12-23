@@ -74,7 +74,9 @@ if __name__ == "__main__":
     elif accion == "desplegar":
         desplegar(sys.argv[2], "--verify-jwt" in sys.argv)
     elif accion == "secreto":
-        valor = sys.stdin.read().strip()
+        valor = "".join(ch for ch in sys.stdin.read() if "!" <= ch <= "~")  # sin saltos ni marcas de PowerShell
+        if len(valor) < 8:
+            sys.exit("No llegó ningún valor")
         pedir("/secrets", json.dumps([{"name": sys.argv[2], "value": valor}]).encode(), "POST")
         print("secreto guardado:", sys.argv[2])
     elif accion == "secretos":

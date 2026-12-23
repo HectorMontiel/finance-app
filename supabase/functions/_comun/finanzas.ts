@@ -69,11 +69,19 @@ const catServicio = (c: string) => { const k = categorizarRegla(c); return k ===
 export function parsear(t: string, id: string, asunto = "", llegada = "", de = ""): Mov | null {
   if (de && !esDelBanco(de)) return null;
   const mov = porFormato(t, id, asunto, llegada);
-  if (mov && montos(t)[1].includes(mov.m)) return mov;
+  if (mov && montos(t)[1].includes(mov.m)) return conCashback(mov, t);
   if (!esAviso(de, asuntoConocido(asunto), asunto, t)) return null;
   const g = leerGeneral(t, asunto, llegada);
   if (!g) return null;
-  return { id, fmt: "G", ...g, extra: Object.keys(g.extra).length ? g.extra : undefined, cat_auto: categorizarRegla(g.c, g.tipo) };
+  return conCashback({ id, fmt: "G", ...g, extra: Object.keys(g.extra).length ? g.extra : undefined, cat_auto: categorizarRegla(g.c, g.tipo) }, t);
+}
+
+/** Cashback que promete el aviso; Santander sólo lo escribe cuando la compra participa. */
+function conCashback(mov: Mov, t: string): Mov {
+  if (mov.tipo !== "compra") return mov;
+  const v = +(t.match(RX.CASHBACK)?.groups?.cb || "0").replace(/,/g, "");
+  if (v > 0 && v <= mov.m * 0.35) mov.extra = { ...(mov.extra || {}), cb: v.toFixed(2) };
+  return mov;
 }
 
 function porFormato(t: string, id: string, asunto = "", llegada = ""): Mov | null {

@@ -378,18 +378,55 @@ const ingresoMensual = () => {
 };
 
 /* ── Navegación ─────────────────────────────────────────────────────────── */
-const VISTAS = { inicio: vistaInicio, movimientos: vistaMovimientos, analisis: vistaAnalisis, ajustes: vistaAjustes };
+const VISTAS = { inicio: vistaInicio, movimientos: vistaMovimientos, tarjetas: vistaTarjetas, analisis: vistaAnalisis, ajustes: vistaAjustes };
+const ORDEN_VISTAS = ['inicio', 'movimientos', 'tarjetas', 'analisis', 'ajustes'];
+const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function ir(v, conservarScroll) {
   if (!VISTAS[v]) v = 'inicio';
+  const antes = E.vista, cambia = !conservarScroll && antes !== v;
+  const pintar = () => pintarVista(v, conservarScroll);
+  // Entre pantallas, la vieja sale hacia un lado y la nueva entra por el otro.
+  if (cambia && document.startViewTransition && !quieto() && document.visibilityState === 'visible') {
+    document.documentElement.dataset.dir = ORDEN_VISTAS.indexOf(v) >= ORDEN_VISTAS.indexOf(antes) ? 'der' : 'izq';
+    const t = document.startViewTransition(pintar);
+    t.ready.catch(() => {}); t.finished.catch(() => {});
+  } else pintar();
+}
+function pintarVista(v, conservarScroll) {
   E.vista = v;
   sessionStorage.setItem('mf_vista', v);
   document.querySelectorAll('#barra button').forEach((b) => b.classList.toggle('activo', b.dataset.ir === v));
+  $('#barra').style.setProperty('--pos', ORDEN_VISTAS.indexOf(v));
   $('#fab').hidden = !(v === 'inicio' || v === 'movimientos');
-  $('#app').classList.remove('sin-barra');
-  $('#app').innerHTML = VISTAS[v]();
+  const app = $('#app');
+  app.classList.remove('sin-barra');
+  app.classList.toggle('entra', !conservarScroll);
+  app.innerHTML = VISTAS[v]();
+  if (v === 'tarjetas') prepararCarrusel();
+  if (!conservarScroll) contarCifras(app);
   ocultarTip();
   document.querySelectorAll('.anio-scroll').forEach((e) => { e.scrollLeft = e.scrollWidth; });
   if (!conservarScroll) window.scrollTo(0, 0);
+}
+/* Las cifras grandes suben hasta su valor; al final siempre queda el texto original exacto. */
+function contarCifras(raiz) {
+  if (quieto() || document.visibilityState !== 'visible') return;
+  raiz.querySelectorAll('[data-cuenta]').forEach((el) => {
+    const final = el.textContent, m = final.match(/[\d,]+(\.\d+)?/);
+    const n = m ? parseFloat(m[0].replace(/,/g, '')) : 0;
+    if (!(n > 0)) return;
+    const dec = m[1] ? 2 : 0, t0 = performance.now();
+    el.setAttribute('aria-label', final);
+    const paso = (t) => {
+      const x = Math.min(1, Math.max(0, (t - t0) / 650));
+      if (!el.isConnected) return;
+      if (x >= 1) { el.textContent = final; return; }
+      el.textContent = final.replace(m[0], (n * (1 - (1 - x) ** 3)).toLocaleString('es-MX', { minimumFractionDigits: dec, maximumFractionDigits: dec }));
+      requestAnimationFrame(paso);
+    };
+    requestAnimationFrame(paso);
+    setTimeout(() => { if (el.isConnected) el.textContent = final; }, 900);
+  });
 }
 const repintar = () => ir(E.vista, true);
 
@@ -441,6 +478,7 @@ function vistaInicio() {
   const nuevosN = porRevisar.filter((x) => x.nuevo).length;
   const finTxt = fDia(p.fin);
   const porConf = E.movs.filter((m) => m.revisar).length;
+  const cbMes = cbEntre(mesK, mesK), cbAnio = cbEntre(mesK.slice(0, 4) + '-01', mesK);
 
   const avisoIOS = esIOS() && !esApp() && leer('mf_no_instalar') !== '1'
     ? `<div class="tarjeta" style="margin-bottom:12px;display:flex;gap:12px;align-items:flex-start">
@@ -473,7 +511,7 @@ function vistaInicio() {
       <span><b>${nuevosN ? `La IA clasificó ${nuevosN} ${nuevosN === 1 ? 'comercio nuevo' : 'comercios nuevos'}` : `La IA tiene duda en ${revisarN} ${revisarN === 1 ? 'comercio' : 'comercios'}`}</b><span>Ya están en su categoría. Revísalos si quieres (es opcional)</span></span>${ic('i-der')}</button>` : ''}
   <section class="tarjeta heroe" ${!(+E.aj.pago_monto) ? 'hidden' : ''}>
     <div class="etiqueta">${queda >= 0 ? `Disponible hasta tu pago del ${esc(finTxt)}` : 'Te pasaste de tu presupuesto'}</div>
-    <div class="cifra num ${queda < 0 ? 'neg' : ''}">${queda < 0 ? '−' : ''}${fmt(Math.abs(queda))}</div>
+    <div class="cifra num ${queda < 0 ? 'neg' : ''}" data-cuenta>${queda < 0 ? '−' : ''}${fmt(Math.abs(queda))}</div>
     <div class="detalle">${queda > 0
       ? `Puedes gastar <b>${fmt(porDia)} al día</b> · ${p.faltan === 1 ? 'mañana cobras' : `faltan ${p.faltan} días`}`
       : `${p.faltan === 1 ? 'Mañana cobras' : `Faltan ${p.faltan} días para tu pago`}`}</div>
@@ -485,15 +523,18 @@ function vistaInicio() {
     ${nivel ? `<div style="margin-top:12px"><span class="pildora ${nivel}">${ic('i-alerta')}${nivel === 'mal' ? 'Ya gastaste más de lo planeado' : 'Vas gastando más rápido que los días'}</span></div>` : ''}
   </section>
 
-  <div class="mosaicos cuatro">
-    <div class="mosaico"><div class="et">Este mes</div><div class="va num">${fmt(gMes)}</div>
+  <div class="mosaicos ${cbMes || cbAnio ? 'cinco' : 'cuatro'}">
+    <div class="mosaico"><div class="et">Este mes</div><div class="va num" data-cuenta>${fmt(gMes)}</div>
       <div class="de ${dif > 0 ? 'sube' : 'baja'}">${gMesAnt ? `${ic(dif > 0 ? 'i-sube' : 'i-baja')}${fmt(Math.abs(dif))} vs ${MESES[fecha(mesAntK + '-01').getMonth()]}` : 'primer mes'}</div></div>
-    <div class="mosaico"><div class="et">Hoy</div><div class="va num">${fmt(suma(gHoy))}</div>
+    <div class="mosaico"><div class="et">Hoy</div><div class="va num" data-cuenta>${fmt(suma(gHoy))}</div>
       <div class="de">${gHoy.length ? `${gHoy.length} movimiento${gHoy.length > 1 ? 's' : ''}` : 'sin gastos'}</div></div>
-    <div class="mosaico"><div class="et">Promedio al mes</div><div class="va num">${fmt(prom6)}</div><div class="de">últimos 6 meses</div></div>
-    <div class="mosaico"><div class="et">Depósitos del mes</div><div class="va num">${fmt(ingMes)}</div><div class="de">recibidos en Santander</div></div>
+    <div class="mosaico"><div class="et">Promedio al mes</div><div class="va num" data-cuenta>${fmt(prom6)}</div><div class="de">últimos 6 meses</div></div>
+    ${cbMes || cbAnio ? `<button class="mosaico" data-ir="tarjetas" style="text-align:left"><div class="et">Cashback del mes</div><div class="va num baja" data-cuenta>${fmt2(cbMes)}</div><div class="de">${fmt(cbAnio)} en ${mesK.slice(0, 4)}</div></button>` : ''}
+    <div class="mosaico"><div class="et">Depósitos del mes</div><div class="va num" data-cuenta>${fmt(ingMes)}</div><div class="de">recibidos en Santander</div></div>
   </div>
 
+
+  <button class="asesor-btn" data-acc="asesor"><span class="ic">${ic('i-chispa')}</span><span><b>¿Con cuál tarjeta pago?</b><small>Dime qué vas a comprar y te digo la que más te devuelve</small></span>${ic('i-der')}</button>
 
   <div class="rejilla">
     <div>
@@ -1428,17 +1469,6 @@ function cicloTarjeta(tj) {
   const fechaPago = sumaDias(anterior, pagoDias);
   return { corte: iso(corte), enCurso, aPagar, fechaPago: iso(fechaPago), pagoPasado: fechaPago < h };
 }
-function seccionTarjetas() {
-  const tjs = Object.keys(E.aj.cortes || {}).filter((t) => cicloTarjeta(t));
-  if (!tjs.length) return '';
-  return `<div class="seccion"><h2>Tus tarjetas</h2><button class="enlace" data-acc="editarTarjetas">Ajustar</button></div>
-    <div class="tarjeta plana">${tjs.map((t) => { const c = cicloTarjeta(t); return `<button class="fila" data-acc="verTarjeta" data-tj="${esc(t)}">
-      <span class="cat-ic" style="--c:var(--texto-2)">${ic('i-tarjeta')}</span>
-      <span class="cuerpo"><span class="t1">${esc(nombreTarjeta(t))}</span><span class="t2">corta el ${esc(fDia(c.corte))} · ${c.pagoPasado ? 'pago del corte anterior: ya pasó' : `paga ${fmt(c.aPagar)} antes del ${esc(fDia(c.fechaPago))}`}</span></span>
-      <span class="monto num">${fmt(c.enCurso)}<small>en este corte</small></span></button>`; }).join('')}</div>`;
-}
-
-/* ── Extras para Ahorrar y Hábitos ──────────────────────────────────────── */
 function bloqueHorasYRegla(R, g) {
   const hp = horaPorPeso(); const ing = ingresoMensual();
   if (!ing) return `<div class="tarjeta dato"><span class="cat-ic" style="--c:var(--acento)">${ic('i-cartera')}</span><div><b>Dime cuánto ganas</b><div class="texto-2 peq">Con tu ingreso te muestro cuántas horas de trabajo te cuesta cada gasto y si cumples la regla 50/30/20.</div><button class="btn chico" style="margin-top:8px" data-acc="editarPago">Poner mi ingreso</button></div></div>`;
@@ -1559,7 +1589,7 @@ function vistaAjustes() {
   </div>
   <div class="seccion"><h2>Categorías y tarjetas</h2></div>
   <div class="tarjeta plana lista-aj">
-    ${item('editarTarjetas', 'i-tarjeta', 'Tus tarjetas y cuentas', `${E.tarjetasVistas.length}`)}
+    ${item('irTarjetas', 'i-tarjeta', 'Tus tarjetas y cuentas', `${E.tarjetasVistas.length}`)}
     ${item('editarReglas', 'i-regla', 'Tus correcciones', `${nReglas}`)}
     ${item('revisar', 'i-chispa', 'Revisar lo que clasificó la IA', `${gruposPorRevisar().length}`)}
     ${E.ocultos.length ? item('mostrarOcultos', 'i-regla', 'Volver a contar los que quitaste', `${E.ocultos.length}`) : ''}
@@ -1585,22 +1615,29 @@ function vistaAjustes() {
 
 /* ── Hoja inferior ──────────────────────────────────────────────────────── */
 let alCerrarHoja = null;
+let cerrandoT;
 function abrirHoja(html, alCerrar) {
-  const h = $('#hoja');
+  const h = $('#hoja'), otra = !h.hidden && !h.classList.contains('sale');
+  clearTimeout(cerrandoT);
+  h.classList.remove('sale'); $('#capa').classList.remove('sale');
+  h.classList.toggle('sigue', otra);
+  h.style.transform = '';
   h.innerHTML = `<div class="asa"></div>${html}`;
-  h.hidden = false; $('#capa').hidden = false;
+  h.hidden = false; $('#capa').hidden = false; h.scrollTop = 0;
   document.body.style.overflow = 'hidden';
   alCerrarHoja = alCerrar || null;
   ocultarTip();
 }
 function cerrarHoja() {
-  $('#hoja').hidden = true; $('#capa').hidden = true;
+  const h = $('#hoja'), c = $('#capa');
+  const fin = () => { h.hidden = true; c.hidden = true; h.classList.remove('sale'); c.classList.remove('sale'); h.style.transform = ''; };
+  clearTimeout(cerrandoT);
+  if (h.hidden || quieto()) fin();
+  else { h.classList.add('sale'); c.classList.add('sale'); cerrandoT = setTimeout(fin, 210); }
   document.body.style.overflow = '';
   const f = alCerrarHoja; alCerrarHoja = null;
   if (f) f();
 }
-$('#capa').addEventListener('click', cerrarHoja);
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#hoja').hidden) cerrarHoja(); });
 const cabHoja = (t) => `<div class="cab"><h3>${esc(t)}</h3><button class="icono-btn" data-acc="cerrar" aria-label="Cerrar">${ic('i-x')}</button></div>`;
 
 function rejillaCats(lista, actual, acc, extra = '') {
@@ -1626,6 +1663,7 @@ function hojaDetalle(id) {
       ${m.extra && m.extra.concepto ? `<div class="d">Concepto: ${esc(m.extra.concepto)}</div>` : ''}
       <div class="origen">${etiquetaOrigen(m)}</div>
     </div>
+    ${cbDe(m) ? `<p class="centro" style="margin:-6px 0 14px"><span class="pildora bien">${ic('i-chispa')}Cashback estimado: ${fmt2(cbDe(m))}</span></p>` : ''}
     ${bloqueConfirmar(m)}
     <h4>Categoría</h4>
     ${rejillaCats(lista, m.cat, 'ponerCat', `data-id="${esc(m.id)}"`)}
@@ -1856,19 +1894,6 @@ function hojaPresupuestos() {
     <button class="btn primario ancho" data-acc="guardarPresupuestos">Guardar</button>`);
 }
 
-function hojaTarjetas() {
-  abrirHoja(`${cabHoja('Tarjetas y cuentas')}
-    <p class="texto-2 peq" style="margin-top:0">Aparecen solas con su primer correo. Ponles un nombre y, si es de crédito, su día de corte: en Inicio verás cuánto llevas en el corte y cuánto pagar.</p>
-    ${E.tarjetasVistas.filter((t) => t !== 'EFECTIVO').map((t) => {
-      const n = E.movs.filter((m) => m.tj === t).length;
-      const c = (E.aj.cortes || {})[t] || {};
-      return `<div class="tarjeta-aj"><label class="campo"><span>Terminación ${esc(t)} · ${n} movimientos</span><input data-tj="${esc(t)}" value="${esc(E.aj.tarjetas[t] || '')}" placeholder="•••• ${esc(t)}" autocomplete="off"></label>
-        <div class="dos"><label class="campo"><span>Día de corte</span><input data-corte="${esc(t)}" inputmode="numeric" value="${esc(c.corte || '')}" placeholder="débito: vacío"></label>
-        <label class="campo"><span>Pagas a los … días</span><input data-pago="${esc(t)}" inputmode="numeric" value="${esc(c.pago || '')}" placeholder="20"></label></div></div>`;
-    }).join('')}
-    <button class="btn primario ancho" data-acc="guardarTarjetas">Guardar</button>`);
-}
-
 function hojaReglas() {
   const reglas = Object.entries(E.aj.reglas);
   const nombres = Object.fromEntries(E.movs.map((m) => [m.k, m.nombre]));
@@ -2029,6 +2054,8 @@ function exportarCSV() {
 
 /* ── Acciones (delegación de clics) ─────────────────────────────────────── */
 const ACC = {
+  ...ACC_TARJETAS,
+  irTarjetas: () => ir('tarjetas'),
   cerrar: () => cerrarHoja(),
   recargar: () => location.reload(),
   noInstalar: () => { guardar('mf_no_instalar', '1'); repintar(); },
@@ -2079,17 +2106,6 @@ const ACC = {
   guardarPresupuestos: () => {
     document.querySelectorAll('[data-pres]').forEach((i) => { const v = parseFloat(i.value.replace(/[$,\s]/g, '')); if (v > 0) E.aj.presupuestos[i.dataset.pres] = v; else delete E.aj.presupuestos[i.dataset.pres]; });
     guardarAjustes(); cerrarHoja(); repintar(); avisar('Límites guardados');
-  },
-  editarTarjetas: hojaTarjetas,
-  guardarTarjetas: () => {
-    document.querySelectorAll('input[data-tj]').forEach((i) => { const v = i.value.trim(); if (v) E.aj.tarjetas[i.dataset.tj] = v; else delete E.aj.tarjetas[i.dataset.tj]; });
-    E.aj.cortes = E.aj.cortes || {};
-    document.querySelectorAll('[data-corte]').forEach((i) => {
-      const t = i.dataset.corte; const corte = Math.min(28, Math.max(0, parseInt(i.value, 10) || 0));
-      const pago = Math.min(60, Math.max(1, parseInt(document.querySelector(`[data-pago="${t}"]`).value, 10) || 20));
-      if (corte) E.aj.cortes[t] = { corte, pago }; else delete E.aj.cortes[t];
-    });
-    guardarAjustes(); cerrarHoja(); repintar(); avisar('Nombres guardados');
   },
   editarReglas: hojaReglas,
   borrarRegla: (d) => { delete E.aj.reglas[d.k]; delete E.aj.revisados[d.k]; guardarAjustes(); preparar(); hojaReglas(); },
@@ -2171,11 +2187,51 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'codigo') ACC.entrar(); });
 $('#fab').addEventListener('click', () => hojaManual());
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.id === 'asQ') { e.preventDefault(); preguntarAsesor(); }
+  if (e.key === 'Escape' && !$('#hoja').hidden) cerrarHoja();
+});
+
+/* La tarjeta se inclina con el dedo o el ratón y la luz la sigue. */
+let inclinada = null;
+document.addEventListener('pointermove', (e) => {
+  const p = e.target.closest && e.target.closest('.plastico');
+  if (inclinada && inclinada !== p) { inclinada.classList.remove('viva'); inclinada = null; }
+  if (!p || quieto()) return;
+  const r = p.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  inclinada = p; p.classList.add('viva');
+  p.style.setProperty('--rx', `${((0.5 - y) * 14).toFixed(1)}deg`);
+  p.style.setProperty('--ry', `${((x - 0.5) * 18).toFixed(1)}deg`);
+  p.style.setProperty('--lx', `${(x * 100).toFixed(0)}%`);
+  p.style.setProperty('--ly', `${(y * 100).toFixed(0)}%`);
+}, { passive: true });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) document.addEventListener(ev, () => { if (inclinada) { inclinada.classList.remove('viva'); inclinada = null; } }, { passive: true });
+
+/* La hoja se baja arrastrándola desde arriba, como en el sistema. */
+(() => {
+  const h = $('#hoja');
+  let y0 = null, dy = 0, t0 = 0;
+  h.addEventListener('touchstart', (e) => {
+    const arriba = e.touches[0].clientY - h.getBoundingClientRect().top < 64;
+    y0 = arriba && innerWidth < 980 && !e.target.closest('button, input, select, textarea') ? e.touches[0].clientY : null; dy = 0; t0 = Date.now();
+  }, { passive: true });
+  h.addEventListener('touchmove', (e) => {
+    if (y0 == null) return;
+    dy = Math.max(0, e.touches[0].clientY - y0);
+    if (dy > 4) { e.preventDefault(); h.classList.add('arrastra'); h.style.transform = `translateY(${dy}px)`; }
+  }, { passive: false });
+  const soltar = () => {
+    if (y0 == null) return;
+    y0 = null; h.classList.remove('arrastra');
+    if (dy > 110 || (dy > 40 && dy / (Date.now() - t0) > 0.6)) cerrarHoja(); else h.style.transform = '';
+  };
+  h.addEventListener('touchend', soltar); h.addEventListener('touchcancel', soltar);
+})();
 // Al volver a la app después de un rato, trae lo nuevo sin hacer nada.
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !E.datos || E.sincronizando) return;
   if (Date.now() - (E.ultimaCarga || 0) < 10 * 60 * 1000) return;
-  try { const antes = E.datos.generado; await cargarTodo(); E.ultimaCarga = Date.now(); if (E.datos.generado !== antes && $('#hoja').hidden) repintar(); } catch { /* sin red */ }
+  try { const antes = E.datos.generado; await cargarTodo(); E.ultimaCarga = Date.now(); if (E.datos.generado !== antes && ($('#hoja').hidden || $('#hoja').classList.contains('sale'))) repintar(); } catch { /* sin red */ }
 });
 
 E.ultimaCarga = Date.now();

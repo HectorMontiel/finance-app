@@ -24,7 +24,7 @@ def js(rx) -> str:
 
 nombres = ["_A", "_C", "_C2", "_C3", "_B", "_TRANSF",
            "_TRANSF_CONCEPTO", "_DEPOSITO", "_DEP_BANCO", "_DEP_ORIGEN", "_DEP_ORDENANTE", "_DEP_CONCEPTO", "_RETIRO",
-           "_TRANSF2", "_DOMI", "_PAGO", "_RETIRO2", "_UNIQUE", "_UNIQUE_TJ"]
+           "_TRANSF2", "_DOMI", "_PAGO", "_RETIRO2", "_UNIQUE", "_UNIQUE_TJ", "_CASHBACK"]
 patrones = {n.strip("_"): js(getattr(parser, n)) for n in nombres}
 patrones |= {n.strip("_"): js(v) for n, v in vars(general).items() if n.startswith("_G_")}
 patrones["GASOLINA"] = js(categorias._GASOLINA)

@@ -256,7 +256,13 @@ async function sincronizarUsuario(uid: string, lote: number) {
   const tapados = new Set<string>();
   for (const m of movs) {
     const p = previos.find((q) => esDuplicado(m, q) && !tapados.has(q.id + m.fmt));
-    if (p) { tapados.add(p.id + m.fmt); estados.push({ user_id: uid, msg_id: m.id, estado: "dup" }); continue; }
+    if (p) {
+      tapados.add(p.id + m.fmt);
+      if (m.extra?.cb && !p.extra?.cb) { // el cashback sólo viene en uno de los dos avisos
+        p.extra = { ...(p.extra || {}), cb: m.extra.cb };
+        await sb.from("movimientos").update({ extra: p.extra }).eq("user_id", uid).eq("id", p.id);
+      }
+      estados.push({ user_id: uid, msg_id: m.id, estado: "dup" }); continue; }
     previos.push(m);
     guardar.push(m);
     estados.push({ user_id: uid, msg_id: m.id, estado: "ok" });

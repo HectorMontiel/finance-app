@@ -132,7 +132,7 @@ def test_disenos_nuevos_se_leen_bien():
               "Aviso de operación Tipo: Compra exitosa Monto de la operación: 300.00 Negocio: GAS FGS GASOL Cuenta: *7531 Fecha y hora: 2026-12-22 20:20"):
         m = leer_nuevo(t)
         assert (m.m, m.f, m.h, m.tj, m.c, m.tipo, m.cat) == (300.0, "2026-12-22", "20:20", "7531", "GAS FGS GASOL", "compra", "transporte"), t
-        assert not m.extra, t
+        assert "revisar" not in m.extra, t
     t = leer_nuevo("Transferiste $400.00 desde tu cuenta •2468 a la cuenta •0022 de BBVA MEXICO. Fecha: 22 de diciembre de 2026, 19:04 h. Comisión $5.00")
     assert (t.tipo, t.m, t.c, t.tj) == ("transferencia", 400.0, "BBVA MEXICO ·0022", "2468")
 
@@ -160,3 +160,18 @@ def test_medianoche_de_supermovil():
     m = parsear("recibimos su solicitud para realizar una transferencia, de su cuenta terminación 2468 , a la cuenta terminación 6420 en BANAMEX "
                 "por un importe de $ 90.00 el 20/Ene/2026 a las 24:10 , con la referencia 9634124 .", "h", "Notificación Transferencia")
     assert m.h == "00:10"
+
+
+def test_cashback_de_cada_diseno():
+    a = "¡Felicidades! esta compra podría darte hasta $15.00 MXN de cashback en tu cuenta Santander, si cumple los requisitos. Te informamos que se autorizó una compra con tu tarjeta de crédito terminación: **7531 . Detalle de la operación Monto: $300.00 MXN Comercio: TH PUERTA LA VICTORIA Fecha y hora: 22/12/2026, 20:20:45 hrs."
+    b = "¡Felicidades! por esta compra ganarás $10.01 MXN de cashback en tu Cuenta Santander 7531 $1,001.52 MXN COSTCO QUERETARO 31/10/2025 19:55:48 hrs"
+    m, n = parsear(a, "a", "Tu compra ha sido registrada."), parsear(b, "b", "Tu compra ha sido registrada.")
+    assert (m.m, m.extra["cb"]) == (300.0, "15.00") and (n.m, n.extra["cb"]) == (1001.52, "10.01")
+    # Un cashback que no cuadra con el monto no se cree
+    assert "cb" not in parsear(a.replace("$15.00", "$290.00"), "c", "Tu compra ha sido registrada.").extra
+
+
+def test_el_cashback_no_se_pierde_al_quitar_duplicados():
+    base = {"f": "2026-12-22", "h": "20:20", "m": 300.0, "tipo": "compra", "c": "TH", "tj": "7531"}
+    r = quitar_duplicados([{**base, "id": "1", "fmt": "A"}, {**base, "id": "2", "fmt": "C", "extra": {"cb": "15.00"}}])
+    assert len(r) == 1 and r[0]["extra"]["cb"] == "15.00"

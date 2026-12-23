@@ -107,3 +107,20 @@ create table if not exists public.pareos (
 );
 alter table public.pareos enable row level security;
 revoke all on public.pareos from anon, authenticated;
+
+-- Preguntas al asesor de tarjetas por día (para no agotar la cuota gratuita)
+create table if not exists public.asesor_uso (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  dia date not null default current_date,
+  n int not null default 0,
+  primary key (user_id, dia)
+);
+alter table public.asesor_uso enable row level security;
+revoke all on public.asesor_uso from anon, authenticated;
+create or replace function public.contar_asesor(uid uuid) returns int
+language sql security definer set search_path = '' as $$
+  insert into public.asesor_uso as a (user_id, n) values (uid, 1)
+  on conflict (user_id, dia) do update set n = a.n + 1 returning n;
+$$;
+revoke all on function public.contar_asesor(uuid) from public, anon, authenticated;
+grant execute on function public.contar_asesor(uuid) to service_role;

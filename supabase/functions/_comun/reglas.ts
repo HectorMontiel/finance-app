@@ -19,6 +19,7 @@ export const PATRONES: Record<string, string> = {
  "RETIRO2": "retiro de efectivo(?: sin tarjeta)? de tu (?:cuenta|tarjeta) terminaci[oó]n\\s*\\**\\s*(?<cuenta>\\d{3,4})\\s*,?\\s*por un monto de\\s*\\$[\\s$]*(?<m>[\\d,]+(?:\\.\\d{1,2})?).*?Fecha:\\s*(?<f>\\d{2}/\\d{2}/\\d{2,4})\\s*Hora:\\s*(?<h>\\d{1,2}:\\d{2})",
  "UNIQUE": "se autoriz[oó] una compra en\\s+(?<c>.+?)\\s+por un monto de\\s*\\$[\\s$]*(?<m>[\\d,]+(?:\\.\\d{1,2})?)\\s*(?<mon>MXN|M\\.N\\.|USD|EUR)?",
  "UNIQUE_TJ": "terminaci[oó]n:?\\s*\\**\\s*(\\d{4})",
+ "CASHBACK": "(?:darte|recibir[aá]?s?|ganar[aá]s|ganaste|obtendr[aá]s|obtener|acumular[aá]s|acumulaste|generar[aá]s?)\\s+(?:hasta\\s+)?\\$+\\s*(?<cb>[\\d,]*\\.?\\d+)\\s*(?:MXN|M\\.?N\\.?|pesos)?\\s*(?:de|en)\\s+cash ?back",
  "G_OPERATIVO": "@(?:operaciones|notificaciones)\\.santander\\.com(?:\\.mx)?",
  "G_BANCO": "@(?:[a-z0-9-]+\\.)*santander\\.com(?:\\.mx)?",
  "G_NO": "no se pudo|no pudo|fallid[oa]|rechazad[oa]|declinad[oa]|no fue posible|no fue autorizad|referencia de retiro|cancelaci[oó]n de|monto autorizado|para pagar su tarjeta|tarjeta de cr[eé]dito propias|pago vencido|l[ií]mite para las operaciones|dar de (?:alta|baja)|alta de cuenta",

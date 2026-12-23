@@ -175,7 +175,7 @@ def parsear(texto: str, msg_id: str, asunto: str = "", llegada: str = "", de: st
         return None
     mov = _por_formato(texto, msg_id, asunto, llegada)
     if mov and mov.m in general.montos(texto)[1]:
-        return mov
+        return _con_cashback(mov, texto)
     if not general.es_aviso(de, general.asunto_conocido(asunto), asunto, texto):
         return None
     g = general.leer(texto, asunto, llegada)
@@ -183,7 +183,29 @@ def parsear(texto: str, msg_id: str, asunto: str = "", llegada: str = "", de: st
         return None
     m = Movimiento(id=msg_id, fmt="G", **g)
     m.cat = categorizar(m.c, m.tipo)
-    return m
+    return _con_cashback(m, texto)
+
+
+# Cashback que promete el aviso: «podría darte hasta $15.00 MXN de cashback», «ganarás $4.01 M.N. de Cashback».
+# Santander sólo manda ese texto cuando la compra sí participa; las demás llegan sin él.
+_CASHBACK = re.compile(
+    r"(?:darte|recibir[aá]?s?|ganar[aá]s|ganaste|obtendr[aá]s|obtener|acumular[aá]s|acumulaste|generar[aá]s?)\s+(?:hasta\s+)?"
+    r"\$+\s*(?P<cb>[\d,]*\.?\d+)\s*(?:MXN|M\.?N\.?|pesos)?\s*(?:de|en)\s+cash ?back",
+    re.I,
+)
+
+
+def cashback(texto: str, monto: float) -> str:
+    """Cashback de la compra («15.00») o «» si el correo no lo trae o no cuadra con el monto."""
+    m = _CASHBACK.search(texto)
+    v = float(m["cb"].replace(",", "")) if m else 0
+    return f"{v:.2f}" if 0 < v <= monto * 0.35 else ""
+
+
+def _con_cashback(mov: Movimiento, texto: str) -> Movimiento:
+    if mov.tipo == "compra" and (cb := cashback(texto, mov.m)):
+        mov.extra = {**mov.extra, "cb": cb}
+    return mov
 
 
 def _por_formato(texto: str, msg_id: str, asunto: str = "", llegada: str = "") -> Movimiento | None:
@@ -343,6 +365,8 @@ def quitar_duplicados(movs: list[dict]) -> list[dict]:
         if dup is not None:
             tapados.add((dup["id"], x.get("fmt")))
             dup.setdefault("dup", []).append(x["id"])
+            if (cb := x.get("extra", {}).get("cb")) and not dup.get("extra", {}).get("cb"):
+                dup["extra"] = {**dup.get("extra", {}), "cb": cb}  # el cashback sólo viene en uno de los dos avisos
             continue
         previos.append(x)
         quedan.append(x)
