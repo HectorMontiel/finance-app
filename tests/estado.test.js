@@ -5,7 +5,7 @@ const c = vm.createContext({ console, document: { addEventListener: nada, queryS
 vm.runInContext(`${lee('plan.js').match(/const redondo = .*/)[0]}
   ${lee('app.js').split('\n').filter((l) => /^const (pad|iso|fecha|sumaDias|difDias|esc|cap) =/.test(l)).join('\n')}
   const hoy = () => fecha('2026-12-23');${lee('importar.js')}${lee('estado.js').replace(/await import\([^)]*\)/, 'null')}${lee('historial.js').replace(/await import\([^)]*\)/g, 'null')}
-  this.X = { leerEstado, leerLista, juntarFilas, tarjetaDe, deRenglones, aRenglones, arreglaNum, E };`, c);
+  this.X = { destino, conClave, leerEstado, leerLista, juntarFilas, tarjetaDe, deRenglones, aRenglones, arreglaNum, E };`, c);
 const { X } = c, plano = (x) => JSON.parse(JSON.stringify(x));
 /* «texto@x» o «texto>x» (pegado a la derecha) → renglones con posición */
 const R = (t) => t.trim().split('\n').map((l) => l.split('|').map((s) => { const m = s.trim().match(/^(.*?)(?:([@>])(\d+))?$/), w = m[1].length * 5, x = +(m[3] || 40); return m[2] === '>' ? { s: m[1], x: x - w, x2: x } : { s: m[1], x, x2: x + w }; }));
@@ -73,3 +73,49 @@ test('la tarjeta se reconoce por sus números o porque ya tengo esas compras', (
   assert.equal(X.tarjetaDe('9999', [1, 2, 3, 4].map((i) => ({ f: `2026-10-0${i + 1}`, m: i * 11.5 }))), '7531');
 });
 test('números que la imagen lee mal', () => { assert.deepEqual(['S85.00', '$1.234.56', '1,234,56', '-$45.50', '7531'].map(X.arreglaNum), ['$85.00', '$1,234.56', '1,234.56', '-$45.50', '7531']); });
+
+/* Nu, diseño con saldos del periodo: totales, tipo de cambio y letra chica que antes se tomaban por compras. Datos inventados. */
+const NU = R(`Nu México Financiera, S.A. de C.V., S.F.P.
+ANA PRUEBA LOPEZ
+Periodo: 12 NOV 2025 - 11 DIC 2025 (30 días)
+Fecha de corte: 11 DIC 2025
+Fecha límite de pago: 21 DIC 2025
+Límite de crédito $4,500.00
+Tu compra más grande@40|$240.00>560
+RESUMEN DE TRANSACCIONES MONTOS EN PESOS MEXICANOS@40|$1,000.00>560
+Compras@40|$413.00>560
+Pagos a tu tarjeta en el periodo@40|- $1,000.00>560
+Saldo total del periodo@40|$963.00>560
+Saldo inicial del periodo (NOV 2025)@40|$1,000.00>560
+13 NOV@40|Restaurante@110|SIR LANCE@200|$114.00>560
+15 NOV@40|Servicio@110|STEAMGAMES.COM@200|$59.00>560
+$3.20 USD Tipo de cambio (MXN 1.00 = $1)@200|$59.00>560
+20 NOV@40|¡Muchas gracias! Pago a tu tarjeta de crédito@110|- $1,000.00>560
+22 NOV@40|Ajuste Abono por plan de pagos fijos@110|- $500.00>560
+22 NOV@40|Otros Plan de pagos fijos Noviembre - 1/2@110|$260.00>560
+24 NOV@40|Otros@110|Mercadopago Tienda - 1/3@200|$200.00>560
+02 DIC@40|Supermercado@110|OXXO UNO@200|$240.00>560
+05 DIC@40|Otros@110|Devolución@200|$30.00>560
+11 DIC@40|Ajuste Aumentaste tu límite de crédito@110|$300.00>560
+11 DIC@40|Ajuste@110|Ajuste de intereses@200|$620.00>560
+Saldo final del periodo@40|$963.00>560
+SALDO A MESES CON O SIN INTERESES MONTOS EN PESOS MEXICANOS
+24 NOV@40|Mercadopago Tienda@110|$600.00>330|0%>370|1/3>410|$200.00>480|$400.00>560
+22 NOV@40|Plan de pagos fijos Noviembre@110|$520.00>330|59.40%>370|1/2>410|$260.00>480|$260.00>560
+Saldo total pendiente a meses@40|$660.00>560
+11 DIC 2025 En Nu usamos como el cambio oficial que emite Mastercard@40|$660.00>560`);
+test('Nu: sólo compras de verdad, con su año, y cuadra con el saldo', () => {
+  const e = X.deRenglones(NU, '');
+  assert.deepEqual([e.banco, e.tj, e.fin, e.pagos, e.plan, e.cuadra, e.limite], ['nu', '', '2025-12-11', 1, 2, true, 4500]);
+  assert.deepEqual(plano(e.filas.map((x) => [x.f, x.c, x.m, x.tipo, x.msi || 0])), [['2025-11-13', 'SIR LANCE', 114, 'compra', 0], ['2025-11-15', 'STEAMGAMES.COM', 59, 'compra', 0], ['2025-12-02', 'OXXO UNO', 240, 'compra', 0], ['2025-12-05', 'Devolución', 30, 'deposito', 0], ['2025-12-11', 'Ajuste de intereses', 620, 'compra', 0], ['2025-11-24', 'Mercadopago Tienda', 600, 'compra', 3]]);
+});
+test('un estado de cuenta nunca se lee como lista: los totales no son compras', () => {
+  const e = X.deRenglones(R('Banco Raro Estado de cuenta\nFecha de corte 11 DIC 2025\nLímite de crédito $4,500.00\nPago mínimo $50.00\n11 DIC@40|Tienda@110|$20.00>560\nSaldo anterior $1.00\nIntereses a pagar $88.00\nSaldo total $963.00'), '');
+  assert.deepEqual(plano(e.filas.map((x) => x.m)), [20]);
+});
+test('sin número de tarjeta: va a la de su banco o a una nueva, nunca a la de otro', () => {
+  Object.assign(X.E, { tarjetasVistas: ['2468'], movs: [], perfil: { tarjetas_banco: { 2468: { banco: 'santander' } } } });
+  const r = X.conClave(X.deRenglones(NU, '')); assert.equal(r.filas[0].tj, '#NU');
+  assert.equal(X.destino('#NU', r, r.filas, '2468'), 'NU');
+  X.E.tarjetasVistas.push('1234'); X.E.perfil.tarjetas_banco[1234] = { banco: 'nu' }; assert.equal(X.destino('#NU', r, r.filas, ''), '1234');
+});

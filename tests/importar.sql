@@ -18,6 +18,13 @@ begin
     {"f":"2026-12-02","m":50,"tipo":"compra","c":"OXXO 2","clave":"C:OXXO","cat_auto":"super"},
     {"f":"2026-12-05","m":300,"tipo":"deposito","c":"NOMINA","clave":"E:NOMINA","cat_auto":"ingreso"}]', 'l2');
   if r->>'nuevos' <> '0' then raise exception 'mismo archivo otra vez: %', r; end if;
+  -- Una tarjeta sin número (clave = banco) no se confunde con la de otro banco.
+  r := public.importar_movimientos(u, '[{"f":"2026-11-02","m":77,"tipo":"compra","c":"TIENDA","tj":"NU","clave":"C:TIENDA","cat_auto":"otros"}]', 'l3');
+  r := public.importar_movimientos(u, '[{"f":"2026-11-02","m":77,"tipo":"compra","c":"TIENDA","tj":"2468","clave":"C:TIENDA","cat_auto":"otros"}]', 'l4');
+  if r->>'nuevos' <> '1' then raise exception 'mezcló dos bancos: %', r; end if;
+  r := public.importar_movimientos(u, '[{"f":"2026-11-02","m":77,"tipo":"compra","c":"TIENDA","tj":"NU","clave":"C:TIENDA","cat_auto":"otros"}]', 'l5');
+  if r->>'nuevos' <> '0' then raise exception 'repitió la misma tarjeta: %', r; end if;
+  if public.deshacer_importacion(u, 'l3') + public.deshacer_importacion(u, 'l4') <> 2 then raise exception 'deshacer l3 y l4'; end if;
   n := public.deshacer_importacion(u, 'l1');
   if n <> 3 or (select count(*) from public.movimientos where user_id = u) <> 2 then raise exception 'deshacer: %', n; end if;
   if has_function_privilege('authenticated', 'public.importar_movimientos(uuid,jsonb,text)', 'execute') then raise exception 'permiso de más'; end if;

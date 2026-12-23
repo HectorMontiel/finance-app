@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
     for (const x of b.filas) {
       const m = Math.round(Number(x.m) * 100) / 100;
       if (!/^20\d\d-\d\d-\d\d$/.test(x.f) || isNaN(+new Date(x.f)) || !(m > 0 && m < 1e8) || !["compra", "retiro", "transferencia", "deposito"].includes(x.tipo)) continue;
-      const mov: Mov = { id: "", f: x.f, h: /^\d\d:\d\d$/.test(x.h || "") ? x.h : undefined, m, tipo: x.tipo, c: String(x.c || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 80) || "COMERCIO SIN NOMBRE", tj: /^\d{3,4}$/.test(x.tj || "") ? x.tj : undefined, fmt: "X" } as Mov;
+      const mov: Mov = { id: "", f: x.f, h: /^\d\d:\d\d$/.test(x.h || "") ? x.h : undefined, m, tipo: x.tipo, c: String(x.c || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 80) || "COMERCIO SIN NOMBRE", tj: /^(\d{3,4}|[A-Z]{2,14})$/.test(x.tj || "") ? x.tj : undefined, fmt: "X" } as Mov;
       // Pagar la tarjeta no es un gasto: las compras ya cuentan por su lado.
       mov.cat_auto = PAGO_TC.test(mov.c) ? "propias" : categorizarRegla(mov.c, mov.tipo);
       mov.clave = claveDe(mov);
@@ -57,7 +57,7 @@ Deno.serve(async (req) => {
     if (data.nuevos) await enDicc(filas);
     // Tarjetas que sólo se conocían por su estado de cuenta: se sabe de qué banco son.
     for (const [tj, f] of Object.entries(b.fichas || {}).slice(0, 10) as [string, { banco?: string; tipo?: string }][]) {
-      if (/^\d{3,4}$/.test(tj) && /^[a-z]{2,12}$/.test(f?.banco || "")) await altaTarjeta(sb, uid, tj, { banco: f.banco!, tipo: f.tipo === "debito" ? "debito" : "credito", n: f.tipo === "debito" ? "Débito" : "Crédito" });
+      if (/^(\d{3,4}|[A-Z]{2,14})$/.test(tj) && /^[a-z]{2,12}$/.test(f?.banco || "")) await altaTarjeta(sb, uid, tj, { banco: f.banco!, tipo: f.tipo === "debito" ? "debito" : "credito", n: f.tipo === "debito" ? "Débito" : "Crédito" });
     }
     return json(data);
   } catch (e) {

@@ -859,10 +859,15 @@ label.btn { cursor: pointer; } label.btn:has(+ input:focus-visible) { outline: 3
 
 /* Hoy, por tarjeta */
 .tj-f { margin-bottom: 12px; } .tj-f .chip { flex: none; } .tj-f .mini-p { width: 25px; height: 16px; border-radius: 4px; margin-left: -4px; }
-.de-tj .et { color: var(--texto-2); font-size: 14px; font-weight: 570; } .de-tj .cifra-t { font: 700 40px/1.15 var(--fuente-titulo); letter-spacing: -.03em; margin: 2px 0 8px; }
-.de-tj-p { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; color: var(--texto-2); } .de-tj-p b { color: var(--texto); } .de-tj-p .baja b { color: inherit; } .de-tj-p svg { width: 14px; height: 14px; vertical-align: -2px; } .de-tj + .tarjeta { margin-top: 12px; }
 
 /* Historial y correos */
 .tarjeta.plana.como-ec { margin-top: 12px; padding: 12px 16px; } .como-ec summary { cursor: pointer; font-weight: 600; } .como-ec ol, .pasos-c { margin: 10px 0; padding-left: 22px; color: var(--texto-2); } .como-ec li, .pasos-c li { margin: 6px 0; } .como-ec p { color: var(--texto-2); font-size: 14px; margin: 8px 0 0; }
 .es-lee { padding: 34px 0 26px; } .es-lee .gira { display: inline-block; } .es-lee .gira svg { width: 34px; height: 34px; } .es-lee p { margin: 10px 0 0; }
 .es-arch { margin: 12px 0; } .es-ok { text-align: right; line-height: 1.35; white-space: nowrap; } .es-ok svg { width: 13px; height: 13px; vertical-align: -2px; } .es-mal { font-size: 14px; color: var(--texto-2); margin: 10px 2px; } .es-mal p { margin: 4px 0; overflow-wrap: anywhere; }
+.heroe-b { display: block; width: 100%; text-align: left; color: inherit; } .heroe-b .cifra, .heroe-b .detalle { display: block; } .heroe-pie .ver-de { align-self: flex-start; min-height: 44px; margin-bottom: -10px; color: #fff; font-weight: 620; font-size: 14.5px; display: flex; align-items: center; gap: 4px; } .ver-de svg { width: 15px; height: 15px; }
+.franja .nada > i { opacity: .35; }
+/* La tarjeta asoma de la gráfica como de un bolsillo */
+.bolsillo-t { display: block; width: calc(100% - 20px); margin: 0 10px; } .bolsillo .heroe { position: relative; z-index: 1; } .bolsillo-t + .heroe { margin-top: calc(-63% + 126px); }
+.bolsillo + .tarjeta, .bolsillo + .corte-falta { margin-top: 12px; }
+@media (min-width: 760px) { .bolsillo { display: grid; grid-template-columns: 340px 1fr; gap: 20px; align-items: center; } .bolsillo-t { width: 100%; margin: 0; } .bolsillo-t + .heroe { margin: 0; } .bolsillo > .heroe:only-child { grid-column: 1 / -1; } }
+.cta { padding: 4px 16px; } .cta-f { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 0; text-align: left; font-size: 15.5px; } .cta-f + .cta-f { border-top: 1px solid var(--linea); } .cta-f small { display: block; font-size: 13px; color: var(--texto-3); margin-top: 1px; } .cta-f b { white-space: nowrap; font-weight: 650; } .cta-f.total { font-size: 18px; font-weight: 680; } .cta-f.total span { color: var(--texto); }

@@ -473,7 +473,7 @@ begin
         where m.user_id = uid and m.m = (r.x->>'m')::numeric and (m.tipo = 'deposito') = (r.x->>'tipo' = 'deposito')
           and abs(m.f - (r.x->>'f')::date) <= case paso when 1 then 0 else 3 end
           and coalesce(m.extra->>'lote', '') <> lote and not exists (select 1 from pg_temp.usados z where z.id = m.id)
-          and (nullif(r.x->>'tj', '') is null or m.tj is null or m.tj !~ '^\d{3,4}$' or right(m.tj, 3) = right(r.x->>'tj', 3))
+          and (nullif(r.x->>'tj', '') is null or m.tj is null or (m.tj !~ '^\d{3,4}$' and m.fmt <> 'X') or right(m.tj, 3) = right(r.x->>'tj', 3))
         order by abs(m.f - (r.x->>'f')::date), (m.clave = r.x->>'clave') desc, m.id limit 1;
       if q is not null then
         insert into pg_temp.usados values (q); rep := rep + 1;
@@ -600,3 +600,10 @@ language sql security definer set search_path = '' as $$
 $$;
 revoke all on function public.contar_buzon(uuid) from public, anon, authenticated;
 grant execute on function public.contar_buzon(uuid) to service_role;
+
+-- Copia de movimientos retirados por una corrección. Sólo la ve el servidor.
+create table if not exists public.respaldo_movimientos (like public.movimientos, motivo text, guardado timestamptz default now());
+alter table public.respaldo_movimientos enable row level security;
+revoke all on public.respaldo_movimientos from anon, authenticated;
+alter table public.respaldo_movimientos drop constraint if exists respaldo_usuario;
+alter table public.respaldo_movimientos add constraint respaldo_usuario foreign key (user_id) references auth.users(id) on delete cascade;

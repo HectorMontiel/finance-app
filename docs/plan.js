@@ -104,11 +104,11 @@ function heroe() {
   const S = periodosDelante(1)[0], p = periodo(), porDia = Math.max(0, S.libre) / S.dias;
   const partes = [S.porCobrar ? `${fmt(S.porCobrar)} de cobros que faltan` : '', S.apartado ? `${fmt(S.apartado)} que apartaste` : ''].filter(Boolean).join(' y ');
   return `<section class="tarjeta heroe">
-    <div class="etiqueta">${S.libre >= 0 ? `Libre hasta tu pago del ${esc(fDia(p.fin))}` : 'Te pasaste de lo planeado'}</div>
-    <div class="cifra num" data-cuenta>${S.libre < 0 ? '−' : ''}${fmt(Math.abs(S.libre))}</div>
-    <div class="detalle">${S.libre > 0 ? `<b>${fmt(porDia)} al día</b> · ` : ''}${p.faltan === 1 ? 'mañana cobras' : `faltan ${p.faltan} días`}</div>
+    <button class="heroe-b" data-acc="hojaCuenta"><span class="etiqueta">${S.libre >= 0 ? `Libre hasta tu pago del ${esc(fDia(p.fin))}` : 'Te pasaste de lo planeado'}</span>
+    <span class="cifra num" data-cuenta>${S.libre < 0 ? '−' : ''}${fmt(Math.abs(S.libre))}</span>
+    <span class="detalle">${S.libre > 0 ? `<b>${fmt(porDia)} al día</b> · ` : ''}${p.faltan === 1 ? 'mañana cobras' : `faltan ${p.faltan} días`}</span></button>
     ${franja(S)}
-    <div class="heroe-pie"><span>Llevas <b class="num">${fmt(S.gastado)}</b> de ${fmt(S.presu)}</span>${partes ? `<span>Ya resté ${partes}</span>` : ''}</div>
+    <div class="heroe-pie"><span>Llevas <b class="num">${fmt(S.gastado)}</b> de ${fmt(S.presu)}</span>${partes ? `<span>Ya resté ${partes}</span>` : ''}<button class="ver-de" data-acc="hojaCuenta">Ver de dónde sale ${ic('i-der')}</button></div>
   </section>`;
 }
 

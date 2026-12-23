@@ -40,7 +40,7 @@ function cerrarCandado() {
   if (!datosCandado() || $('#candado')) return;
   const d = document.createElement('div');
   d.id = 'candado'; d.className = 'candado'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Mis Finanzas está con candado');
-  d.innerHTML = `<div><img class="logo" src="icono.svg?v=24" alt=""><h1>Hola${miNombre() ? `, ${esc(miNombre().split(' ')[0])}` : ''}</h1><button class="btn primario ancho" data-acc="abrirCandado">${ic('i-candado')}Abrir con ${LLAVE}</button><p id="cdError" class="texto-2 peq" role="alert"></p><button class="btn ancho liso" data-acc="cerrarSesion">Cerrar sesión</button></div>`;
+  d.innerHTML = `<div><img class="logo" src="icono.svg?v=25" alt=""><h1>Hola${miNombre() ? `, ${esc(miNombre().split(' ')[0])}` : ''}</h1><button class="btn primario ancho" data-acc="abrirCandado">${ic('i-candado')}Abrir con ${LLAVE}</button><p id="cdError" class="texto-2 peq" role="alert"></p><button class="btn ancho liso" data-acc="cerrarSesion">Cerrar sesión</button></div>`;
   document.documentElement.classList.add('con-candado'); document.body.append(d);
 }
 async function abrirCandado() {
