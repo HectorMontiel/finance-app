@@ -1,21 +1,21 @@
 // Mis Finanzas — funciona sin red con lo último que bajó.
-const V = 'mf-14';
-const BASE = ['./', 'index.html', 'app.css?v=14', 'tarjetas.js?v=14', 'conectar.js?v=14', 'app.js?v=14', 'vendor/supabase.js?v=14', 'icono.svg', 'icono-180.png', 'manifest.webmanifest'];
+const V = 'mf-15';
+const BASE = ['./', 'index.html', 'app.css?v=15', 'tarjetas.js?v=15', 'conectar.js?v=15', 'app.js?v=15', 'vendor/supabase.js?v=15', 'icono.svg', 'icono-180.png', 'manifest.webmanifest', 'instalar.html', 'instalar.js?v=15'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(V).then((c) => c.addAll(BASE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(V).then((c) => c.addAll(BASE.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (e.request.method !== 'GET' || url.origin !== location.origin || url.searchParams.has('z') || url.pathname.endsWith('.shortcut')) return;
   const red = url.pathname.includes('/datos/') || e.request.mode === 'navigate';
   if (red) {
     // Primero la red (datos frescos); sin red, la última copia.
     const clave = new Request(url.origin + url.pathname);
-    e.respondWith(fetch(e.request).then((r) => {
+    e.respondWith(fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then((r) => {
       if (r.ok) { const c = r.clone(); caches.open(V).then((ca) => ca.put(clave, c)); }
       return r;
     }).catch(() => caches.match(clave).then((r) => r || caches.match('index.html'))));

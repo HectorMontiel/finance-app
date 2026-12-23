@@ -2263,5 +2263,27 @@ document.addEventListener('visibilitychange', async () => {
   } catch { /* sin red */ }
 });
 
+/* La app instalada puede quedar abierta días: al volver revisa si hay versión nueva y se recarga,
+   nunca con una hoja abierta, algo a medio escribir ni a media entrada con Google. */
+const MI_V = (document.querySelector('script[src^="app.js"]').getAttribute('src').match(/v=(\d+)/) || [])[1];
+let hayNueva = false, revisada = 0;
+function ponerNueva() {
+  if (!hayNueva || !$('#hoja').hidden || leer('mf_pareo') || E.sincronizando || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName)) return;
+  if (Date.now() - (+sessionStorage.getItem('mf_recarga') || 0) < 120000) return; // sin bucles si la red aún da la vieja
+  sessionStorage.setItem('mf_recarga', Date.now());
+  location.reload();
+}
+async function revisarVersion() {
+  if (document.visibilityState !== 'visible') return;
+  if (!hayNueva && Date.now() - revisada > 60000) {
+    revisada = Date.now();
+    try { const v = (await (await fetch(`index.html?z=${Date.now()}`, { cache: 'no-store' })).text()).match(/app\.js\?v=(\d+)/); hayNueva = !!v && +v[1] > +MI_V; } catch { /* sin red */ }
+  }
+  ponerNueva();
+}
+document.addEventListener('visibilitychange', revisarVersion);
+setInterval(revisarVersion, 30000);
+setTimeout(revisarVersion, 1500);
+
 E.ultimaCarga = Date.now();
 iniciar();
