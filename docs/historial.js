@@ -54,7 +54,7 @@ function deRenglones(R, nombre) {
 async function leerPDF(buf, nombre, clave, avance) {
   const pags = await abrirPdf(buf, clave), texto = pags.reduce((a, p) => a + p.length, 0);
   let e = texto > 30 ? deRenglones(aRenglones(pags), nombre) : null;
-  if (e && e.filas.length) return e;
+  if (e && (e.filas.length || e.prestamo)) return e;
   // Escaneado (o con letras que no se dejan copiar): se lee como imagen.
   const im = []; let n = 0;
   await pintarPdf(buf, clave, 12, async (c, tot) => { avance(`Leyendo la página ${++n} de ${tot} como imagen…`); im.push(await verLienzo(c)); }); soltarOjo();
@@ -122,7 +122,7 @@ async function leerTodos(archivos, clave) {
       for (const c of [undefined, ...[...I.claves].reverse()]) { try { r = await leerCualquiera(f, c, dice); falta = null; break; } catch (e) { if (!e.clave) throw e; falta = e; } }
       if (falta) { pide.push(f); continue; }
       if (r.tabla) { if (archivos.length === 1) { E.imp = { ...r.tabla, alReves: false }; pintarImportar(); return; } const R = aMovimientos(r.tabla, false); r = { filas: R.filas, pagos: R.pagos, banco: '', tj: '', cuadra: null }; }
-      if (!r.filas.length && !r.pagos) throw new Error('No encontré movimientos.');
+      if (!r.filas.length && !r.pagos && !r.prestamo) throw new Error('No encontré movimientos.');
       I.L.push({ ...conClave(r), nombre: f.name || '', id: f.idCorreo });
     } catch (e) { I.mal.push([a.name || a.nombre || 'Archivo', e.message || 'No pude leerlo']); }
   }
@@ -141,33 +141,37 @@ function pintarEstados() {
   const I = E.est; I.pide = [];
   const malos = I.mal.length ? `<div class="es-mal">${I.mal.map(([n, t]) => `<p><b>${esc(n)}</b>: ${esc(t)}</p>`).join('')}</div>` : '';
   if (!I.L.length) { abrirHoja(`${cabHoja('No encontré movimientos')}${malos}<p class="texto-2">Prueba con el PDF original del banco o con capturas de la lista de movimientos, donde se vean la fecha y el monto.</p><button class="btn primario ancho" data-acc="traerHistorial" data-tj="${esc(I.de)}">Intentar con otro</button>`); return; }
-  const deQuien = (t) => I.L.find((e) => e.filas.some((x) => x.tj === t)) || {};
-  const tjs = [...new Set(I.L.flatMap((e) => (e.filas.length ? e.filas.map((x) => x.tj) : [])))];
-  for (const t of tjs) if (!(t in I.mapa)) I.mapa[t] = destino(t, deQuien(t), I.L.flatMap((e) => e.filas.filter((x) => x.tj === t)), I.de);
-  const R = sinAMano(juntarFilas(I.L.map((e) => e.filas.map((x) => ({ ...x, de: x.tj, tj: I.mapa[x.tj] || '' }))))); I.filas = R.filas.filter((x) => !(I.fuera || new Set()).has(claveFila(x)));
-  const g = I.filas.filter((x) => x.tipo !== 'deposito'), d = I.filas.filter((x) => x.tipo === 'deposito'), pagos = I.L.reduce((a, e) => a + (e.pagos || 0), 0), msi = I.filas.filter((x) => x.msi).length;
+  // Sólo entra lo que cuadra con el banco. Lo demás espera a que lo revises.
+  const T0 = I.L, duda = (e) => !e.prestamo && e.estado && e.cuadra !== true, L = T0.filter((e) => !e.prestamo && (!duda(e) || e.va)), D = T0.filter((e) => duda(e) && !e.va), C = T0.filter((e) => e.prestamo);
+  const deQuien = (t) => L.find((e) => e.filas.some((x) => x.tj === t)) || {};
+  const tjs = [...new Set(L.flatMap((e) => (e.filas.length ? e.filas.map((x) => x.tj) : [])))];
+  for (const t of tjs) if (!(t in I.mapa)) I.mapa[t] = destino(t, deQuien(t), L.flatMap((e) => e.filas.filter((x) => x.tj === t)), I.de);
+  const R = sinAMano(juntarFilas(L.map((e) => e.filas.map((x) => ({ ...x, de: x.tj, tj: I.mapa[x.tj] || '' }))))); I.filas = R.filas.filter((x) => !(I.fuera || new Set()).has(claveFila(x)));
+  const g = I.filas.filter((x) => x.tipo !== 'deposito'), d = I.filas.filter((x) => x.tipo === 'deposito'), pagos = L.reduce((a, e) => a + (e.pagos || 0), 0), msi = I.filas.filter((x) => x.msi).length;
   const S = E.tarjetasVistas.filter((k) => k !== 'EFECTIVO'), nomT = (k) => { const F = fichaTarjeta(k); return /^\d/.test(k) ? `${F.nombre} ·${k}` : F.nombre; };
-  const cual = (t) => { const v = I.mapa[t], e = deQuien(t), sn = t[0] === '#', c = sn ? t.slice(1) : t, B = BANCOS_N[e.banco] || (e.banco ? cap(e.banco) : 'Tarjeta'); return `<label class="campo"><span>${sn ? `¿Cuál es tu tarjeta de ${esc(B)}?` : t ? `La que termina en ${esc(t)}` : '¿De qué tarjeta es?'}</span><select data-es="${esc(t)}">${c && !S.includes(c) ? `<option value="${esc(c)}" ${v === c ? 'selected' : ''}>${esc(B)}${sn ? '' : ` ·${esc(t)}`} (nueva)</option>` : ''}${S.map((k) => `<option value="${esc(k)}" ${v === k ? 'selected' : ''}>${esc(nomT(k))}</option>`).join('')}${t ? '' : `<option value="" ${v ? '' : 'selected'}>No sé</option>`}</select></label>`; };
+  const cual = (t) => { const v = I.mapa[t], e = deQuien(t), sn = t[0] === '#', c = sn ? t.slice(1) : t, B = BANCOS_N[e.banco] || (e.banco ? cap(e.banco) : 'Tarjeta'); return `<label class="campo"><span>${sn ? `¿Cuál es tu tarjeta de ${esc(B)}?` : /^\d+$/.test(t) ? `La que termina en ${esc(t)}` : '¿De qué tarjeta es?'}</span><select data-es="${esc(t)}">${c && !S.includes(c) ? `<option value="${esc(c)}" ${v === c ? 'selected' : ''}>${esc(B)}${sn ? '' : ` ·${esc(t)}`} (nueva)</option>` : ''}${S.map((k) => `<option value="${esc(k)}" ${v === k ? 'selected' : ''}>${esc(nomT(k))}</option>`).join('')}${t ? '' : `<option value="" ${v ? '' : 'selected'}>No sé</option>`}</select></label>`; };
   const linea = (e) => `<div class="item"><span class="cuerpo">${esc(BANCOS_N[e.banco] || e.nombre || 'Archivo')}${/^\d/.test(e.tj || '') ? ` ·${esc(e.tj)}` : ''}<div class="texto-3 peq">${e.ini ? `${corta(e.ini)} al ${corta(e.fin)} ${e.fin.slice(0, 4)}` : esc(e.nombre)}${e.imagen ? ' · leído de una imagen' : ''}</div></span><span class="texto-2 peq es-ok ${e.cuadra ? 'baja' : e.cuadra === false ? 'sube' : ''}">${e.filas.length} mov.${e.cuadra ? `<br>${ic('i-check')}cuadra` : e.cuadra === false ? '<br>no cuadra' : ''}</span></div>`;
   abrirHoja(`${cabHoja('Revisa antes de agregar')}
-    <div class="imp-res"><div><b>${g.length}</b><span>${g.length === 1 ? 'gasto' : 'gastos'} · ${fmt(suma(g))}</span></div><div><b>${d.length}</b><span>${d.length === 1 ? 'ingreso' : 'ingresos'} · ${fmt(suma(d))}</span></div></div>
-    <div class="tarjeta plana lista-aj es-arch">${I.L.map(linea).join('')}</div>
-    ${I.L.some((e) => e.cuadra === false) ? '<p class="sube peq">En los que no cuadran, lo que leí no suma lo mismo que el total del banco. Revisa la lista antes de agregar.</p>' : ''}
-    ${I.L.some((e) => e.imagen) ? '<p class="texto-2 peq">Lo leído de una imagen puede traer algún número mal. Dale una mirada a la lista.</p>' : ''}
-    ${I.L.some((e) => e.estado && e.suelto && e.cuadra == null) ? '<p class="sube peq">Todavía no conozco bien el formato de este banco. Mira la lista antes de agregar.</p>' : ''}
+    ${L.length ? `<div class="imp-res"><div><b>${g.length}</b><span>${g.length === 1 ? 'gasto' : 'gastos'} · ${fmt(suma(g))}</span></div><div><b>${d.length}</b><span>${d.length === 1 ? 'ingreso' : 'ingresos'} · ${fmt(suma(d))}</span></div></div>
+    <div class="tarjeta plana lista-aj es-arch">${L.map(linea).join('')}</div>` : ''}
+    ${C.map(({ prestamo: p }) => `<div class="tarjeta plana es-cred"><span class="cr-ic cr-${p.tipo}">${ic(tipoCr(p.tipo).ic)}</span><span class="cuerpo"><b>${esc(nombreCr(p.tipo, quienCr(p.banco)))}</b><small>${[p.falta && `debes ${fmt(p.falta)}`, p.cuota && `pagas ${fmt(p.cuota)}`, p.de && p.van != null && `van ${p.van} de ${p.de}`].filter(Boolean).join(' · ')}</small></span>${ic('i-check')}</div>`).join('')}
+    ${D.map((e) => `<div class="tarjeta plana es-duda"><b>${esc(BANCOS_N[e.banco] || e.nombre || 'Archivo')}${e.ini ? ` · ${esc(corta(e.ini))} al ${esc(corta(e.fin))}` : ''}</b><p>${e.cuadra === false && e.dice ? `No lo agregué: el banco dice ${fmt2(e.dice)} en cargos y yo leí ${fmt2(e.leido)}.` : e.duda ? 'No lo agregué: no encontré de qué año es.' : 'No lo agregué: no pude comprobar que esté completo.'}</p>${e.filas.length ? `<button class="btn" data-acc="esAceptar" data-i="${T0.indexOf(e)}">Revisar ${e.filas.length} ${e.filas.length === 1 ? 'movimiento' : 'movimientos'}</button>` : ''}</div>`).join('')}
+    ${L.some((e) => e.va) ? '<p class="sube peq">Uno de estos archivos no cuadró con el total del banco. Quita de la lista lo que no sea tuyo.</p>' : ''}
+    ${L.some((e) => e.imagen) ? '<p class="texto-2 peq">Lo leído de una imagen puede traer algún número mal. Dale una mirada a la lista.</p>' : ''}
     ${tjs.map(cual).join('')}
     ${pagos || R.aMano || msi ? `<p class="texto-3 peq">${[msi && `${msi} ${msi === 1 ? 'compra' : 'compras'} a meses: se ${msi === 1 ? 'reparte' : 'reparten'} mes por mes.`, pagos && `No cuento ${pagos} ${pagos === 1 ? 'pago' : 'pagos'} de tu tarjeta como ingreso.`, R.aMano && `${R.aMano} ya ${R.aMano === 1 ? 'estaba anotado' : 'estaban anotados'} a mano.`].filter(Boolean).join(' ')}</p>` : ''}
     ${malos}
-    <details ${I.verLista ? 'open' : ''} id="esLista"><summary class="texto-2" style="cursor:pointer;padding:8px 2px">Ver los ${I.filas.length.toLocaleString('es-MX')} movimientos</summary><div class="tarjeta plana lista-aj">${[...I.filas].reverse().slice(0, 300).map((x) => `<div class="item"><span class="cuerpo">${esc(bonito(x.c) || 'Sin nombre')}<div class="texto-3 peq">${esc(fDia(x.f))} ${x.f.slice(0, 4)}${x.msi ? ` · ${x.msi} meses` : ''}</div></span><b class="num ${x.tipo === 'deposito' ? 'baja' : ''}">${x.tipo === 'deposito' ? '+' : ''}${fmt2(x.m)}</b><button class="icono-btn liso" data-acc="esQuitar" data-k="${esc(claveFila(x))}" aria-label="No agregar este">${ic('i-x')}</button></div>`).join('')}</div></details>
-    <button class="btn primario ancho" data-acc="esGuardar" ${I.filas.length ? '' : 'disabled'}>Agregar ${I.filas.length.toLocaleString('es-MX')} movimientos</button>${errorHoja()}`);
+    ${I.filas.length ? `<details ${I.verLista ? 'open' : ''} id="esLista"><summary class="texto-2" style="cursor:pointer;padding:8px 2px">Ver los ${I.filas.length.toLocaleString('es-MX')} movimientos</summary><div class="tarjeta plana lista-aj">${[...I.filas].reverse().slice(0, 300).map((x) => `<div class="item"><span class="cuerpo">${esc(bonito(x.c) || 'Sin nombre')}<div class="texto-3 peq">${esc(fDia(x.f))} ${x.f.slice(0, 4)}${x.msi ? ` · ${x.msi} meses` : ''}</div></span><b class="num ${x.tipo === 'deposito' ? 'baja' : ''}">${x.tipo === 'deposito' ? '+' : ''}${fmt2(x.m)}</b><button class="icono-btn liso" data-acc="esQuitar" data-k="${esc(claveFila(x))}" aria-label="No agregar este">${ic('i-x')}</button></div>`).join('')}</div></details>` : ''}
+    ${I.filas.length || C.length ? `<button class="btn primario ancho" data-acc="esGuardar">${I.filas.length ? `Agregar ${I.filas.length.toLocaleString('es-MX')} ${I.filas.length === 1 ? 'movimiento' : 'movimientos'}` : 'Guardar el crédito'}</button>` : ''}${errorHoja()}`);
   document.querySelectorAll('[data-es]').forEach((s) => s.addEventListener('change', () => { I.mapa[s.dataset.es] = s.value; pintarEstados(); }));
-  $('#esLista').addEventListener('toggle', (e) => { I.verLista = e.target.open; });
+  if ($('#esLista')) $('#esLista').addEventListener('toggle', (e) => { I.verLista = e.target.open; });
 }
 const corta = (s) => `${+s.slice(8)} ${MESES[+s.slice(5, 7) - 1]}`;
 const claveFila = (x) => [x.f, x.m, x.tipo, x.c, x.de].join('|');
 
 async function guardarEstados(d, b) {
-  const I = E.est; b.textContent = 'Agregando…';
+  const I = E.est, creds = I.L.filter((e) => e.prestamo); b.textContent = 'Agregando…'; I.L = I.L.filter((e) => !e.prestamo && (e.va || !e.estado || e.cuadra === true));
+  if (creds.length) { let n = ''; for (const e of creds.sort((x, y) => x.prestamo.al.localeCompare(y.prestamo.al))) n = ponerPrestamo(e.prestamo); const ids = creds.map((e) => e.id).filter(Boolean); if (ids.length) E.aj.estados = [...new Set([...(E.aj.estados || []), ...ids])].slice(-400); guardarAjustes(); if (!I.filas.length) { E.est = null; preparar(); cerrarHoja(); E.verCr = true; ir('tarjetas'); avisar(`${n}: listo`); return; } }
   const filas = I.filas, fichas = {}, lotes = []; let nuevos = 0, rep = 0;
   for (const e of I.L) { const t = e.filas.length && I.mapa[e.tj]; if (t && t === e.tj.replace('#', '') && e.banco && !E.tarjetasVistas.includes(t)) fichas[t] = { banco: e.banco, tipo: e.credito ? 'credito' : 'debito' }; }
   try { for (let i = 0; i < filas.length; i += 4000) { const r = await llamar('importar', { filas: filas.slice(i, i + 4000).map(({ f, h, m, tipo, c, tj }) => ({ f, h, m, tipo, c, tj })), ...(i ? {} : { fichas }) }); nuevos += r.nuevos; rep += r.repetidos; lotes.push(r.lote); } } catch (e) { b.textContent = 'Intentar otra vez'; throw e; }
@@ -216,6 +220,7 @@ const ACC_HISTORIAL = {
   esAbrir: () => { const c = $('#esClave').value; if (!c) { $('#esClave').focus(); return; } leerTodos(E.est.pide, c); },
   esSinClave: () => { for (const f of E.est.pide) E.est.mal.push([f.name, 'pedía contraseña']); pintarEstados(); },
   esQuitar: (d) => { crea(E.est, 'fuera', new Set()); E.est.fuera.add(d.k); const h = $('#hoja .hoja') || $('#hoja'), y = h.scrollTop; pintarEstados(); h.scrollTop = y; },
+  esAceptar: (d) => { E.est.L[+d.i].va = true; E.est.verLista = true; pintarEstados(); },
   esGuardar: (d, b) => ocupado(b, () => guardarEstados(d, b)),
 };
 

@@ -13,6 +13,7 @@ const CATS = {
   apuestas:        { n: 'Apuestas',         c: '#e34948' },
   salud:           { n: 'Salud',            c: '#0f8a3c' },
   servicios:       { n: 'Servicios',        c: '#d99400' },
+  creditos:        { n: 'Créditos',         c: '#0b7a75' },
   compras:         { n: 'Compras',          c: '#a0662b' },
   viajes:          { n: 'Viajes',           c: '#0e9bb5' },
   transferencias:  { n: 'Transferencias',   c: '#64748b' },
@@ -22,7 +23,7 @@ const CATS = {
   propias:         { n: 'Entre mis cuentas', c: '#8b8a85' },
 };
 const CATS_GASTO = ['super', 'comida', 'transporte', 'suscripciones', 'entretenimiento', 'apuestas', 'salud',
-  'servicios', 'compras', 'viajes', 'transferencias', 'efectivo', 'otros', 'propias'];
+  'servicios', 'creditos', 'compras', 'viajes', 'transferencias', 'efectivo', 'otros', 'propias'];
 const CATS_INGRESO = ['ingreso', 'propias'];
 
 // Qué es exactamente cada gasto, dentro de su categoría (mismos textos que usa la función «sincronizar»)
@@ -35,6 +36,7 @@ const SUBS = {
   apuestas: ['apuestas deportivas', 'casino'],
   salud: ['farmacia', 'médico', 'dentista', 'laboratorio', 'óptica'],
   servicios: ['luz, agua o gas', 'teléfono e internet', 'renta y hogar', 'seguros', 'escuela', 'gobierno', 'cuidado personal', 'lavandería'],
+  creditos: ['crédito de auto', 'crédito de casa', 'préstamo personal', 'crédito de nómina', 'crédito de tienda', 'crédito educativo', 'crédito'],
   compras: ['ropa y calzado', 'electrónica', 'hogar y ferretería', 'tienda en línea', 'departamental', 'regalos y flores', 'mascotas', 'belleza'],
   viajes: ['hospedaje', 'vuelos', 'agencia o tour'],
 };
@@ -254,7 +256,7 @@ function esperarPase(estado) {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
   $('#app').innerHTML = `<div class="bloqueo">
-    <img class="logo" src="icono.svg?v=25" alt="">
+    <img class="logo" src="icono.svg?v=26" alt="">
     <h1>Termina en Google</h1>
     <ol class="pasos">
       <li><span>Elige tu cuenta en la ventana que se abrió.</span></li>
@@ -300,7 +302,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function pantallaConfirmaPase(pase) {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=25" alt="" style="margin:0 auto 18px">
+  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=26" alt="" style="margin:0 auto 18px">
     <h1>¿Ves este número en tu app?</h1><b class="num-pase grande">${numeroPase(pase)}</b>
     <p>Debe ser igual al de <b>Mis Finanzas</b> en este mismo teléfono. Si alguien te mandó un enlace para llegar aquí, toca No.</p>
     <button class="btn primario ancho" data-acc="confirmarPase">Sí, es el mismo</button>
@@ -311,7 +313,7 @@ function pantallaVuelveALaApp() {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
   $('#app').innerHTML = `<div class="bloqueo centro">
-    <img class="logo" src="icono.svg?v=25" alt="" style="margin:0 auto 18px">
+    <img class="logo" src="icono.svg?v=26" alt="" style="margin:0 auto 18px">
     <h1>Listo, ya puedes volver</h1>
     <p>Cierra esta ventana con la <b>X</b> de arriba y regresa a <b>Mis Finanzas</b>: entrará sola.</p>
     <button class="btn primario ancho" data-acc="cerrarVentana">Cerrar esta ventana</button>
@@ -380,17 +382,18 @@ function nombreDe(m, k) {
   if (m.tipo === 'deposito') return bonito(m.c);
   return bonito(normComercio(m.c));
 }
-const ESENCIAL = { super: true, transporte: true, salud: true, servicios: true, comida: false, suscripciones: false, entretenimiento: false, apuestas: false, compras: false, viajes: false, otros: null, transferencias: null, efectivo: null };
+const ESENCIAL = { super: true, transporte: true, salud: true, servicios: true, creditos: true, comida: false, suscripciones: false, entretenimiento: false, apuestas: false, compras: false, viajes: false, otros: null, transferencias: null, efectivo: null };
 const terminacion = (c) => (String(c).split('·')[1] || '').trim();
 function preparar() {
   ponerCats();
   const aj = E.aj;
-  const base = (E.datos.movs || []).concat((aj.manuales || []).map((m) => ({ ...m, manual: true })));
+  const base0 = (E.datos.movs || []).concat((aj.manuales || []).map((m) => ({ ...m, manual: true })));
+  const avisados = pagosAvisados(base0), base = base0.concat(avisados.extra);
   // Dinero entre tus cuentas: una cuenta a la que mandas Y de la que recibes es tuya (o se compensa).
   const recibes = new Set(base.filter((m) => m.tipo === 'deposito').map((m) => terminacion(m.c)).filter(Boolean));
   const mandas = new Set(base.filter((m) => m.tipo === 'transferencia').map((m) => terminacion(m.c)).filter(Boolean));
   E.ocultos = base.filter((m) => (aj.cambios[m.id] || {}).oculto);
-  E.rec = null;
+  E.rec = E.creds = null;
   const listos = base.filter((m) => !(aj.cambios[m.id] || {}).oculto && tjFuera(m.tj) !== 2).flatMap((m) => {
     const k = claveDe(m);
     const cambio = aj.cambios[m.id] || {};
@@ -399,20 +402,23 @@ function preparar() {
     const d = E.dicc[k];
     // «Sin clasificar» no es una decisión: si después ya se sabe qué es, gana lo que se sabe.
     const regla = aj.reglas[k] === 'otros' && d && d.cat !== 'otros' ? null : aj.reglas[k];
-    let cat = cambio.cat || regla || propia || (d && d.cat) || m.cat_auto || m.cat || 'otros';
-    const origen = cambio.cat || regla ? 'tu' : propia ? 'auto' : d ? (d.ia ? 'ia' : 'regla') : 'regla';
+    const deCredito = creditoDeMov(m, k, avisados.de);
+    let cat = cambio.cat || regla || (deCredito && 'creditos') || propia || (d && d.cat) || m.cat_auto || m.cat || 'otros';
+    const origen = cambio.cat || regla ? 'tu' : deCredito ? 'auto' : propia ? 'auto' : d ? (d.ia ? 'ia' : 'regla') : 'regla';
     if (m.tipo === 'deposito' && !CATS_INGRESO.includes(cat)) cat = 'ingreso';
     if (m.tipo !== 'deposito' && cat === 'ingreso') cat = 'otros';
     const usaDicc = origen === 'ia' || origen === 'regla';
     // Aunque hayas confirmado la categoría, se conserva qué es exactamente (p. ej. gasolina).
     const posible = cambio.sub || aj.subs[k] || (d && d.cat === cat && d.sub) || (m.manual && /gasolin/i.test(m.c) ? 'gasolina' : '');
-    const sub = posible && (!SUBS[cat] || SUBS[cat].includes(posible)) ? posible : cat === 'otros' && d ? d.sub || '' : '';
+    // Un cobro que tú pusiste en Créditos también es un crédito, aunque no conozca a quien lo cobra.
+    const cr = cat !== 'creditos' ? null : deCredito || { g: `cr:${k}`, tipo: (aj.creditoTipo || {})[`cr:${k}`] || 'otro', n: '' };
+    const sub = cr ? tipoCr(cr.tipo).t.toLowerCase() : posible && (!SUBS[cat] || SUBS[cat].includes(posible)) ? posible : cat === 'otros' && d ? d.sub || '' : '';
     const esencial = cat === 'propias' || cat === 'otros' || m.tipo === 'deposito' ? null
       : (usaDicc || (d && d.cat === cat)) && d && d.esencial != null ? d.esencial : ESENCIAL[cat] ?? null;
-    const nombre = aj.nombres[k] || (d && d.nombre) || nombreDe(m, k);
+    const nombre = aj.nombres[k] || (deCredito && cr && (deCredito.n || m.fmt === 'CR') ? nombreCr(cr.tipo, deCredito.n) : '') || (d && d.nombre) || nombreDe(m, k);
     const revisar = !!(m.extra && m.extra.revisar && !cambio.ok);
     const bruto = Math.max(0, redondo((cambio.m > 0 ? cambio.m : m.m) - (cambio.dev || 0))), parte = m.tipo !== 'deposito' && cambio.parte >= 0 && cambio.parte <= bruto ? cambio.parte : null;
-    const x = { ...m, m: parte ?? bruto, bruto, parte, dev: cambio.dev || 0, original: m.m, revisar, k, cat, sub, esencial, origen, conf: d ? d.confianza : null, nota: cambio.nota || '', nombre, g: nombre.toLowerCase() };
+    const x = { ...m, m: parte ?? bruto, bruto, parte, dev: cambio.dev || 0, original: m.m, revisar, k, cat, sub, esencial, origen, conf: d ? d.confianza : null, nota: cambio.nota || '', nombre, ...(cr ? { credito: cr.g, sub_cr: cr.tipo, cr_n: cr.n, crMio: !deCredito } : {}), g: nombre.toLowerCase() };
     return cambio.msi > 1 && x.m > 0 ? repartirMsi(x, cambio.msi) : cambio.trozos && parte == null && x.m > 0 ? partirMov(x, cambio.trozos) : [x];
   }).sort((a, b) => (b.f + (b.h || '')).localeCompare(a.f + (a.h || '')));
   // Las mensualidades que aún no llegan se guardan aparte: son compromiso, no gasto.
@@ -1320,7 +1326,7 @@ function hojaComercio(g) {
     <div class="tarjeta" style="box-shadow:none;background:var(--sup-2)">${graficaColumnas(meses.map((k, i) => ({ et: MESES[fecha(k + '-01').getMonth()], tip: cap(fMes(k)), v: porMes[i], actual: true })), { alto: 150 })}</div>
     <h4>Cuándo vas</h4>
     <p class="texto-2" style="margin:0 2px">Sobre todo en la <b>${esc(franja.n.toLowerCase())}</b> y los <b>${esc(DIAS_L[diaTop])}</b>. ${catSeis > 0 ? `En los últimos 6 meses es el <b>${Math.round((suSeis / catSeis) * 100)} %</b> de lo que gastas en ${esc(cat.n.toLowerCase())}.` : ''}</p>
-    <div class="dos" style="margin-top:16px"><button class="btn" data-acc="verComercio" data-g="${esc(g)}">Ver movimientos</button><button class="btn primario" data-acc="cerrar">Listo</button></div>`);
+    <div class="dos" style="margin-top:16px"><button class="btn" data-acc="verComercio" data-g="${esc(g)}">Ver movimientos</button>${m0.credito ? `<button class="btn primario" data-acc="verCredito" data-g="${esc(m0.credito)}">Ver el crédito</button>` : `<button class="btn primario" data-acc="detalle" data-id="${esc(m0.id)}">Cambiar qué es</button>`}</div>`);
 }
 
 /* ── Comparar un mes contra el anterior: qué explica la diferencia ──────── */
@@ -1725,7 +1731,7 @@ function hojaDetalle(id) {
   const lista = m.tipo === 'deposito' ? CATS_INGRESO : CATS_GASTO;
   const todos = E.hojaTodos !== false;
   const tipoTxt = { compra: 'Compra', transferencia: 'Transferencia', deposito: 'Depósito', retiro: 'Retiro' }[m.tipo] || '';
-  abrirHoja(`${cabHoja(tipoTxt + (m.manual ? ' a mano' : ''))}
+  abrirHoja(`${cabHoja((m.credito ? 'Pago de crédito' : tipoTxt) + (m.manual ? ' a mano' : ''))}
     <div class="grande">
       <div class="cat-ic" style="--c:${cat.c}">${ic('c-' + m.cat)}</div>
       <div class="m num">${m.tipo === 'deposito' ? '+' : ''}${fmt2(m.msi ? m.msi.total : m.trozo ? m.trozo.total : m.m)}</div>
@@ -1738,13 +1744,13 @@ function hojaDetalle(id) {
     </div>
     ${cbDe(m) ? `<p class="centro" style="margin:-6px 0 14px"><span class="pildora bien">${ic('i-chispa')}Cashback estimado: ${fmt2(cbDe(m))}</span></p>` : ''}
     ${bloqueConfirmar(m)}
-    ${bloqueMsi(m)}
+    ${m.credito ? bloqueEsCredito(m) : bloqueMsi(m)}
     ${esGasto(m) ? `<div class="hacer">${m.parte == null && !m.trozo ? `<button data-acc="dividir" data-id="${esc(m.id)}">${ic('i-grupo')}<span>Dividir con alguien</span></button>` : ''}${m.parte == null && !m.msi ? `<button data-acc="partes" data-id="${esc(m.id)}">${ic('i-grafica')}<span>${m.trozo ? 'Cambiar las partes' : 'Separar en partes'}</span></button>` : ''}${!m.trozo && !m.msi && !m.manual ? `<button data-acc="devolucion" data-id="${esc(m.id)}">${ic('i-actualizar')}<span>${m.dev ? 'Cambiar devolución' : 'Me devolvieron'}</span></button>` : ''}</div>` : ''}
     ${m.trozo ? `<h4>En qué se fue</h4><div class="pila alta">${m.trozo.partes.map((t) => `<i style="width:${((t.m / m.trozo.total) * 100).toFixed(1)}%;background:${CATS[t.cat].c}"></i>`).join('')}</div><div class="datos">${m.trozo.partes.map((t) => `<div><span><i class="pt" style="background:${CATS[t.cat].c}"></i>${esc(CATS[t.cat].n)}</span><b class="num">${fmt2(t.m)}</b></div>`).join('')}</div>` : ''}
     ${aFondo(m)}
     ${m.trozo ? '' : `<h4>Categoría</h4>
     ${rejillaCats(lista, m.cat, 'ponerCat', `data-id="${esc(m.id)}"`)}`}
-    ${SUBS[m.cat] && !m.trozo ? `<h4>Exactamente qué</h4><div class="chips" style="flex-wrap:wrap;margin:0;padding:0">${SUBS[m.cat].map((x) => `<button class="chip ${m.sub === x ? 'on' : ''}" data-acc="ponerSub" data-id="${esc(m.id)}" data-v="${esc(x)}">${esc(cap(x))}</button>`).join('')}</div>` : ''}
+    ${SUBS[m.cat] && !m.trozo && !m.credito ? `<h4>Exactamente qué</h4><div class="chips" style="flex-wrap:wrap;margin:0;padding:0">${SUBS[m.cat].map((x) => `<button class="chip ${m.sub === x ? 'on' : ''}" data-acc="ponerSub" data-id="${esc(m.id)}" data-v="${esc(x)}">${esc(cap(x))}</button>`).join('')}</div>` : ''}
     ${iguales > 1 && !m.trozo ? `<button class="interruptor" data-acc="alternarTodos" data-id="${esc(m.id)}">
       <span><b>Aplicar a los ${iguales} de ${esc(m.nombre)}</b><small>Y a los que lleguen después</small></span>
       <span class="sw ${todos ? 'on' : ''}"></span></button>` : ''}
@@ -1895,6 +1901,7 @@ function gruposPorRevisar() {
 }
 
 function etiquetaOrigen(m) {
+  if (m.credito && m.origen === 'auto') return `${ic('i-check')}Pago de tu crédito`;
   if (m.origen === 'tu') return `${ic('i-check')}Lo corregiste tú`;
   if (m.origen === 'auto') return `${ic('c-propias')}Detectado: cuenta a la que mandas y de la que recibes`;
   if (m.origen === 'ia') return `${ic('i-chispa')}Clasificado por IA${m.conf != null ? ` · ${Math.round(m.conf * 100)} % segura` : ''}${m.sub ? ` · ${esc(m.sub)}` : ''}${m.esencial != null ? ` · ${m.esencial ? 'necesario' : 'gusto'}` : ''}`;
@@ -2055,7 +2062,7 @@ function pintarProgreso() {
 
 function hojaConectarGmail() {
   abrirHoja(`${cabHoja('Conecta tu Gmail')}
-    <p class="texto-2" style="margin-top:0">Mis Finanzas lee <b>sólo</b> los avisos de Santander, Banamex y BBVA (compras, transferencias, depósitos y retiros). Nunca envía ni borra correos.</p>
+    <p class="texto-2" style="margin-top:0">Mis Finanzas lee <b>sólo</b> los avisos de Santander, Banamex y BBVA (compras, transferencias, depósitos y retiros) y los pagos de tus créditos. Nunca envía ni borra correos.</p>
     <p class="texto-3 peq">Se hace <b>una sola vez</b>. Google mostrará «no ha verificado esta aplicación» porque es una app personal: toca <b>Configuración avanzada</b> → <b>Ir a…</b> y marca el permiso de Gmail. No se te vuelve a pedir.</p>
     <button class="btn primario ancho" data-acc="conectarGmailYa">Conectar Gmail</button>`);
 }
@@ -2106,7 +2113,7 @@ function pantallaBloqueo(error) {
   $('#app').classList.add('sin-barra');
   const inv = leer('mf_invita');
   $('#app').innerHTML = `<div class="bloqueo portada">
-    <div class="marca"><img src="icono.svg?v=25" alt="">Mis Finanzas</div>
+    <div class="marca"><img src="icono.svg?v=26" alt="">Mis Finanzas</div>
     <h1>${inv ? 'Te invitaron a dividir gastos' : 'Sabe cuánto te queda antes de que lo gastes'}</h1>
     <p>${inv ? 'Entra para ver el grupo. Tus propios movimientos no los ve nadie más.' : 'Tus pagos se anotan solos y se resta lo que falta por cobrarse antes de tu próximo pago.'}</p>
     <div class="franja muestra" aria-hidden="true">${[34, 12, 58, 22, 40, 8, 74, 30, 18].map((v, i) => `<span class="d ${i === 8 ? 'hoy' : ''}"><i style="height:${v}%"></i></span>`).join('')}${[1, 2, 3, 4, 5].map((i) => `<span class="d fut">${i === 3 ? '<u></u>' : ''}<i style="height:32%"></i></span>`).join('')}<span class="cobro"><i>${ic('i-cartera')}</i></span></div>
@@ -2145,7 +2152,7 @@ function terminarBienvenida() { E.bv = 0; E.aj.bienvenida = 1; guardarAjustes();
 const ICONO_G = '<svg viewBox="0 0 48 48" style="width:20px;height:20px;stroke:none"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 function pintarCargando(texto) {
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=25" alt="" style="margin:0 auto 18px"><p>${esc(texto)}</p></div>`;
+  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=26" alt="" style="margin:0 auto 18px"><p>${esc(texto)}</p></div>`;
 }
 function pantallaError(e) {
   $('#app').innerHTML = `<div class="bloqueo">${vacio('i-alerta', 'No se pudieron cargar tus datos', e.message || 'Revisa tu conexión.')}
@@ -2171,6 +2178,7 @@ const verLista = (d) => { Object.assign(E.f, { cat: d.cat, sub: d.sub || null, t
 const ACC = {
   ...ACC_TARJETAS,
   ...ACC_CARTERA,
+  ...ACC_CREDITOS,
   ...ACC_EXTRAS,
   ...ACC_INFORME,
   ...ACC_ASESOR,

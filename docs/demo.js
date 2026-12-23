@@ -26,11 +26,15 @@ function crearDemo() {
   const compra = iso(sumaDias(h, -48));
   pon('Muebles y Más', 'compras', 'hogar y ferretería', 8994, compra, '7788', false);
   const msi = `d${id}`, corte = Math.min(28, h.getDate() > 20 ? 8 : 24);
+  const ult = h.getDate() >= 18 ? 0 : 1;
   E.usuario = { id: 'demo', email: 'ejemplo@misfinanzas', user_metadata: { full_name: 'Alex Ejemplo' } };
   E.perfil = { gmail_conectado: true, historial_completo: true, ultima_sync: new Date(Date.now() - 9 * 60000).toISOString(), tarjetas_banco: { 7788: { banco: 'bbva', tipo: 'credito', n: 'Azul' } },
+    creditos: { a: { banco: 'bbva', tipo: 'automotriz', num: '0001', m: 3890, f: mesMas(mesDe(iso(h)), -2 - ult) + '-18', van: 21, de: 60, pagos: [] } },
     ajustes: { pago_monto: 14500, meta_ahorro: 10, revisado_en: Date.now(), cambios: { [msi]: { msi: 6 } }, plasticos: { 4021: { prod: 'likeu', color: 'rojo' } }, cortes: { 4021: { corte, pago: 20 } }, bienvenida: 1 } };
   for (let i = 1; i <= 12; i++) { const f = mesMas(mesDe(iso(h)), -i) + '-01'; pon('Renta', 'servicios', 'renta y hogar', 4200, f, '7788', true); }
   if (h.getDate() > 1) pon('Renta', 'servicios', 'renta y hogar', 4200, mesDe(iso(h)) + '-01', '7788', true);
+  // Un crédito de auto: el banco lo cobra solo y el correo dijo cuántos pagos van.
+  for (let i = 7; i >= 0; i--) pon('Procredit', 'creditos', 'crédito de auto', 3890, mesMas(mesDe(iso(h)), -i - ult) + '-18', '7788', true);
   M.reverse();
   E.dicc = D; E.datos = { movs: M, generado: E.perfil.ultima_sync };
   E.telUltimo = E.perfil.ultima_sync; E.telListo = E.lineaLista = true;

@@ -37,7 +37,7 @@ function recurrentes() {
   const k = mesDe(iso(hoy())), quitados = E.aj.sinRec || {};
   const solos = pagosRecurrentes().filter((r) => !quitados[r.g]).map((r) => {
     const ms = E.movs.filter((m) => m.g === r.g && esGasto(m));
-    return { g: r.g, nombre: r.nombre, cat: r.cat, monto: ms[0].m, dia: Math.round(mediana(ms.map((m) => fecha(m.f).getDate()))), ya: ms.some((m) => mesDe(m.f) === k) };
+    return { g: r.g, credito: ms[0].credito, nombre: r.nombre, cat: r.cat, monto: ms[0].m, dia: Math.round(mediana(ms.map((m) => fecha(m.f).getDate()))), ya: ms.some((m) => mesDe(m.f) === k) };
   });
   // Un pago fijo tuyo se da por hecho si este mes ya salió un gasto de ese monto cerca de su día.
   const fijos = (E.aj.fijos || []).map((x) => ({ fijo: x.id, nombre: x.n, cat: x.cat || 'servicios', monto: x.monto, dia: x.dia,
@@ -49,6 +49,7 @@ function cargosPrevistos(desde, hasta) {
   const h = iso(hoy()), kH = mesDe(h), out = [];
   if (desde < h) desde = h;
   for (const r of recurrentes()) {
+    if (r.credito) continue; // los créditos llevan su propia cuenta
     for (let k = mesDe(desde); k <= mesDe(hasta); k = mesMas(k, 1)) {
       if (k === kH && r.ya) continue;
       const [y, m] = k.split('-').map(Number);
@@ -121,8 +122,8 @@ function pagosDeTarjeta(hasta) {
 }
 function filaCargo(c) {
   const cat = CATS[c.cat] || CATS.otros;
-  const acc = c.deuda ? `data-acc="editarDeuda" data-id="${esc(c.deuda)}"` : c.msi ? `data-acc="detalle" data-id="${esc(c.id)}"` : c.fijo ? `data-acc="editarFijo" data-id="${esc(c.fijo)}"` : `data-acc="hojaCargo" data-g="${esc(c.g)}"`;
-  const que = c.deuda ? `Préstamo · ${c.van === 1 ? 'último pago' : `faltan ${c.van} pagos`}` : c.msi ? `Mensualidad ${c.msi.i} de ${c.msi.n}` : c.tarde ? 'Ya debía llegar' : c.fijo ? 'Pago fijo' : 'Se repite cada mes';
+  const acc = c.credito ? `data-acc="verCredito" data-g="${esc(c.credito)}"` : c.msi ? `data-acc="detalle" data-id="${esc(c.id)}"` : c.fijo ? `data-acc="editarFijo" data-id="${esc(c.fijo)}"` : `data-acc="hojaCargo" data-g="${esc(c.g)}"`;
+  const que = c.credito ? `Crédito${c.van < 600 ? ` · ${c.van === 1 ? 'último pago' : `faltan ${c.van} pagos`}` : ''}` : c.msi ? `Mensualidad ${c.msi.i} de ${c.msi.n}` : c.tarde ? 'Ya debía llegar' : c.fijo ? 'Pago fijo' : 'Se repite cada mes';
   return `<button class="fila" ${acc}><span class="cat-ic" style="--c:${cat.c}">${ic('c-' + c.cat)}</span>
     <span class="cuerpo"><span class="t1">${esc(c.nombre)}</span><span class="t2">${esc(cap(fDia(c.f)))} · ${que}</span></span><span class="monto num">${fmt(c.monto)}</span></button>`;
 }

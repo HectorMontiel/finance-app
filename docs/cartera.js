@@ -2,10 +2,10 @@
 'use strict';
 
 /* ── Apariencia ─────────────────────────────────────────────────────────── */
-const DISENOS = { liso: 'Liso', ondas: 'Ondas', bruma: 'Bruma', rayos: 'Rayos', lineas: 'Líneas', prisma: 'Prisma', relieve: 'Relieve', puntos: 'Puntos', foto: 'Tu foto' };
+const DISENOS = { liso: 'Liso', ondas: 'Ondas', bruma: 'Bruma', rayos: 'Rayos', lineas: 'Líneas', prisma: 'Prisma', cristal: 'Cristal', relieve: 'Relieve', puntos: 'Puntos', foto: 'Tu foto' };
 const ACABADOS = { brillo: ['Brillante', 'La luz sigue tu dedo'], mate: ['Mate', 'Sin reflejos'], metal: ['Metal', 'Cepillado'], holo: ['Holográfico', 'Cambia al moverla'] };
 const MUESTRA = { titular: 'Tu nombre', mes: 'Lo gastado este mes', corte: 'Días para el corte', nada: 'Nada' };
-const DISENO_DE = { santander: 'ondas', banamex: 'bruma', bbva: 'prisma', nu: 'liso', hsbc: 'prisma', rappi: 'rayos', amex: 'relieve', plata: 'lineas', klar: 'bruma', stori: 'puntos', mercadopago: 'ondas' };
+const DISENO_DE = { santander: 'ondas', banamex: 'bruma', bbva: 'prisma', nu: 'cristal', hsbc: 'prisma', rappi: 'rayos', amex: 'relieve', plata: 'lineas', klar: 'bruma', stori: 'puntos', mercadopago: 'ondas' };
 const esMio = (c) => /^#[0-9a-f]{6}$/i.test(c || '');
 /* Con un color claro las letras van oscuras: se mide, no se adivina. */
 function esClaro(hex) {
@@ -35,10 +35,10 @@ function plastico(F, { mini = false } = {}) {
     <div class="giro3d">
       <div class="cara frente">
         <i class="trama" ${foto ? `style="background-image:linear-gradient(180deg,rgba(0,0,0,.28),rgba(0,0,0,.05) 45%,rgba(0,0,0,.5)),url(${foto})"` : ''}></i><i class="brillo"></i><i class="filo"></i>
-        <div class="fila-p"><b class="banco">${esc(F.banco)}</b><svg class="aire" viewBox="0 0 24 24"><path d="M7 8.5a7 7 0 0 1 0 7M11 6a12 12 0 0 1 0 12M15 3.5a17 17 0 0 1 0 17"/></svg></div>
-        <svg class="chip-t" viewBox="0 0 44 34"><rect x="1" y="1" width="42" height="32" rx="7"/><path d="M1 12h13v10H1M43 12H30v10h13M14 6v22M30 6v22M14 6q8-6 16 0M14 28q8 6 16 0"/></svg>
-        <div class="pie-p"><div><span class="prod">${esc(F.nombre)}</span><small>${esc(F.tipo)}</small></div>
-          <div class="der"><span class="numero num">${num ? `•• ${esc(num)}` : '••••'}</span><small class="num">${esc(datoTarjeta(F))}</small></div></div>
+        <div class="fila-p"><b class="banco">${esc(F.banco)}</b><span class="prod">${esc(F.nombre)}</span></div>
+        <div class="chip-t"><i><svg viewBox="0 0 42 32"><path d="M0 11h12M0 21h12M42 11H30M42 21H30M12 32V9q0-4 4-4h10q4 0 4 4v14q0 4-4 4h-4v5M21 5V0"/></svg></i><svg class="aire" viewBox="0 0 24 24"><path d="M5 9.5a5 5 0 0 1 0 5M9 7a10 10 0 0 1 0 10M13 4.500a15 15 0 0 1 0 15"/></svg></div>
+        <div class="pie-p"><div><span class="numero num"><em>••••</em>${esc(num)}</span><small class="num">${esc(datoTarjeta(F))}</small></div>
+          <div class="der"><small>${esc(F.tipo)}</small></div></div>
       </div>
       ${mini ? '' : `<div class="cara reverso"><i class="banda"></i>
         <div class="rev-t">${ben.length ? 'Te devuelve' : 'Beneficios'}</div>
@@ -50,11 +50,13 @@ function plastico(F, { mini = false } = {}) {
 /* ── Pantalla «Tarjetas» ────────────────────────────────────────────────── */
 function vistaTarjetas() {
   const T = misTarjetas(), fuera = Object.keys(E.aj.tjFuera || {}).length;
-  if (!T.length) return `<header class="encabezado"><h1>Tarjetas</h1></header>${vacio('i-tarjeta', 'Aún no hay tarjetas', 'Aparecen solas con el primer aviso de tu banco o de tu teléfono')}<button class="btn ancho" data-acc="agregarExterna">${ic('i-mas')}Agregar una a mano</button>${fuera ? '<button class="btn ancho liso" data-acc="organizar">Ver las que quité</button>' : ''}`;
+  const nC = creditos().length, seg = `<div class="seg seg-tj">${[['', 'Tarjetas'], ['1', `Créditos${nC ? ` · ${nC}` : ''}`]].map(([v, n]) => `<button class="${(E.verCr ? '1' : '') === v ? 'on' : ''}" aria-pressed="${(E.verCr ? '1' : '') === v}" data-acc="verCreditos" data-v="${v}">${n}</button>`).join('')}</div>`;
+  if (E.verCr) return `<header class="encabezado"><h1>Créditos</h1></header>${seg}${vistaCreditos()}`;
+  if (!T.length) return `<header class="encabezado"><h1>Tarjetas</h1></header>${seg}${vacio('i-tarjeta', 'Aún no hay tarjetas', 'Aparecen solas con el primer aviso de tu banco o de tu teléfono')}<button class="btn ancho" data-acc="agregarExterna">${ic('i-mas')}Agregar una a mano</button>${fuera ? '<button class="btn ancho liso" data-acc="organizar">Ver las que quité</button>' : ''}`;
   if (E.ordenar) return vistaOrdenar(T);
   if (!T.some((x) => x.tj === E.tj)) E.tj = T[0].tj;
   const viejas = tarjetasViejas();
-  return `<header class="encabezado"><div><h1>Tarjetas</h1><div class="sub">Mantén apretada una para moverla o quitarla</div></div></header>
+  return `<header class="encabezado"><div><h1>Tarjetas</h1><div class="sub">Mantén apretada una para moverla o quitarla</div></div></header>${seg}
     <div class="carrusel" id="carrusel" tabindex="0" aria-label="Tus tarjetas">${T.map((F, i) => `<button class="lugar ${F.tj === E.tj ? 'on' : ''}" style="--i:${Math.min(i, 5)}" data-acc="tocarTarjeta" data-tj="${esc(F.tj)}" aria-label="${esc(F.corto)}: voltear">${plastico(F)}</button>`).join('')}
       <button class="lugar nueva-t" data-acc="agregarExterna" aria-label="Agregar una tarjeta a mano">${ic('i-mas')}<span>Agregar</span></button></div>
     <div class="puntos" id="puntos">${T.map((F) => `<i class="${F.tj === E.tj ? 'on' : ''}"></i>`).join('')}</div>

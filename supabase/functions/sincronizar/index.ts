@@ -6,6 +6,7 @@ import { CORS, type Mov, ORDEN, categorizarRegla, claveDe, consultasGmail, esDup
 import { accesoGmail, type Correo, espera, listarIds, traer } from "../_comun/gmail.ts";
 import { abrirBuzon, type Buzon, type FilaBuzon } from "../_comun/buzon.ts";
 import { CONSULTAS_OTROS, leerOtro, otroBanco, sinPagosDeTarjeta, tarjetasDe } from "../_comun/bancos.ts";
+import { CONSULTA_CREDITOS, type AvisoCredito, juntarCreditos, leerCredito, PRESTAN, subCredito } from "../_comun/creditos.ts";
 
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const sb = createClient(URL_SB, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -22,11 +23,12 @@ const SUBS: Record<string, string[]> = {
   apuestas: ["apuestas deportivas", "casino"],
   salud: ["farmacia", "médico", "dentista", "laboratorio", "óptica"],
   servicios: ["luz, agua o gas", "teléfono e internet", "renta y hogar", "seguros", "escuela", "gobierno", "cuidado personal", "lavandería"],
+  creditos: ["crédito de auto", "crédito de casa", "préstamo personal", "crédito de nómina", "crédito de tienda", "crédito educativo", "crédito"],
   compras: ["ropa y calzado", "electrónica", "hogar y ferretería", "tienda en línea", "departamental", "regalos y flores", "mascotas", "belleza"],
   viajes: ["hospedaje", "vuelos", "agencia o tour"],
   otros: ["persona", "no identificado"],
 };
-const ESENCIAL_POR_DEFECTO: Record<string, boolean> = { super: true, transporte: true, salud: true, servicios: true, comida: false, suscripciones: false, entretenimiento: false, apuestas: false, compras: false, viajes: false, otros: false };
+const ESENCIAL_POR_DEFECTO: Record<string, boolean> = { super: true, transporte: true, salud: true, servicios: true, creditos: true, comida: false, suscripciones: false, entretenimiento: false, apuestas: false, compras: false, viajes: false, otros: false };
 
 interface Clasif { cat: string; sub?: string; esencial?: boolean; nombre?: string; confianza?: number }
 
@@ -88,7 +90,7 @@ async function reservarLlamada(comercios: number): Promise<boolean> {
 /** Sin IA: el comercio entra al diccionario con la regla y la IA lo ve en la pasada nocturna. */
 async function guardarComoRegla(pendientes: { clave: string; ejemplo: string; pista: string }[]) {
   if (!pendientes.length) return;
-  await sb.from("diccionario").upsert(pendientes.map((p) => ({ clave: p.clave, cat: p.pista, sub: esGasolina(p.ejemplo) ? "gasolina" : null, fuente: "regla", ia: esGasolina(p.ejemplo), ejemplo: p.ejemplo, esencial: ESENCIAL_POR_DEFECTO[p.pista] ?? null })), { onConflict: "clave", ignoreDuplicates: true });
+  await sb.from("diccionario").upsert(pendientes.map((p) => ({ clave: p.clave, cat: p.pista, ...(subCredito(p.ejemplo) ? { cat: "creditos" } : {}), sub: esGasolina(p.ejemplo) ? "gasolina" : subCredito(p.ejemplo) || null, fuente: "regla", ia: esGasolina(p.ejemplo) || !!subCredito(p.ejemplo), ejemplo: p.ejemplo, esencial: subCredito(p.ejemplo) ? true : ESENCIAL_POR_DEFECTO[p.pista] ?? null })), { onConflict: "clave", ignoreDuplicates: true });
 }
 
 /** Manda a la IA, en tandas de 80, lo que aún no ha visto, sin pasar el tope del día. Devuelve cuántas clasificó. */
@@ -102,6 +104,7 @@ async function pasarPorIA(pendientes: { clave: string; ejemplo: string; pista: s
     const filas = lote.map((p) => {
       let c = r?.[p.clave];
       if (c && esGasolina(p.ejemplo)) c = { ...c, cat: "transporte", sub: "gasolina", esencial: true, confianza: 1 }; // la regla manda
+      if (c && subCredito(p.ejemplo)) c = { ...c, cat: "creditos", sub: subCredito(p.ejemplo), esencial: true, confianza: 1 };
       return c
         ? { clave: p.clave, cat: c.cat, sub: c.sub ?? null, esencial: c.esencial ?? null, nombre: c.nombre ?? null, confianza: c.confianza ?? null, fuente: "ia", ia: true, ejemplo: p.ejemplo }
         : { clave: p.clave, cat: p.pista, fuente: "regla", ia: false, ejemplo: p.ejemplo, esencial: ESENCIAL_POR_DEFECTO[p.pista] ?? null };
@@ -179,16 +182,28 @@ async function otrosBancos(uid: string, F: Fuente, vistos: Set<string>): Promise
   return n;
 }
 
+/** Pagos de créditos de auto, casa, personales… Se guardan en tu perfil; la app los une con el movimiento que ya tenías. */
+async function creditosDeCorreo(uid: string, F: Fuente, vistos: Set<string>) {
+  const { data: p } = await sb.from("perfiles").select("creditos").eq("user_id", uid).maybeSingle();
+  const marca = (i: string) => "credito:" + i, listo = marca("listo:" + F.pre), todo = vistos.has(listo), ids = (await F.creditos(todo ? 30 : null)).filter((i) => !vistos.has(marca(i))).slice(0, 120);
+  // El historial se lee por tandas; al terminar sólo se miran los correos recientes.
+  if (!ids.length) { if (!todo) await sb.from("correos").upsert({ user_id: uid, msg_id: listo, estado: "ignorado" }, { onConflict: "user_id,msg_id" }); return; }
+  const correos = await F.traer(ids), avisos = correos.map((c) => leerCredito(c.de, c.asunto, c.texto, c.llegada)).filter(Boolean) as AvisoCredito[];
+  const { error } = await sb.from("perfiles").update({ creditos: juntarCreditos(p?.creditos || {}, avisos) }).eq("user_id", uid);
+  if (error) throw new Error(error.message);
+  await sb.from("correos").upsert(correos.map((c) => ({ user_id: uid, msg_id: marca(c.id), estado: "ignorado" })), { onConflict: "user_id,msg_id" });
+}
+
 /** De dónde salen los correos: Gmail u otro buzón (iCloud, Yahoo, Outlook…). Lo demás es igual para todos. */
-interface Fuente { pre: string; completo: boolean; listar(dias: number | null): Promise<string[]>; otros(): Promise<string[]>; traer(ids: string[]): Promise<Correo[]>; listo(): Promise<void>; cerrar(): void }
+interface Fuente { pre: string; completo: boolean; listar(dias: number | null): Promise<string[]>; otros(): Promise<string[]>; creditos(dias: number | null): Promise<string[]>; traer(ids: string[]): Promise<Correo[]>; listo(): Promise<void>; cerrar(): void }
 const varias = async (at: string, qs: string[]) => { const ids: string[] = []; for (const q of qs) ids.push(...await listarIds(at, q)); return ids; };
 const deGmail = (uid: string, at: string, completo: boolean): Fuente => ({
-  pre: "", completo, listar: (d) => varias(at, consultasGmail(d)), otros: () => varias(at, CONSULTAS_OTROS), traer: (ids) => traer(at, ids),
+  pre: "", completo, listar: (d) => varias(at, consultasGmail(d)), otros: () => varias(at, CONSULTAS_OTROS), creditos: (d) => listarIds(at, CONSULTA_CREDITOS + (d ? ` newer_than:${d}d` : "")), traer: (ids) => traer(at, ids),
   listo: async () => { await sb.from("perfiles").update({ historial_completo: true }).eq("user_id", uid); }, cerrar: () => {},
 });
 const deBuzon = (f: FilaBuzon, b: Buzon): Fuente => ({
   pre: f.id.slice(0, 8) + ":", completo: f.historial_completo,
-  listar: (d) => b.listar(["santander"], d), otros: () => b.listar(["notificaciones@banamex.com", "clientes@bbva.mx"], f.historial_completo ? 30 : null), traer: (ids) => b.traer(ids),
+  listar: (d) => b.listar(["santander"], d), otros: () => b.listar(["notificaciones@banamex.com", "clientes@bbva.mx"], f.historial_completo ? 30 : null), creditos: (d) => b.listar(Object.values(PRESTAN).flat(), d || 90), traer: (ids) => b.traer(ids),
   listo: async () => { await sb.from("cuentas_correo").update({ historial_completo: true }).eq("id", f.id); }, cerrar: () => b.cerrar(),
 });
 
@@ -280,6 +295,7 @@ async function leerFuente(uid: string, F: Fuente, lote: number) {
   const pendientes = Math.max(0, nuevos.length - correos.length);
   if (!pendientes) {
     try { nuevosMovs += await otrosBancos(uid, F, vistos); } catch (e) { console.error("otros bancos", String(e)); }
+    try { await creditosDeCorreo(uid, F, vistos); } catch (e) { console.error("créditos", String(e)); }
     await sb.rpc("revisar_sin_confirmar", { uid });
   }
   if (dias === null && pendientes === 0) await F.listo();

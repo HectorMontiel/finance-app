@@ -14,11 +14,11 @@ function cargar(hoyS = '2026-12-23') {
     const E = { aj: {}, movs: [] }; const CATS = { otros: { n: 'Sin clasificar', c: '#94a3b8' }, comida: { n: 'Comida', c: '#eb6834' } };
     const gastos = () => []; const fichaTarjeta = (t) => ({ corto: t });
     ${saca(app, 'agrupar')}
-    ${['fusionar', 'deudaHoy', 'pagosDeuda'].map((n) => saca(lee('extras.js'), n)).join('\n')}
+    ${['fusionar'].map((n) => saca(lee('extras.js'), n)).join('\n')}
     ${lee('extras.js').match(/const esMapa = .*/)[0]}
     ${lee('extras.js').match(/const diaEn = .*/)[0]}
     ${lee('informe.js').split('/* En el teléfono')[0].replace("'use strict';", '')}
-    this.X = { fusionar, deudaHoy, pagosDeuda, informeDe, E, rec: (r) => { REC = r; } };`, c);
+    this.X = { fusionar, informeDe, E, rec: (r) => { REC = r; } };`, c);
   return c.X;
 }
 const plano = (x) => JSON.parse(JSON.stringify(x));
@@ -27,17 +27,6 @@ test('cambios en dos aparatos: se quedan los dos', () => {
   const base = { tema: 'auto', reglas: { a: 'comida', b: 'super' }, metas: [1] };
   assert.deepEqual(plano(fusionar(base, { tema: 'oscuro', reglas: { a: 'salud', b: 'super' }, metas: [1] }, { tema: 'auto', reglas: { a: 'comida', b: 'super', c: 'viajes' }, metas: [1, 2] })), { tema: 'oscuro', reglas: { a: 'salud', b: 'super', c: 'viajes' }, metas: [1, 2] });
   assert.deepEqual(plano(fusionar(base, { tema: 'auto', reglas: { b: 'super' }, metas: [1] }, base)), { tema: 'auto', reglas: { b: 'super' }, metas: [1] });
-});
-test('un préstamo baja solo cada mes y termina', () => {
-  const { deudaHoy } = cargar(), x = { falta: 1000, cuota: 300, dia: 31, al: '2026-01-15' };
-  assert.deepEqual(plano(deudaHoy(x, '2026-01-20')), { falta: 1000, pagos: 4, sigue: '2026-01-31', fin: '2026-04-30' });
-  assert.deepEqual(plano(deudaHoy(x, '2026-02-28')), { falta: 400, pagos: 2, sigue: '2026-03-31', fin: '2026-04-30' });
-  assert.deepEqual(plano(deudaHoy(x, '2026-06-01')), { falta: 0, pagos: 0, sigue: null, fin: null });
-});
-test('un préstamo que el banco ya avisa no se cuenta dos veces', () => {
-  const X = cargar(); X.E.aj.deudas = [{ id: 'd', n: 'Coche', falta: 9000, cuota: 3000, dia: 5, al: '2026-12-20' }];
-  assert.deepEqual(plano(X.pagosDeuda('2026-12-23', '2027-02-01').map((p) => [p.f, p.monto, p.van])), [['2027-01-05', 3000, 3]]);
-  X.rec([{ monto: 3000, dia: 6 }]); assert.equal(X.pagosDeuda('2026-12-23', '2027-02-01').length, 0);
 });
 test('el PDF está bien armado', () => {
   const X = cargar();

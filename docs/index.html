@@ -15,9 +15,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Finanzas">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icono.svg?v=25" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icono-180.png?v=25">
-<link rel="stylesheet" href="app.css?v=25">
+<link rel="icon" href="icono.svg?v=26" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icono-180.png?v=26">
+<link rel="stylesheet" href="app.css?v=26">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -61,6 +61,13 @@
     <symbol id="c-entretenimiento" viewBox="0 0 24 24"><path d="M2 9a3 3 0 0 0 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 0 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"/><path d="M13 5v2M13 11v2M13 17v2"/></symbol>
     <symbol id="c-apuestas" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01" stroke-width="3"/></symbol>
     <symbol id="c-salud" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/><path d="M3.5 12H9l1.5-3 2 6 1.5-3h6.5"/></symbol>
+    <symbol id="c-creditos" viewBox="0 0 24 24"><path d="M3 21h18M6 17v-6M10 17v-6M14 17v-6M18 17v-6M12 3l8 4.5H4z"/></symbol>
+    <symbol id="cr-auto" viewBox="0 0 24 24"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2M9 17h6"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></symbol>
+    <symbol id="cr-casa" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="cr-persona" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+    <symbol id="cr-nomina" viewBox="0 0 24 24"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect x="2" y="6" width="20" height="14" rx="2"/></symbol>
+    <symbol id="cr-tienda" viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9zM4.5 9v11h15V9M9.5 20v-6h5v6"/></symbol>
+    <symbol id="cr-escuela" viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5zM6 12v5c3 3 9 3 12 0v-5M22 10v6"/></symbol>
     <symbol id="c-servicios" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></symbol>
     <symbol id="c-compras" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></symbol>
     <symbol id="c-viajes" viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></symbol>
@@ -86,22 +93,24 @@
 <div id="aviso" class="aviso" role="status" hidden></div>
 <div id="tip" class="tip" hidden></div>
 
-<script src="vendor/supabase.js?v=25"></script>
-<script src="tarjetas.js?v=25"></script>
-<script src="cartera.js?v=25"></script>
-<script src="explorar.js?v=25"></script>
-<script src="asesor.js?v=25"></script>
-<script src="plan.js?v=25"></script>
-<script src="grupos.js?v=25"></script>
-<script src="demo.js?v=25"></script>
-<script src="entrar.js?v=25"></script>
-<script src="importar.js?v=25"></script>
-<script src="estado.js?v=25"></script>
-<script src="historial.js?v=25"></script>
-<script src="cuenta.js?v=25"></script>
-<script src="conectar.js?v=25"></script>
-<script src="extras.js?v=25"></script>
-<script src="informe.js?v=25"></script>
-<script src="app.js?v=25"></script>
+<script src="vendor/supabase.js?v=26"></script>
+<script src="tarjetas.js?v=26"></script>
+<script src="cartera.js?v=26"></script>
+<script src="explorar.js?v=26"></script>
+<script src="asesor.js?v=26"></script>
+<script src="plan.js?v=26"></script>
+<script src="grupos.js?v=26"></script>
+<script src="demo.js?v=26"></script>
+<script src="entrar.js?v=26"></script>
+<script src="importar.js?v=26"></script>
+<script src="estado.js?v=26"></script>
+<script src="lector.js?v=26"></script>
+<script src="creditos.js?v=26"></script>
+<script src="historial.js?v=26"></script>
+<script src="cuenta.js?v=26"></script>
+<script src="conectar.js?v=26"></script>
+<script src="extras.js?v=26"></script>
+<script src="informe.js?v=26"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>

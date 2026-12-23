@@ -3,8 +3,8 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const D = path.join(__dirname, '../docs'), lee = (f) => fs.readFileSync(path.join(D, f), 'utf8').replace("'use strict';", ''), nada = () => {};
 const c = vm.createContext({ console, document: { addEventListener: nada, querySelector: () => null }, E: { aj: {}, movs: [], tarjetasVistas: [] }, setTimeout, clearTimeout });
 vm.runInContext(`${lee('plan.js').match(/const redondo = .*/)[0]}
-  ${lee('app.js').split('\n').filter((l) => /^const (pad|iso|fecha|sumaDias|difDias|esc|cap) =/.test(l)).join('\n')}
-  const hoy = () => fecha('2026-12-23');${lee('importar.js')}${lee('estado.js').replace(/await import\([^)]*\)/, 'null')}${lee('historial.js').replace(/await import\([^)]*\)/g, 'null')}
+  ${lee('app.js').split('\n').filter((l) => /^const (pad|iso|fecha|sumaDias|difDias|esc|cap|mesDe|mesMas) =/.test(l)).join('\n')}
+  const hoy = () => fecha('2026-12-23');${lee('importar.js')}${lee('estado.js').replace(/await import\([^)]*\)/, 'null')}${lee('lector.js')}${lee('creditos.js')}${lee('historial.js').replace(/await import\([^)]*\)/g, 'null')}
   this.X = { destino, conClave, leerEstado, leerLista, juntarFilas, tarjetaDe, deRenglones, aRenglones, arreglaNum, E };`, c);
 const { X } = c, plano = (x) => JSON.parse(JSON.stringify(x));
 /* «texto@x» o «texto>x» (pegado a la derecha) → renglones con posición */
@@ -114,8 +114,8 @@ test('un estado de cuenta nunca se lee como lista: los totales no son compras', 
   assert.deepEqual(plano(e.filas.map((x) => x.m)), [20]);
 });
 test('sin número de tarjeta: va a la de su banco o a una nueva, nunca a la de otro', () => {
-  Object.assign(X.E, { tarjetasVistas: ['2468'], movs: [], perfil: { tarjetas_banco: { 2468: { banco: 'santander' } } } });
+  Object.assign(X.E, { tarjetasVistas: ['4321'], movs: [], perfil: { tarjetas_banco: { 4321: { banco: 'santander' } } } });
   const r = X.conClave(X.deRenglones(NU, '')); assert.equal(r.filas[0].tj, '#NU');
-  assert.equal(X.destino('#NU', r, r.filas, '2468'), 'NU');
+  assert.equal(X.destino('#NU', r, r.filas, '4321'), 'NU');
   X.E.tarjetasVistas.push('1234'); X.E.perfil.tarjetas_banco[1234] = { banco: 'nu' }; assert.equal(X.destino('#NU', r, r.filas, ''), '1234');
 });

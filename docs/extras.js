@@ -40,7 +40,7 @@ function cerrarCandado() {
   if (!datosCandado() || $('#candado')) return;
   const d = document.createElement('div');
   d.id = 'candado'; d.className = 'candado'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Mis Finanzas está con candado');
-  d.innerHTML = `<div><img class="logo" src="icono.svg?v=25" alt=""><h1>Hola${miNombre() ? `, ${esc(miNombre().split(' ')[0])}` : ''}</h1><button class="btn primario ancho" data-acc="abrirCandado">${ic('i-candado')}Abrir con ${LLAVE}</button><p id="cdError" class="texto-2 peq" role="alert"></p><button class="btn ancho liso" data-acc="cerrarSesion">Cerrar sesión</button></div>`;
+  d.innerHTML = `<div><img class="logo" src="icono.svg?v=26" alt=""><h1>Hola${miNombre() ? `, ${esc(miNombre().split(' ')[0])}` : ''}</h1><button class="btn primario ancho" data-acc="abrirCandado">${ic('i-candado')}Abrir con ${LLAVE}</button><p id="cdError" class="texto-2 peq" role="alert"></p><button class="btn ancho liso" data-acc="cerrarSesion">Cerrar sesión</button></div>`;
   document.documentElement.classList.add('con-candado'); document.body.append(d);
 }
 async function abrirCandado() {
@@ -110,44 +110,7 @@ function hojaCats() {
     <div class="tarjeta plana lisa">${L.map((k) => `<button class="fila" data-acc="editarCat" data-id="${esc(k)}"><span class="cat-ic" style="--c:${esc(CATS[k].c)}">${ic('c-' + k)}</span><span class="cuerpo"><span class="t1">${esc(CATS[k].n)}</span><span class="t2">${n[k] || 0} ${n[k] === 1 ? 'movimiento' : 'movimientos'}</span></span>${ic('i-der')}</button>`).join('')}</div>`);
 }
 
-/* ── Préstamos: dices cuánto debes hoy y lo demás se cuenta solo ────────── */
 const diaEn = (k, dia) => { const [y, m] = k.split('-').map(Number); return `${k}-${pad(Math.min(dia, new Date(y, m, 0).getDate()))}`; };
-/* Pagos que ya vencieron desde el día en que se anotó cuánto faltaba. */
-function deudaHoy(x, hoyS = iso(hoy())) {
-  let falta = x.falta;
-  for (let k = mesDe(x.al), i = 0; k <= mesDe(hoyS) && falta > 0 && i < 600; k = mesMas(k, 1), i++) { const f = diaEn(k, x.dia); if (f > x.al && f <= hoyS) falta = redondo(falta - x.cuota); }
-  falta = Math.max(0, falta);
-  const n = Math.ceil(falta / x.cuota - 1e-9);
-  let k = mesDe(hoyS); if (diaEn(k, x.dia) <= hoyS) k = mesMas(k, 1);
-  return { falta, pagos: n, sigue: falta ? diaEn(k, x.dia) : null, fin: falta ? diaEn(mesMas(k, n - 1), x.dia) : null };
-}
-/* Los pagos que vienen; si el banco ya avisa ese mismo cobro cada mes, no se cuenta dos veces. */
-function pagosDeuda(desde, hasta) {
-  const out = [], R = recurrentes();
-  for (const x of E.aj.deudas || []) {
-    if (R.some((r) => Math.abs(r.monto - x.cuota) <= Math.max(2, x.cuota * 0.01) && Math.abs(r.dia - x.dia) <= 4)) continue;
-    const d = deudaHoy(x);
-    for (let i = 0, f = d.sigue, falta = d.falta; i < d.pagos && f < hasta; i++, f = diaEn(mesMas(mesDe(f), 1), x.dia)) { const m = Math.min(x.cuota, falta); falta = redondo(falta - m); if (f >= desde) out.push({ deuda: x.id, nombre: x.n, cat: 'servicios', monto: m, f, van: d.pagos - i }); }
-  }
-  return out;
-}
-function bloqueDeudas() {
-  const D = (E.aj.deudas || []).map((x) => ({ ...x, ...deudaHoy(x) }));
-  if (!D.length) return '';
-  return `<div class="seccion"><h2>Préstamos</h2><button class="enlace" data-acc="nuevaDeuda">Agregar</button></div>
-    ${D.map((x) => { const pc = x.total ? Math.min(100, ((x.total - x.falta) / x.total) * 100) : 0; return `<button class="tarjeta compra-m" style="--c:var(--dato)" data-acc="editarDeuda" data-id="${esc(x.id)}"><span class="arriba"><span class="cat-ic">${ic('i-cartera')}</span><span><b>${esc(x.n)}</b><small>${x.falta ? `${fmt(x.cuota)} cada mes, el día ${x.dia}` : 'Terminaste de pagar'}</small></span></span>
-      <span class="tope" style="height:9px"><i style="width:${pc.toFixed(1)}%"></i></span><span class="abajo"><span>${x.falta ? `${x.pagos} ${x.pagos === 1 ? 'pago' : 'pagos'}, hasta ${esc(fMes(mesDe(x.fin)))}` : ''}</span><span>Faltan <b class="num">${fmt(x.falta)}</b></span></span></button>`; }).join('')}`;
-}
-function hojaDeuda(id) {
-  const x = (E.aj.deudas || []).find((y) => y.id === id);
-  abrirHoja(`${cabHoja(x ? x.n : 'Agregar préstamo')}
-    <label class="campo"><span>¿Qué es?</span><input id="deN" value="${esc(x ? x.n : '')}" placeholder="Ej. coche, préstamo del banco, mi hermana" maxlength="40" autocomplete="off"></label>
-    <label class="campo"><span>¿Cuánto debes hoy?</span><input id="deF" inputmode="decimal" value="${x ? deudaHoy(x).falta : ''}" placeholder="$0" autocomplete="off"></label>
-    <div class="dos"><label class="campo"><span>Pagas cada mes</span><input id="deC" inputmode="decimal" value="${x ? x.cuota : ''}" placeholder="$0" autocomplete="off"></label>
-      <label class="campo"><span>El día</span><input id="deD" inputmode="numeric" value="${x ? x.dia : ''}" placeholder="15" autocomplete="off"></label></div>
-    <p class="texto-3 peq">Cada mes se descuenta solo. Si das un pago extra, entra aquí y corrige cuánto debes.</p>
-    <button class="btn primario ancho" data-acc="guardarDeuda" data-id="${esc(id || '')}">Guardar</button>${x ? `<button class="btn ancho liso peligro" data-acc="borrarDeuda" data-id="${esc(id)}">Quitar</button>` : ''}`);
-}
 
 /* ── Recordatorios: avisa un día antes, aunque la app esté cerrada ──────── */
 const LLAVE_AVISOS = 'BL7hDOfjq_EeOdNCzmD6BwKsyceuEKc9TInvqGULy7Le38rFibFBGNwc1gxLH3ZszLqFCaoia3LZGVLIIeldtWA';
@@ -204,13 +167,4 @@ const ACC_EXTRAS = {
   catOriginal: () => { delete E.aj.catsN[E.edCt.id]; guardarAjustes(); preparar(); hojaCats(); repintar(); },
   // Lo que estaba en ella vuelve a la categoría que le había tocado sola.
   borrarCat: () => { const { id } = E.edCt; conDeshacer('Categoría quitada', () => { E.aj.cats = E.aj.cats.filter((x) => x.id !== id); delete E.aj.presupuestos[id]; for (const o of [E.aj.reglas]) for (const k of Object.keys(o)) if (o[k] === id) delete o[k]; for (const c of Object.values(E.aj.cambios)) if (c.cat === id) delete c.cat; for (const m of E.aj.manuales) if (m.cat === id) m.cat = 'otros'; }); },
-  nuevaDeuda: () => hojaDeuda(),
-  editarDeuda: (d) => hojaDeuda(d.id),
-  guardarDeuda: (d) => {
-    const n = $('#deN').value.trim(), falta = numero($('#deF').value), cuota = numero($('#deC').value), dia = Math.min(31, Math.max(1, parseInt($('#deD').value, 10) || 0));
-    if (!n || !(falta > 0) || !(cuota > 0) || !parseInt($('#deD').value, 10)) { avisar('Falta el nombre, cuánto debes, cuánto pagas o el día'); return; }
-    if (falta / cuota > 480) { avisar('Con ese pago tardarías más de 40 años: revisa las cantidades'); return; }
-    conDeshacer('Préstamo guardado', () => { const v = (E.aj.deudas || []).find((x) => x.id === d.id), x = { id: d.id || idNuevo(), n, falta, cuota, dia, al: iso(hoy()), total: Math.max(falta, v ? v.total : 0) }; E.aj.deudas = [...(E.aj.deudas || []).filter((y) => y.id !== x.id), x]; });
-  },
-  borrarDeuda: (d) => conDeshacer('Préstamo quitado', () => { E.aj.deudas = E.aj.deudas.filter((x) => x.id !== d.id); }),
 };

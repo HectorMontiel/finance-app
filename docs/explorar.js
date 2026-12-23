@@ -189,9 +189,9 @@ function hojaQuitar(tj) {
 
 /* ── A meses: cada mes por separado y cada compra con sus cuadros ───────── */
 function planMeses() {
-  const P = planesMsi(), D = bloqueDeudas(), DH = (E.aj.deudas || []).map((x) => deudaHoy(x)).filter((x) => x.falta), debe = DH.reduce((a, x) => a + x.falta, 0);
+  const P = planesMsi(), D = bloqueDeudas(), DH = creditos().filter((x) => x.falta && x.fin && !x.acabo), debe = DH.reduce((a, x) => a + x.falta, 0);
   if (!P.length && D) return `<div class="tarjeta ex-cima"><div class="ex-total"><small>Te falta pagar</small><b class="num" data-cuenta>${fmt(debe)}</b>${debe ? `<small>Terminas en ${esc(fMes(mesDe(DH.map((x) => x.fin).sort().pop())))}</small>` : ''}</div></div>${D}<button class="btn ancho" style="margin-top:12px" data-acc="nuevoMsi">Agregar una compra a meses</button>`;
-  if (!P.length) return `<div class="tarjeta">${vacio('i-calendario', 'No debes nada a meses', 'Si compraste algo a meses, abre ese movimiento y toca cuántos. Así no cuenta todo de golpe.')}<button class="btn primario ancho" data-acc="nuevoMsi">Agregar una compra a meses</button><button class="btn ancho" style="margin-top:8px" data-acc="nuevaDeuda">Agregar un préstamo</button></div>`;
+  if (!P.length) return `<div class="tarjeta">${vacio('i-calendario', 'No debes nada a meses', 'Si compraste algo a meses, abre ese movimiento y toca cuántos. Así no cuenta todo de golpe.')}<button class="btn primario ancho" data-acc="nuevoMsi">Agregar una compra a meses</button><button class="btn ancho" style="margin-top:8px" data-acc="nuevaDeuda">Agregar un crédito</button></div>`;
   const todas = [...E.movs, ...E.msiFut].filter((m) => m.msi), kH = mesDe(iso(hoy())), falta = P.reduce((a, p) => a + p.falta, debe), fin = [P[P.length - 1].fin, ...DH.map((x) => x.fin)].sort().pop(), porMes = {};
   for (const m of todas) if (mesDe(m.f) >= kH) crea(porMes, mesDe(m.f), []).push(m);
   const K = Object.keys(porMes).sort(), max = Math.max(1, ...K.map((k) => suma(porMes[k]))), sel = K.includes(E.msiMes) ? E.msiMes : K[0];
@@ -204,7 +204,7 @@ function planMeses() {
     ${P.map((p) => { const mm = todas.filter((m) => m.msi.base === p.id).sort((a, b) => a.msi.i - b.msi.i), c = (CATS[p.cat] || CATS.otros).c; return `<button class="tarjeta compra-m" style="--c:${c}" data-acc="detalle" data-id="${esc(p.id)}"><span class="arriba"><span class="cat-ic">${ic('c-' + p.cat)}</span><span><b>${esc(p.nombre)}</b><small>${fmt(p.total)} en ${p.n} pagos de ${fmt2(p.cuota)}</small></span></span>
       <span class="cuadros" style="--n:${Math.min(12, p.n)}">${mm.map((m) => `<i class="${m.f <= iso(hoy()) ? 'ya' : m.msi.i === p.van + 1 ? 'sigue' : ''}"><em>${MESES[+m.f.slice(5, 7) - 1]}</em></i>`).join('')}</span>
       <span class="abajo"><span>Van ${p.van} de ${p.n}</span><span>Faltan <b class="num">${fmt(p.falta)}</b></span></span></button>`; }).join('')}
-    ${D || '<button class="btn ancho" style="margin-top:12px" data-acc="nuevaDeuda">Agregar un préstamo</button>'}`;
+    ${D || '<button class="btn ancho" style="margin-top:12px" data-acc="nuevaDeuda">Agregar un crédito</button>'}`;
 }
 
 /* ── Jalar hacia abajo para actualizar ──────────────────────────────────── */

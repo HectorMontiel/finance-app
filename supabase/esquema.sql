@@ -171,6 +171,8 @@ create policy "avisos propios" on public.avisos for select to authenticated usin
 
 -- Tarjetas de otros bancos que mencionan sus correos: {"3579": {"banco":"bbva","tipo":"credito","n":"Azul"}}
 alter table public.perfiles add column if not exists tarjetas_banco jsonb not null default '{}'::jsonb;
+-- Créditos (auto, casa, personales…) vistos en el correo. Vacío = todavía no se buscan.
+alter table public.perfiles add column if not exists creditos jsonb;
 
 /* Guarda un movimiento o lo une con el mismo pago que ya llegó por otra vía.
    Vías (extra.fuentes): W Apple Pay al pagar, V notificación de Wallet, N notificación del banco, C correo.
