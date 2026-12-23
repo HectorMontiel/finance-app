@@ -2,6 +2,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { CORS, json } from "../_comun/finanzas.ts";
 import { bancoDe, leerTelefono } from "../_comun/telefono.ts";
+import { altaTarjeta } from "../_comun/alta.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const VIAS = ["apple_pay", "wallet", "santander", "bbva", "banamex", "banco"];
@@ -31,6 +32,7 @@ Deno.serve(async (req) => {
       const { data, error } = await sb.rpc("guardar_movimiento", { uid, x: r.mov, fuente: r.fuente });
       if (error) throw new Error(error.message);
       resultado = data.estado; mov_id = data.id;
+      if (r.ficha && r.mov.tj) await altaTarjeta(sb, uid, r.mov.tj, r.ficha);
       if (resultado === "nuevo" && r.mov.tipo === "compra" && !r.mov.extra?.revisar) // la IA lo ve en la pasada nocturna
         await sb.from("diccionario").upsert({ clave: r.mov.clave, cat: r.mov.cat_auto, fuente: "regla", ejemplo: r.mov.c }, { onConflict: "clave", ignoreDuplicates: true });
     } else if (r.estado === "rechazado") {

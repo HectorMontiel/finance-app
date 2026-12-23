@@ -7,13 +7,15 @@ const RESULTADOS = { nuevo: 'pago guardado', junto: 'mismo pago, no se repitió'
 const fuentesDe = (m) => (m.manual ? '' : [...String((m.extra && m.extra.fuentes) || 'C')].map((x) => FUENTES[x]).filter(Boolean).join(', '));
 
 async function cargarConexion() {
-  const [e, a, p] = await Promise.all([
+  const [e, a, p, l] = await Promise.all([
     sb.from('enlaces').select('clave,ultimo').maybeSingle(),
     sb.from('avisos').select('id,creado,via,resultado,texto').order('creado', { ascending: false }).limit(8),
     sb.from('avisos').select('id').eq('via', 'apple_pay').neq('resultado', 'prueba').limit(1),
+    sb.from('avisos').select('id').neq('via', 'apple_pay').limit(1),
   ]);
   if (e.error || a.error || p.error) throw new Error('No se pudo revisar la conexión.');
-  E.con = { clave: e.data && e.data.clave, ultimo: e.data && e.data.ultimo, avisos: a.data || [], pago: p.data.length > 0 };
+  E.con = { clave: e.data && e.data.clave, ultimo: e.data && e.data.ultimo, avisos: a.data || [], pago: p.data.length > 0, linea: !!(l.data && l.data.length), tocar: !!(e.data && e.data.ultimo) };
+  if (E.con.linea && !E.lineaLista) { E.lineaLista = true; repintar(); }
   if (E.con.ultimo && !E.telListo) { E.telListo = true; E.telUltimo = E.con.ultimo; repintar(); } // quita el aviso de Inicio
 }
 const enlaceTel = () => `${SUPA_URL}/functions/v1/avisos?k=${E.con.clave}`;
@@ -46,7 +48,7 @@ function abrirHojaIgual() { $('#hoja').innerHTML = `<div class="asa"></div>${hoj
 function estadoConexion() {
   const A = E.con.avisos;
   if (!A.length) return `<div class="con-estado"><i></i><span><b>Todavía no llega nada</b><small>Aquí dirá «Conectado» cuando quede listo.</small></span></div>`;
-  return `<div class="con-estado ok"><i></i><span><b>${E.con.pago ? 'Funcionando' : 'Listo, atajo conectado'}</b><small>${E.con.pago ? `Último aviso ${haceCuanto(A[0].creado)}` : 'Sólo falta tu próximo pago con Apple Pay: aparecerá solo.'}</small></span></div>
+  return `<div class="con-estado ok"><i></i><span><b>${A.some((a) => a.resultado !== 'prueba') ? 'Funcionando' : 'Tu iPhone ya se comunica'}</b><small>Último aviso ${haceCuanto(A[0].creado)}</small></span></div>
     <details class="con-lista"><summary>Lo último que llegó</summary>${A.map((a) => `<div><span>${esc(VIAS[a.via] || 'Aviso')}${a.texto ? `<small>${esc(a.texto)}</small>` : ''}</span><b class="${a.resultado === 'sin_entender' ? 'mal' : ''}">${esc(RESULTADOS[a.resultado] || a.resultado)}</b><small>${haceCuanto(a.creado)}</small></div>`).join('')}</details>`;
 }
 
@@ -57,17 +59,18 @@ const instalar = (que, txt, clase = 'primario') => {
 };
 
 function hojaConectarHtml() {
-  return `${cabHoja('Conectar Apple Pay')}
-    <div id="conEstado">${estadoConexion()}</div>
-    ${E.con.avisos.length ? (E.con.pago ? '' : '<p class="texto-2 peq" style="margin:0 2px 18px">Revisa una sola vez que quedó encendido: app Atajos (o «Shortcuts») → <b>Automatización</b> → la de Wallet. Si está apagada, tus pagos no llegan.</p>') : `${instalar('', 'Instalar en mi iPhone')}
-    <p class="texto-2 peq" style="margin:12px 2px 18px">Se abre Safari con el atajo ya armado. Pega cuando te lo pida (tu enlace se copia solo), enciéndelo y listo. Después cada pago entra solo, con su tarjeta y su categoría, y sin repetirse.</p>`}
-    <details class="tarjeta" style="margin-bottom:12px"><summary style="cursor:pointer"><b>Opcional: compras en línea</b></summary>
-      <p class="texto-2 peq">Apple no avisa al atajo cuando pagas dentro de una app o página. Con iOS 27 o más nuevo, este segundo atajo lee las notificaciones de BBVA, Banamex y Santander para cubrirlas.</p>
-      ${instalar('?a=avisos', 'Instalar atajo de avisos', '')}
-      <p class="texto-3 peq">Los mensajes que dicen «código» se quedan en tu teléfono. El iPhone puede saltarse alguna notificación.</p></details>
+  // Son dos atajos porque Apple sólo avisa al primero cuando acercas el teléfono; lo demás se lee de la notificación.
+  const paso = (listo, t, txt, boton) => `<div class="tarjeta con-paso ${listo ? 'ya' : ''}"><div><i>${listo ? ic('i-check') : ''}</i><span><b>${t}</b><small>${txt}</small></span></div>${listo ? '' : boton}</div>`;
+  const tocar = E.con.avisos.length > 0 && (E.con.pago || !E.con.linea || E.con.avisos.some((a) => a.via === 'apple_pay'));
+  return `${cabHoja('Conectar tu iPhone')}
+    ${paso(tocar, 'Cuando acercas el teléfono', tocar ? 'Conectado' : 'Pagos con Apple Pay en tiendas', instalar('', 'Instalar'))}
+    ${paso(E.con.linea, 'Compras en línea y otros cobros', E.con.linea ? 'Conectado' : 'Lee las notificaciones de Wallet, Banamex, BBVA y Santander', instalar('?a=avisos', 'Instalar', tocar ? 'primario' : ''))}
+    <p class="texto-3 peq" style="margin:4px 2px 14px">Una tarjeta nueva se agrega sola con su primer cobro, y busco sus beneficios. Los mensajes que dicen «código» se quedan en tu teléfono. Las compras en línea piden iOS 27 o más nuevo.</p>
+    ${E.con.avisos.length ? `<div id="conEstado">${estadoConexion()}</div>` : '<div id="conEstado"></div>'}
+    ${E.con.avisos.length && !(E.con.pago && E.con.linea) ? '<p class="texto-2 peq" style="margin:0 2px 18px">Si un cobro no entra: app Atajos (o «Shortcuts») → <b>Automatización</b> → abre cada una y revisa que esté encendida.</p>' : ''}
     <details><summary class="texto-2 peq" style="cursor:pointer;padding:6px 2px">Tengo un problema</summary>
       <p class="texto-2 peq"><b>No se abrió Safari:</b> ábrelo tú y entra a <b>${location.host + new URL('instalar.html', location.href).pathname}</b></p>
-      ${E.con.avisos.length ? instalar('', 'Volver a instalar', '') + '<div style="height:10px"></div>' : ''}
+      ${E.con.avisos.length ? instalar('', 'Volver a instalar el primero', '') + '<div style="height:10px"></div>' + instalar('?a=avisos', 'Volver a instalar el de compras en línea', '') + '<div style="height:10px"></div>' : ''}
       <button class="btn ancho" data-acc="copiarEnlaceTel">Copiar mi enlace otra vez</button>
       <p class="texto-3 peq" style="margin-top:12px">Tu enlace es personal y sólo permite agregar pagos, no verlos. Si alguien más lo tuvo, crea otro y vuelve a instalar.</p>
       <button class="btn ancho" data-acc="renovarEnlace">Crear un enlace nuevo</button></details>`;

@@ -448,3 +448,85 @@ do $$ declare fn text; begin
     execute 'grant execute on function public.' || fn || ' to authenticated';
   end loop;
 end $$;
+
+/* ═══ v18: más formas de entrar e importar archivos ══════════════════════ */
+-- «uid»: el pase es para vincular Google a una cuenta que ya está abierta, no para entrar.
+alter table public.pareos add column if not exists uid uuid references auth.users on delete cascade;
+
+-- Movimientos de un archivo del banco. Lo que ya estaba (misma cantidad, mismo sentido y fecha
+-- cercana) no se repite; cada movimiento guardado sólo puede «gastar» una fila del archivo.
+create index if not exists movimientos_user_monto on public.movimientos (user_id, m, f);
+create or replace function public.importar_movimientos(uid uuid, filas jsonb, lote text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare r record; q text; faltan jsonb := '{}'; nuevos int := 0; rep int := 0;
+begin
+  perform pg_advisory_xact_lock(hashtextextended(uid::text, 13));
+  if (select count(*) from public.movimientos where user_id = uid and fmt = 'X') + jsonb_array_length(filas) > 20000 then
+    raise exception 'Llegaste al máximo de 20,000 movimientos importados';
+  end if;
+  drop table if exists pg_temp.usados;
+  create temp table usados (id text primary key) on commit drop;
+  for paso in 1..2 loop  -- primero los del mismo día; luego hasta 3 días de diferencia (fecha de cargo)
+    for r in select (n - 1)::int i, x from jsonb_array_elements(filas) with ordinality t(x, n)
+             where paso = 1 or faltan ? (n - 1)::text order by n loop
+      select m.id into q from public.movimientos m
+        where m.user_id = uid and m.m = (r.x->>'m')::numeric and (m.tipo = 'deposito') = (r.x->>'tipo' = 'deposito')
+          and abs(m.f - (r.x->>'f')::date) <= case paso when 1 then 0 else 3 end
+          and coalesce(m.extra->>'lote', '') <> lote and not exists (select 1 from pg_temp.usados z where z.id = m.id)
+          and (nullif(r.x->>'tj', '') is null or m.tj is null or m.tj !~ '^\d{3,4}$' or right(m.tj, 3) = right(r.x->>'tj', 3))
+        order by abs(m.f - (r.x->>'f')::date), (m.clave = r.x->>'clave') desc, m.id limit 1;
+      if q is not null then
+        insert into pg_temp.usados values (q); rep := rep + 1;
+      elsif paso = 1 then
+        faltan := faltan || jsonb_build_object(r.i::text, 1);
+      else
+        insert into public.movimientos (user_id, id, f, h, m, tipo, c, tj, clave, cat_auto, fmt, extra)
+        values (uid, 'x' || lote || r.i, (r.x->>'f')::date, nullif(r.x->>'h', ''), (r.x->>'m')::numeric, r.x->>'tipo', r.x->>'c',
+                nullif(r.x->>'tj', ''), r.x->>'clave', r.x->>'cat_auto', 'X', jsonb_build_object('fuentes', 'X', 'lote', lote));
+        nuevos := nuevos + 1;
+      end if;
+    end loop;
+  end loop;
+  return jsonb_build_object('nuevos', nuevos, 'repetidos', rep, 'lote', lote);
+end $$;
+
+-- Deshacer sólo quita lo que ese archivo agregó y ningún otro aviso ha confirmado después.
+create or replace function public.deshacer_importacion(uid uuid, xlote text) returns int
+language sql security definer set search_path = '' as $$
+  with b as (delete from public.movimientos where user_id = uid and fmt = 'X' and extra->>'lote' = xlote and extra->>'fuentes' = 'X' returning 1)
+  select count(*)::int from b $$;
+
+-- Cuentas que nadie terminó de crear: sin llave, sin haber entrado o sin un solo movimiento.
+create or replace function public.limpiar_cuentas_sin_terminar() returns int
+language sql security definer set search_path = '' as $$
+  with b as (delete from auth.users u where u.created_at < now() - interval '1 day'
+    and (u.last_sign_in_at is null or (u.email like '%@cuenta.invalid' and not exists (select 1 from auth.webauthn_credentials w where w.user_id = u.id)))
+    and not exists (select 1 from public.movimientos m where m.user_id = u.id)
+    and not exists (select 1 from public.tokens t where t.user_id = u.id)
+    and not exists (select 1 from public.enlaces e where e.user_id = u.id)
+    and not exists (select 1 from public.perfiles p where p.user_id = u.id and p.ajustes <> '{}'::jsonb)
+    returning 1)
+  select count(*)::int from b $$;
+revoke all on function public.importar_movimientos(uuid, jsonb, text), public.deshacer_importacion(uuid, text), public.limpiar_cuentas_sin_terminar() from public, anon, authenticated;
+grant execute on function public.importar_movimientos(uuid, jsonb, text), public.deshacer_importacion(uuid, text), public.limpiar_cuentas_sin_terminar() to service_role;
+select cron.schedule('limpiar-cuentas-finanzas', '41 9 * * *', 'select public.limpiar_cuentas_sin_terminar()');
+
+/* ═══ v18: beneficios de cada tarjeta, investigados solos ════════════════ */
+-- Uno por producto (no por persona): sólo se guarda lo que una página pública confirma.
+create table if not exists public.beneficios (
+  prod text primary key,                 -- «banamex|joy»
+  banco text not null, nombre text not null,
+  tasas jsonb not null default '{}'::jsonb,   -- {giro: %} comprobado
+  tope numeric, promos jsonb not null default '[]'::jsonb, ventajas jsonb not null default '[]'::jsonb,
+  sin_cashback boolean not null default false,
+  fuentes jsonb not null default '[]'::jsonb,
+  estado text not null default 'nuevo',  -- nuevo, buscando, listo, sin_datos
+  visto timestamptz, intento timestamptz, creado timestamptz not null default now()
+);
+alter table public.beneficios enable row level security;
+revoke all on public.beneficios from anon, authenticated;
+grant select on public.beneficios to authenticated;
+drop policy if exists "beneficios legibles" on public.beneficios;
+create policy "beneficios legibles" on public.beneficios for select to authenticated using (true);
+-- Cada hora revisa a lo más un producto con más de una semana (copia la llamada del cron de sincronizar, que lleva la clave).
+select cron.schedule('beneficios-finanzas', '37 * * * *', replace((select command from cron.job where jobname = 'sincronizar-finanzas'), '/sincronizar', '/beneficios'));

@@ -178,7 +178,7 @@ export function esDuplicado(x: Mov, p: Mov): boolean {
 export function normComercio(c: string): string {
   const orig = String(c || "").toUpperCase();
   let s = orig.replace(/\s*\*{2,}\d+$/, "");
-  s = s.replace(/^(MERCADO ?PAGO|MERPAGO|MP|CLIP ?MX|BPK|CONEKTA|NMX|SQ|STR|LKL|SYSPAGO|PAYPAL|DLO|DL|OPLINEA|ABTS|ZETTLE|SP|IZ|EB|SR|PAYU|OPENPAY|GOFNDME|SIPAY|NETPAY|BZPAY|LUPAY|RESTS?)\s*\*\s*/, "");
+  s = s.replace(/^(PAYMNTZ|SC|MERCADO ?PAGO|MERPAGO|MP|CLIP ?MX|BPK|CONEKTA|NMX|SQ|STR|LKL|SYSPAGO|PAYPAL|DLO|DL|OPLINEA|ABTS|ZETTLE|SP|IZ|EB|SR|PAYU|OPENPAY|GOFNDME|SIPAY|NETPAY|BZPAY|LUPAY|RESTS?)\s*\*\s*/, "");
   s = s.replace(/^M\.N\.\s+/, "").replace(/[#*]/g, " ").replace(/\b\d+\b/g, " ").replace(/\s+/g, " ").trim();
   return s || orig;
 }

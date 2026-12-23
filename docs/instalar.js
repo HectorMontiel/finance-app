@@ -15,7 +15,7 @@
   $('titulo').textContent = nuevo ? 'Instala, enciende y prueba' : 'Instala, conecta y prueba';
   $('pasos').innerHTML = paso('Instala', 'Toca <b>Descargar</b> y luego el archivo en la flecha ↓ de Safari. La app Atajos (o «Shortcuts») te pide tu enlace: <b>pégalo</b> y toca <b>Agregar atajo</b>.', boton(archivo, 'Descargar atajo', 'primario'))
     + (nuevo
-      ? paso('Enciéndelo', `En Atajos toca <b>Automatización</b>, abre ${avisos ? 'la de cada banco que uses' : 'la de Wallet'} y enciende el interruptor.`, dibujo(avisos ? 'Notificación de tu banco' : 'Wallet', '<i class="palanca"></i>') + boton('shortcuts://', 'Abrir Atajos'))
+      ? paso('Enciéndelo', `En Atajos toca <b>Automatización</b>, abre ${avisos ? 'la de Wallet y la de cada banco que uses,' : 'la de Wallet'} y enciende el interruptor.`, dibujo(avisos ? 'Notificación de tu banco' : 'Wallet', '<i class="palanca"></i>') + boton('shortcuts://', 'Abrir Atajos'))
       : paso('Conéctalo a tus pagos', 'En Atajos toca <b>Automatización</b> → <b>+</b> → <b>Transacción</b>. Deja todas tus tarjetas, elige <b>Ejecutar inmediatamente</b>, toca Siguiente y escoge <b>Mis Finanzas</b>.', dibujo('Ejecutar inmediatamente', '<b>✓</b>') + boton('shortcuts://', 'Abrir Atajos')))
     + probar;
   $('nota').textContent = '¿Se borró lo copiado? Vuelve a Mis Finanzas y toca otra vez «Instalar en mi iPhone».';

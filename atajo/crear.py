@@ -10,6 +10,7 @@ import json
 import plistlib
 import re
 import subprocess
+import sys
 import struct
 import urllib.request
 import uuid
@@ -22,7 +23,9 @@ AVISO = {"Type": "TriggerOutput", "TriggerIdentifier": "WFNotificationTrigger"}
 # Identificadores publicados por cada banco (apple-app-site-association)
 APPS = [("BBVA México", "com.bancomer.bbva.bancomermovil", "ZDDN98SXY5"),
         ("Banamex", "com.citibanamex.iphoneprod", "H984KB2LA3"),
-        ("Santander", "com.isban.santander.mx.supermovil", "6H5W63H9H3")]
+        ("Santander", "com.isban.santander.mx.supermovil", "6H5W63H9H3"),
+        # Wallet avisa de cualquier tarjeta de Apple Pay, también en línea. Las apps de Apple no llevan equipo.
+        ("Wallet", "com.apple.Passbook", "0000000000")]
 
 
 def ident(n):
@@ -114,6 +117,8 @@ def vence(s):
 if __name__ == "__main__":
     DESTINO.mkdir(exist_ok=True)
     for nombre, w in (("Mis Finanzas", apple_pay()), ("Mis Finanzas avisos", avisos())):
+        if len(sys.argv) > 1 and sys.argv[1] != nombre:  # python atajo/crear.py "Mis Finanzas avisos"
+            continue
         s = firmar(w)
         (DESTINO / f"{nombre}.shortcut").write_bytes(s)
         print(nombre, len(s), "bytes ·", vence(s))

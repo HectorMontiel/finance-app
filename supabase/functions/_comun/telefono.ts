@@ -2,8 +2,9 @@
 import { PATRONES } from "./reglas.ts";
 import { leerGeneral } from "./general.ts";
 import { categorizarRegla, claveDe, type Mov } from "./finanzas.ts";
+import { type Ficha, fichaDe, otroBancoDe } from "./tarjetas.ts";
 
-export type Leido = { estado: "prueba" | "ignorado" | "sin_entender" } | { estado: "rechazado"; m: number; banco: string } | { estado: "mov"; mov: Mov; fuente: "W" | "V" | "N" };
+export type Leido = { estado: "prueba" | "ignorado" | "sin_entender" } | { estado: "rechazado"; m: number; banco: string } | { estado: "mov"; mov: Mov; fuente: "W" | "V" | "N"; ficha?: Ficha };
 
 const sinAcento = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const DINERO = /(MXN|USD|EUR|US\$|MX\$|\$|€)\s*(\d[\d.,]*)|(\d[\d.,]*[.,]\d{2})\s*(MXN|USD|EUR|pesos|€)?/i;
@@ -35,6 +36,9 @@ const PAGO_TARJETA = /pago (?:a|de) (?:tu|la) tarjeta|(?:recibimos|recibi[oó]|s
 const GASTO = /compra|cargo|consumo|pagaste|compraste|retir|cobro|domicilia|pago (?:realizad|aprobad|exitos|en |por )/i;
 const TRANSF = /transfer|spei|dep[oó]sito|abono|recibiste|enviaste/i;
 const EN = /(?:\$\s*[\d,.]+\s*(?:MXN|M\.?N\.?|pesos)?|compra|cargo|consumo|pago|compraste|pagaste)\s+(?:en|a)\s+(?!tu |la |\d+ meses|meses)(.{2,60}?)(?=\s+(?:con|el|a las|desde|por|de tu|usando|tarjeta|terminaci|autoriz|fue|se |ha )|[.,;](?:\s|$)|\n|\s*\$|$)/i;
+// «Retiro/Compra COMERCIO - JOY BANAMEX ADICIONAL 731 monto $ 50.00 el 23/12/26 03:44:53 AM. Auto. 272846»
+const BANAMEX = /(retiro\/compra|compra|retiro|cargo)\s+(.{2,70}?)\s+-\s+([a-záéíóúñ0-9 .\/]{2,45}?)\s*[*•]*\s*(\d{3,4})\s+(?:por )?monto\s*(?:de )?\$\s*([\d,]+(?:\.\d{2})?)(?:\s+el\s+(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])?)?)?/i;
+const SOLO_MONTO = /^(?:MXN|USD|EUR|MX\$|US\$|\$|€)\s*[\d.,]+(?:\s*(?:MXN|USD|EUR))?$/i;
 const TJ = new RegExp(PATRONES.G_TJ, "iu");
 
 export function leerTelefono(cuerpo: Record<string, unknown>, via: string, ahora: Date, id: string): Leido {
@@ -45,7 +49,7 @@ export function leerTelefono(cuerpo: Record<string, unknown>, via: string, ahora
   const f = mx.slice(0, 10), h = mx.slice(11, 16);
   const armar = (m: number, com: string, tarjeta: string, fuente: "W" | "V", moneda?: string): Leido => {
     const extra: Record<string, string> = {};
-    const cartera = tarjeta.replace(/\s+/g, " ").trim().slice(0, 40), banco = bancoDe(tarjeta), tj = tarjeta.match(TJ);
+    const cartera = tarjeta.replace(/\s+/g, " ").trim().slice(0, 40), banco = bancoDe(tarjeta) || otroBancoDe(tarjeta), tj = tarjeta.match(TJ);
     if (cartera) extra.cartera = cartera;
     if (banco) extra.banco = banco;
     if (moneda) extra.moneda = moneda;
@@ -75,16 +79,32 @@ export function leerTelefono(cuerpo: Record<string, unknown>, via: string, ahora
   const d = dinero(todo);
   if (!d || !(d.v > 0)) return { estado: "ignorado" };
 
-  if (via === "wallet") {
+  // Aviso de Wallet: tarjeta, comercio y monto, cada uno en su renglón. Llega igual para cualquier banco.
+  const renglones = [...new Set(todo.split("\n").map((x) => x.trim()).filter(Boolean))];
+  const deWallet = renglones.length >= 2 && renglones.length <= 4 && renglones.some((x) => SOLO_MONTO.test(x)) && renglones.every((x) => x.length <= 50) && !PROMO.test(todo) && !GASTO.test(todo) && !TRANSF.test(todo);
+  if (via === "wallet" || deWallet) {
     if (/reembolso|devoluci|refund|pedido|order|recibiste|env[ií]o/i.test(todo)) return { estado: "ignorado" };
     if (RECHAZO.test(todo)) return { estado: "rechazado", m: d.v, banco: bancoDe(todo) || "" };
     const partes = todo.split(/\n|\s[·|]\s/).map((x) => x.replace(d.txt, "").trim()).filter((x) => /[a-z]/i.test(x));
-    const t = partes.find((x) => bancoDe(x) || TJ.test(x)) || (partes.length > 1 ? partes[0] : "");
+    const t = partes.find((x) => bancoDe(x) || otroBancoDe(x) || TJ.test(x)) || (partes.length > 1 ? partes[0] : "");
     return armar(d.v, partes.find((x) => x !== t) || "", t, "V", d.moneda);
   }
 
   const banco = ["santander", "bbva", "banamex"].includes(via) ? via : bancoDe(todo);
   if (RECHAZO.test(todo)) return GASTO.test(todo) ? { estado: "rechazado", m: d.v, banco: banco || "" } : { estado: "ignorado" };
+  const b = todo.replace(/\s+/g, " ").match(BANAMEX);
+  if (b && (banco === "banamex" || !banco)) {
+    const v = Math.round(parseFloat(b[5].replace(/,/g, "")) * 100) / 100, dd = (x: string) => x.padStart(2, "0");
+    if (!(v > 0)) return { estado: "ignorado" };
+    let ff = b[6] ? `20${b[8].slice(-2)}-${dd(b[7])}-${dd(b[6])}` : f, hh = h;
+    if (b[6] && (isNaN(Date.parse(ff)) || Math.abs(Date.parse(ff) - Date.parse(f)) > 400 * 864e5)) ff = f;
+    else if (b[9]) hh = `${dd(String(b[11] ? (+b[9] % 12) + (/p/i.test(b[11]) ? 12 : 0) : +b[9]))}:${b[10]}`;
+    const cajero = /cajero|\batm\b|disposici/i.test(b[2]) || b[1].toLowerCase() === "retiro", ficha = fichaDe("banamex", b[3]);
+    const mov: Mov = { id, f: ff, h: hh, m: v, tipo: cajero ? "retiro" : "compra", c: cajero ? "RETIRO EN CAJERO" : limpia(b[2]), tj: b[4], fmt: "N", extra: { banco: "banamex" } };
+    mov.cat_auto = categorizarRegla(mov.c, mov.tipo);
+    mov.clave = claveDe(mov);
+    return { estado: "mov", mov, fuente: "N", ficha };
+  }
   const conTarjeta = TJ.test(todo);
   if ((PROMO.test(todo) && !conTarjeta) || PAGO_TARJETA.test(todo) || !GASTO.test(todo)) return { estado: "ignorado" };
   // Transferencias y depósitos ya llegan por correo; aquí sólo interesan compras y retiros.
@@ -103,5 +123,8 @@ export function leerTelefono(cuerpo: Record<string, unknown>, via: string, ahora
   const mov: Mov = { id, f, h, m: g.m, tipo: retiro ? "retiro" : "compra", c: lugar || "COMERCIO SIN NOMBRE", tj: g.tj || undefined, fmt: "N", extra };
   mov.cat_auto = categorizarRegla(mov.c, mov.tipo);
   mov.clave = claveDe(mov);
-  return { estado: "mov", mov, fuente: "N" };
+  // Si el aviso nombra la tarjeta, se da de alta sola con su nombre.
+  const nom = plano.match(/tarjeta (?:de (?:cr[eé]dito|d[eé]bito) )?([a-záéíóúñ ]{3,30}?)\s*(?:terminaci[oó]n|terminada en|\*|•|\d{4})/i)?.[1] || "";
+  const ficha = banco && /^\d{3,4}$/.test(mov.tj || "") ? fichaDe(banco, `${/d[eé]bito/i.test(plano) ? "DEBITO " : ""}${nom.replace(/\b(con|en|tu|su|terminaci[oó]n)\b.*/i, "")}`) : undefined;
+  return { estado: "mov", mov, fuente: "N", ficha };
 }

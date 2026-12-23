@@ -725,3 +725,11 @@ button.salida:active { background: var(--sup-2); }
 .salida { margin-top: 12px; }
 .salida + .salida { margin-top: 8px; }
 .llamado b { color: var(--texto); }
+
+/* v18: entrar e importar */
+.num-pase { display: block; font: 750 44px/1 "Funnel Display", sans-serif; letter-spacing: .04em; margin-top: 12px; } .num-pase.grande { font-size: 84px; margin: 6px 0 20px; }
+.g-ic { display: grid; place-items: center; width: 22px; } .solo-lector { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.imp-res { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .imp-res div { background: var(--sup-3); border-radius: 16px; padding: 14px; } .imp-res b { display: block; font: 700 28px/1.1 "Funnel Display", sans-serif; } .imp-res span { color: var(--texto-2); font-size: 14px; }
+label.btn { cursor: pointer; } label.btn:has(+ input:focus-visible) { outline: 3px solid var(--dato); outline-offset: 2px; }
+.benef > div { display: flex; gap: 12px; align-items: flex-start; padding: 9px 0; } .benef > div + div { border-top: 1px solid var(--linea, var(--sup-3)); } .benef svg { width: 20px; height: 20px; flex: none; margin-top: 2px; color: var(--dato); } .benef b { color: var(--bien); min-width: 44px; } .benef small { display: block; color: var(--texto-3); } .benef > p { margin: 10px 0 0; } .benef a { color: inherit; }
+.con-paso { margin-bottom: 10px; } .con-paso > div { display: flex; gap: 12px; align-items: center; } .con-paso i { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--texto-3); flex: none; display: grid; place-items: center; box-sizing: border-box; } .con-paso.ya i { background: var(--bien); border-color: var(--bien); color: #fff; } .con-paso i svg { width: 15px; height: 15px; } .con-paso small { display: block; color: var(--texto-2); } .con-paso .btn { margin-top: 14px; }

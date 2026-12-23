@@ -33,7 +33,8 @@ function crearDemo() {
   if (h.getDate() > 1) pon('Renta', 'servicios', 'renta y hogar', 4200, mesDe(iso(h)) + '-01', '7788', true);
   M.reverse();
   E.dicc = D; E.datos = { movs: M, generado: E.perfil.ultima_sync };
-  E.telUltimo = E.perfil.ultima_sync; E.telListo = true;
+  E.telUltimo = E.perfil.ultima_sync; E.telListo = E.lineaLista = true;
+  E.benef = { 'bbva|azul': { prod: 'bbva|azul', estado: 'listo', visto: new Date(Date.now() - 2 * 864e5).toISOString(), tasas: {}, promos: [{ texto: 'Ejemplo: 2x1 en cine los miércoles', giro: 'cine', tasa: null, hasta: null }], ventajas: ['Ejemplo: sin anualidad'], fuentes: [], sin_cashback: true } };
   cargarAjustes(E.perfil.ajustes);
   E.aj.metas = [{ id: 'a1', n: 'Viaje a la playa', monto: 6000, partes: 8, desde: pagosEntre(iso(sumaDias(h, -45)), iso(h))[0] }];
   const g = (pagado_por, concepto, monto, dias, tipo = 'gasto') => ({ id: `x${dias}`, grupo_id: 'g1', tipo, pagado_por, autor: pagado_por === 'yo' ? 'demo' : null, f: iso(sumaDias(h, -dias)), monto, concepto, partes: tipo === 'pago' ? { yo: monto } : { yo: monto / 2, dani: monto / 2 }, mov_id: null });

@@ -21,8 +21,13 @@ const PRODUCTOS = {
   hsbc2now: { n: '2Now', banco: 'HSBC', tipo: 'Crédito', color: 'grafito', tasas: { todo: 2 }, visto: '2026',
     nota: 'Las fuentes no coinciden en el tope mensual: confírmalo con el banco.' },
   rappi: { n: 'RappiCard', banco: 'Rappi', tipo: 'Crédito', color: 'noche', tasas: { todo: 1 }, visto: '2026', nota: '3 % en compras dentro de la app de Rappi.' },
+  nueva: { n: 'Tarjeta', banco: '', tipo: 'Crédito', color: 'mar', de: '', tasas: {}, nota: 'Sus beneficios se buscan solos.' },
   otra: { n: 'Otra tarjeta', banco: 'Otro banco', tipo: 'Crédito', color: 'mar', tasas: {}, nota: 'Los porcentajes los pusiste tú.' },
 };
+/* Con qué nombre se investiga cada producto. */
+const BUSCA = { likeu: ['santander', 'LikeU'], debito: ['santander', 'Débito LikeU'], puntos: ['santander', 'Unique Rewards'], joy: ['banamex', 'Joy'], bbvaazul: ['bbva', 'Azul'], hsbc2now: ['hsbc', '2Now'], rappi: ['rappi', 'RappiCard'] };
+const BANCOS_N = { santander: 'Santander', banamex: 'Banamex', bbva: 'BBVA', nu: 'Nu', hsbc: 'HSBC', banorte: 'Banorte', scotiabank: 'Scotiabank', amex: 'American Express', inbursa: 'Inbursa', hey: 'Hey Banco', stori: 'Stori', klar: 'Klar', plata: 'Plata', rappi: 'Rappi', mercadopago: 'Mercado Pago', invex: 'INVEX', uala: 'Ualá', afirme: 'Afirme', banregio: 'Banregio', didi: 'DiDi', liverpool: 'Liverpool', falabella: 'Falabella' };
+const claveProd = (b, n) => `${b}|${n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`;
 const COLORES = { rojo: 'Rojo', vino: 'Vino', noche: 'Noche', grafito: 'Grafito', mar: 'Mar', bosque: 'Bosque', plata: 'Plata' };
 
 /* Giros: cómo clasifica un banco la compra, y qué categoría nuestra le toca. */
@@ -71,8 +76,11 @@ function productoDe(tj) {
   const ficha = ((E.perfil && E.perfil.tarjetas_banco) || {})[tj];
   const banco = (ficha && ficha.banco) || (ms.find((m) => m.extra && m.extra.banco) || { extra: {} }).extra.banco;
   const deSantander = ms.some((m) => !m.manual && (!m.extra || !m.extra.banco) && String((m.extra && m.extra.fuentes) || 'C').includes('C'));
-  if (!deSantander && banco === 'banamex') return ficha && ficha.tipo === 'debito' ? 'banamex' : 'joy';
-  if (!deSantander && banco === 'bbva') return ficha && ficha.tipo === 'debito' ? 'bbva' : 'bbvaazul';
+  // El nombre que da el aviso manda: «Joy», «Azul»… Uno que no conozco es una tarjeta nueva, no se confunde con otra.
+  const propio = ficha && ficha.n && !['Crédito', 'Débito'].includes(ficha.n) ? ficha.n : '';
+  if (!deSantander && banco === 'banamex') return ficha && ficha.tipo === 'debito' ? 'banamex' : propio && propio !== 'Joy' ? 'nueva' : 'joy';
+  if (!deSantander && banco === 'bbva') return ficha && ficha.tipo === 'debito' ? 'bbva' : propio && propio !== 'Azul' ? 'nueva' : 'bbvaazul';
+  if (!deSantander && banco && banco !== 'santander') return 'nueva';
   if (!deSantander && !banco && ms.length && !/^\d+$/.test(tj)) return 'sinbanco';
   const compras = ms.filter((m) => m.tipo === 'compra');
   if (compras.length < ms.length / 2) return 'cuenta';
@@ -85,8 +93,18 @@ function fichaTarjeta(tj) {
   const mia = (E.aj.externas || []).find((x) => x.id === tj);
   const cfg = mia || (E.aj.plasticos || {})[tj] || {};
   const prod = mia ? (PRODUCTOS[mia.prod] ? mia.prod : 'otra') : productoDe(tj);
-  const p = PRODUCTOS[prod];
-  return { tj, prod, p, externa: !!mia, tipo: p.tipo, banco: (mia && mia.banco) || p.banco,
+  const ficha = (!mia && ((E.perfil && E.perfil.tarjetas_banco) || {})[tj]) || {};
+  let p = PRODUCTOS[prod];
+  const bk = ficha.banco || (prod === 'nueva' && ((E.movs.find((m) => m.tj === tj && m.extra && m.extra.banco) || { extra: {} }).extra.banco)) || '';
+  if (prod === 'nueva') p = { ...p, banco: BANCOS_N[bk] || 'Otro banco', n: ficha.n || 'Tarjeta', tipo: ficha.tipo === 'debito' ? 'Débito' : 'Crédito' };
+  // Beneficios investigados: los comprobados en la página del banco corrigen la tabla; los demás sólo la completan.
+  const busca = BUSCA[prod] || (prod === 'nueva' && bk && ficha.n && !['Crédito', 'Débito'].includes(ficha.n) ? [bk, ficha.n] : null);
+  const ben = busca ? (E.benef || {})[claveProd(...busca)] : null;
+  if (ben && ben.estado !== 'sin_datos') {
+    const of = (ben.fuentes || []).some((f) => f.oficial), t = ben.tasas || {};
+    p = { ...p, tasas: of ? { ...p.tasas, ...t } : { ...t, ...p.tasas }, tope: ben.tope || p.tope, visto: Object.keys(t).length && ben.visto ? fDia(ben.visto.slice(0, 10)) : p.visto };
+  }
+  return { tj, prod, p, ben, busca, ad: !!ficha.ad, externa: !!mia, tipo: ficha.ad ? `${p.tipo} adicional` : p.tipo, banco: (mia && mia.banco) || p.banco,
     nombre: mia ? mia.n : E.aj.tarjetas[tj] || (/^\d+$/.test(tj) ? p.n : tj), corto: mia ? mia.n : /^\d+$/.test(tj) ? `${E.aj.tarjetas[tj] || p.n} ·${tj}` : E.aj.tarjetas[tj] || tj,
     color: COLORES[cfg.color] ? cfg.color : p.color, tasas: cfg.tasas || p.tasas, tope: p.tope || 0 };
 }
@@ -112,8 +130,12 @@ function tasaReal(F, giro) {
   else if (base && c.length >= 5 && !con.length) { tasa = 0; por = 'nunca'; }
   return { tasa, por, base, n: c.length, con: con.length };
 }
+/* Promociones investigadas que siguen vigentes. */
+const promosDe = (F) => ((F.ben && F.ben.promos) || []).filter((p) => !p.hasta || p.hasta >= iso(hoy()));
 function promoDe(F, giro) {
   const h = hoy();
+  const b = promosDe(F).filter((p) => p.tasa && (p.giro === giro || p.giro === 'todo')).sort((x, y) => y.tasa - x.tasa)[0];
+  if (b) return { ...b, txt: b.texto };
   return PROMOS.find((p) => p.giro === giro && p.prods.includes(F.prod) && p.hasta >= iso(h) && p.dias.includes(h.getDay()));
 }
 // El programa paga hasta un tope al mes (desde julio de 2025): lo que lo pasa no se cuenta como tuyo.
@@ -138,10 +160,12 @@ function recomendar(giro, monto) {
 function porque(r, giro) {
   const g = GIROS[giro].n.toLowerCase();
   if (r.llena) return `Ya llegaste al tope de ${fmt(r.F.tope)} de este mes.`;
-  if (r.promo) return `${r.promo.txt}. Vigente hasta el ${fDia(r.promo.hasta)} de ${r.promo.hasta.slice(0, 4)}.`;
+  if (r.promo) return `${r.promo.txt}.${r.promo.hasta ? ` Vigente hasta el ${fDia(r.promo.hasta)} de ${r.promo.hasta.slice(0, 4)}.` : ''}`;
   if (r.por === 'tuyo') return `Lo comprobé en tus compras: ${r.con} de ${r.n} en ${g} trajeron cashback en el último año.`;
   if (r.por === 'nunca') return `El programa anuncia ${r.base} %, pero ninguna de tus ${r.n} compras en ${g} trajo aviso de cashback.`;
   if (r.por === 'publicado') return r.F.externa ? `Según los porcentajes de tu ${r.F.nombre}.` : `Según los beneficios publicados (${r.F.p.visto}); aún no tengo compras tuyas suficientes para comprobarlo.`;
+  const otra = promosDe(r.F).find((p) => p.giro === giro);
+  if (otra) return `No da cashback, pero sí: ${otra.texto}.`;
   return `No da cashback en ${g}.`;
 }
 /* Compras que habrían dado cashback con otra de tus tarjetas */
@@ -179,7 +203,7 @@ function plastico(F, { mini = false } = {}) {
       </div>
       ${mini ? '' : `<div class="cara reverso"><i class="banda"></i>
         <div class="rev-t">${ben.length ? 'Te devuelve' : 'Beneficios'}</div>
-        ${ben.length ? `<div class="rev-b">${ben.map(([g, v]) => `<span><b>${v} %</b>${esc(g === 'todo' ? 'en todo' : (GIROS[g] || {}).n || g)}</span>`).join('')}</div>` : `<p>${esc(F.p.nota || 'Sin cashback en compras.')}</p>`}
+        ${ben.length ? `<div class="rev-b">${ben.map(([g, v]) => `<span><b>${v} %</b>${esc(g === 'todo' ? 'en todo' : (GIROS[g] || {}).n || g)}</span>`).join('')}</div>` : `<p>${esc((F.ben && (promosDe(F)[0] || {}).texto) || (F.ben && (F.ben.ventajas || [])[0]) || F.p.nota || 'Sin cashback en compras.')}</p>`}
         <div class="rev-p">${c ? `Corta el ${esc(fDia(c.corte))}` : F.tope ? `Tope de ${fmt(F.tope)} al mes · llevas ${fmt2(cbDelMes(F.tj, k))}` : ''}</div></div>`}
     </div></div>`;
 }
@@ -223,9 +247,44 @@ function panelTarjeta(tj) {
     <div class="tarjeta"><div class="barras-cb" role="img" aria-label="Cashback por mes: ${esc(serie.map((s) => `${fMes(s.x)} ${fmt2(s.v)}`).join(', '))}">${serie.map((s) => `<button data-acc="tjMesA" data-k="${s.x}" class="${s.x === k ? 'on' : ''}"><small class="num">${s.v ? fmt(s.v) : '–'}</small><i style="height:${Math.max(3, (s.v / maxCb) * 84).toFixed(0)}px"></i><span>${MESES[+s.x.slice(5) - 1]}</span></button>`).join('')}</div>
       ${perd.n && perd.total >= 1 ? `<p class="texto-2 peq" style="margin:12px 0 0">En 90 días hiciste ${perd.n} ${perd.n === 1 ? 'compra' : 'compras'} con otra tarjeta que te devolvía menos: dejaste ir unos <b>${fmt(perd.total)}</b>.</p>` : ''}
       <p class="texto-3 peq" style="margin:10px 0 0">Es lo que anuncia cada aviso de compra («podría darte hasta…»). Santander lo confirma y lo abona al mes siguiente.</p></div>` : ''}
+    ${bloqueBeneficios(F)}
     ${cats.length ? `<div class="seccion"><h2>En qué la usas</h2></div><div class="tarjeta plana">${cats.map((c) => { const C = CATS[c.k] || CATS.otros; const v = c.total; return `<button class="cat-fila" data-acc="movsTarjeta" data-tj="${esc(tj)}" data-cat="${esc(c.k)}" style="--c:${C.c}"><span class="cat-ic chico">${ic('c-' + c.k)}</span><span class="cuerpo"><span class="arriba"><b>${esc(C.n)}</b><span class="monto num">${fmt(v)}</span></span><span class="barrita"><i style="width:${g ? ((100 * v) / g).toFixed(1) : 0}%"></i></span></span></button>`; }).join('')}</div>` : ''}
     ${ms.length ? `<div class="seccion"><h2>Últimos con esta tarjeta</h2><button class="enlace" data-acc="movsTarjeta" data-tj="${esc(tj)}">Ver todos</button></div><div class="tarjeta plana">${ms.slice(0, 5).map(filaMov).join('')}</div>` : `<div class="tarjeta" style="margin-top:12px">${vacio('i-tarjeta', 'Sin movimientos este mes', '')}</div>`}
     <div style="margin-top:14px">${editar}</div>`;
+}
+
+function bloqueBeneficios(F) {
+  const b = F.ben;
+  if (!F.busca) return '';
+  if (!b || !b.visto) return b && b.estado === 'sin_datos' ? '' : `<div class="seccion"><h2>Beneficios</h2></div><div class="tarjeta"><p class="texto-2 peq" style="margin:0">${ic('i-chispa')} Estoy buscando qué te da esta tarjeta. Aparecerá aquí solo.</p></div>`;
+  const P = promosDe(F), T = Object.entries(b.tasas || {}).sort((x, y) => y[1] - x[1]), f = (b.fuentes || [])[0];
+  if (!P.length && !T.length && !(b.ventajas || []).length) return '';
+  let sitio = ''; try { sitio = new URL(f.url).hostname.replace(/^www\./, ''); } catch { /* sin fuente */ }
+  return `<div class="seccion"><h2>Beneficios</h2>${b.sin_cashback ? '<span class="texto-3 peq">sin cashback publicado</span>' : ''}</div>
+    <div class="tarjeta benef">${T.map(([g, v]) => `<div><b>${v} %</b><span>de cashback ${g === 'todo' ? 'en todo' : `en ${esc(((GIROS[g] || {}).n || g).toLowerCase())}`}</span></div>`).join('')}
+      ${P.map((p) => `<div>${ic('i-chispa')}<span>${esc(p.texto)}${p.hasta ? `<small>Hasta el ${esc(fDiaLargo(p.hasta))}</small>` : ''}</span></div>`).join('')}
+      ${(b.ventajas || []).map((v) => `<div>${ic('i-check')}<span>${esc(v)}</span></div>`).join('')}
+      <p class="texto-3 peq">${sitio ? `Comprobado en <a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(sitio)}</a> ${esc(haceCuanto(b.visto))}. ` : ''}Se revisa solo cada semana.</p></div>`;
+}
+/* Pide lo que falte o ya esté viejo. El servidor decide; aquí sólo viaja el nombre del producto. */
+async function revisarBeneficios() {
+  if (E.demo) return;
+  const n = [...new Map(misTarjetas().filter((F) => F.busca).map((F) => [F.busca.join(), { banco: F.busca[0], n: F.busca[1] }])).values()];
+  if (!n.length) return;
+  try {
+    const r = await llamar('beneficios', { prods: n });
+    for (let i = 0; r.buscando && i < 8; i++) { // la búsqueda tarda cerca de un minuto; se pinta al llegar
+      await new Promise((s) => setTimeout(s, 15000));
+      if (document.visibilityState !== 'visible') continue;
+      await cargarBeneficios();
+      if (E.vista === 'tarjetas' && $('#panelTj') && $('#hoja').hidden) pintarPanel();
+      if (!Object.values(E.benef).some((b) => b.estado === 'buscando' || b.estado === 'nuevo')) break;
+    }
+  } catch { /* se intenta la próxima vez */ }
+}
+async function cargarBeneficios() {
+  const { data } = await sb.from('beneficios').select('prod,tasas,tope,promos,ventajas,sin_cashback,fuentes,estado,visto');
+  if (data) E.benef = Object.fromEntries(data.map((b) => [b.prod, b]));
 }
 
 /* Al deslizar, sólo cambia el panel: el carrusel no se vuelve a pintar. */

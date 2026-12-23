@@ -87,3 +87,28 @@ test("el atajo de avisos manda el texto repetido y con saltos", () => {
   for (const x of [`${t}\n${t}`, `${t}\n`, `\n${t}`]) { const r = leer({ texto: x }); assert.deepEqual([r.mov.m, r.mov.c, r.mov.tj, r.mov.extra.revisar], [120, "OXXO VERONA", "3579", undefined]); }
   assert.equal(leer({ texto: "\n" }).estado, "prueba");
 });
+test("avisos REALES de Banamex y Wallet (23-dic-2026), como los junta el atajo", () => {
+  const n = leer({ texto: "Notificacion\nRetiro/Compra PAYMNTZ*OPERADORAENTREUER - JOY BANAMEX ADICIONAL 731 monto $ 50.00 el 23/12/26 03:44:53 AM. Auto. 272846" });
+  assert.deepEqual([n.fuente, n.mov.m, n.mov.c, n.mov.tj, n.mov.f, n.mov.h, n.mov.cat_auto, n.mov.extra.banco], ["N", 50, "PAYMNTZ*OPERADORAENTREUER", "731", "2026-12-23", "03:44", "apuestas", "banamex"]);
+  assert.deepEqual(n.ficha, { banco: "banamex", tipo: "credito", n: "Joy", ad: true });
+  assert.equal(leer({ texto: "Retiro/Compra OXXO - MICUENTA DEBITO 710 monto $ 1,250.00 el 23/12/26 01:05:00 PM. Auto. 1" }).mov.h, "13:05");
+  for (const via of ["banco", "banamex", "wallet"]) {
+    const v = leer({ texto: "Banamex\nSc*novibet\nMXN 50.00" }, via);
+    assert.deepEqual([v.fuente, v.mov.c, v.mov.m, v.mov.extra.banco, v.mov.cat_auto], ["V", "SC*NOVIBET", 50, "banamex", "apuestas"], via);
+  }
+  assert.equal(leer({ texto: "Nu\nCinépolis\n$180.00" }).mov.extra.banco, "nu");
+  assert.equal(leer({ texto: "Banamex\nAprovecha hasta 12 meses\n$500.00" }).estado, "ignorado");
+  assert.equal(leer({ texto: "Notificacion\nRetiro/Compra rechazada OXXO - JOY BANAMEX 791 monto $ 50.00 el 23/12/26 03:44:53 AM." }).estado, "rechazado");
+});
+const { comprobar, aTextoPlano } = await import("../supabase/functions/_comun/beneficios.ts");
+test("beneficios: en una lista, el porcentaje es del giro que nombra", () => {
+  const pag = "El programa de Cashback te devuelve: 6% en farmacias, 5% en restaurantes. " + "x ".repeat(400) + "Tasa: 9% en restaurantes";
+  const r = comprobar({ cashback: [{ giro: "farmacias", tasa: 6, frase: "6% en farmacias" }, { giro: "super", tasa: 5, frase: "5% en restaurantes" }, { giro: "restaurantes", tasa: 9, frase: "Tasa: 9% en restaurantes" }] }, pag, "2026-12-23");
+  assert.deepEqual(r.cashback, [{ giro: "farmacias", tasa: 6 }]);
+});
+test("beneficios: sólo pasa lo que la página dice", () => {
+  const pag = aTextoPlano("<script>9 % cashback en todo</script><p>Recibe 5&nbsp;% de cashback en restaurantes. 2x1 en Cin&eacute;polis, vigencia del 1 de julio de 2026 al 31 de julio de 2027.</p><p>Promo 2024: 10% de bonificación hasta el 31 de diciembre de 2024</p>");
+  const r = comprobar({ cashback: [{ giro: "restaurantes", tasa: 5, frase: "Recibe 5 % de cashback en restaurantes" }, { giro: "super", tasa: 5, frase: "Recibe 5 % de cashback en supermercados" }, { giro: "todo", tasa: 9, frase: "9 % cashback en todo" }, { giro: "cine", tasa: 8, frase: "Recibe 5 % de cashback en restaurantes" }],
+    promos: [{ texto: "2x1 en Cinépolis", giro: "cine", tasa: null, hasta: "2027-07-31", frase: "2x1 en Cinépolis, vigencia del 1 de julio de 2026" }, { texto: "10% de bonificación", hasta: "2024-12-31", frase: "10% de bonificación hasta el 31 de diciembre de 2024" }, { texto: "3x1 en Cinépolis", frase: "2x1 en Cinépolis, vigencia" }], ventajas: [{ texto: "Sin anualidad", frase: "sin anualidad de por vida" }] }, pag, "2026-12-23");
+  assert.deepEqual(r, { cashback: [{ giro: "restaurantes", tasa: 5 }], tope: null, promos: [{ texto: "2x1 en Cinépolis", giro: "cine", tasa: null, hasta: "2027-07-31" }], ventajas: [] });
+});
