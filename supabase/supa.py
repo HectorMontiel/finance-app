@@ -16,7 +16,22 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 REF = (RAIZ / "SUPABASE_REF.txt").read_text().strip()
-H = {"Authorization": "Bearer " + (os.environ.get("SUPABASE_TOKEN_FINANZAS") or os.environ["SUPABASE_ACCESS_TOKEN"]), "User-Agent": "mis-finanzas"}
+
+
+def _token():
+    """El propio de Mis Finanzas; en Windows se lee del registro para no tener que reiniciar nada."""
+    t = os.environ.get("SUPABASE_TOKEN_FINANZAS")
+    if not t and os.name == "nt":
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+                t = winreg.QueryValueEx(k, "SUPABASE_TOKEN_FINANZAS")[0]
+        except OSError:
+            pass
+    return (t or os.environ["SUPABASE_ACCESS_TOKEN"]).strip()
+
+
+H = {"Authorization": "Bearer " + _token(), "User-Agent": "mis-finanzas"}
 
 
 def pedir(ruta, datos=None, metodo="GET", tipo="application/json"):
