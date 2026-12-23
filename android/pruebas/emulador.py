@@ -50,9 +50,9 @@ def aviso(tag, titulo, texto): sh(f"cmd notification post -S bigtext -t '{titulo
 print(adb("install", "-r", APK))
 sh("settings put global heads_up_notifications_enabled 0")
 # Otra página no puede conectar la app con un enlace ajeno.
-sh(f"am start -W -a android.intent.action.VIEW -d 'misfinanzas://conectar?k={K}\\&n={'1'*32}' {PKG}"); time.sleep(2)
+sh(f"am start -W -a android.intent.action.VIEW -d 'misfinanzas://conectar?k={K}&n={'1'*32}' {PKG}"); time.sleep(2)
 ve("rechaza un enlace que no pidió", "Falta un toque" in pantalla()); foto("1-sin-enlace")
-sh(f"am start -W -n {PKG}/app.misfinanzas.Conectar -a android.intent.action.VIEW -d 'misfinanzas://conectar?k={K}\\&n={N}' --es servidor http://10.0.2.2:8099/avisos"); time.sleep(2)
+sh(f"am start -W -n {PKG}/app.misfinanzas.Conectar -a android.intent.action.VIEW -d 'misfinanzas://conectar?k={K}&n={N}' --es servidor http://10.0.2.2:8099/avisos"); time.sleep(2)
 ve("acepta su propio enlace y pide el permiso", "Un permiso y listo" in pantalla()); foto("2-permiso")
 sh(f"cmd notification allow_listener {PKG}/app.misfinanzas.Lector")
 sh("input keyevent HOME"); sh(f"am start -W -n {PKG}/app.misfinanzas.Conectar"); time.sleep(3)
@@ -82,6 +82,7 @@ ve("cada pago llegó una vez", sum("120.00" in x["texto"] for x in llego) == 1 a
 
 sh("cmd uimode night yes"); sh(f"am start -W -n {PKG}/app.misfinanzas.Conectar"); time.sleep(3); foto("4-listo-oscuro"); sh("cmd uimode night no")
 sh(f"am start -W -n {PKG}/app.misfinanzas.Entrada --es abrir gasto"); time.sleep(14); foto("5-app")
+ve("la app se queda abierta", PKG in pantalla() or "chrome" in sh("dumpsys activity activities | grep ResumedActivity"))
 print("actividad:", [x for x in sh("dumpsys activity activities").splitlines() if "ResumedActivity" in x][:2])
 r = sh(f"logcat -d -s AndroidRuntime:E | grep -A12 'Process: {PKG}'")
 ve("sin cierres inesperados", not r.strip()); print(r[:1500])

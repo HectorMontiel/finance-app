@@ -37,7 +37,7 @@
         <intent><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="https" /></intent>
     </queries>
 
-    <application android:allowBackup="false" android:dataExtractionRules="@xml/respaldo" android:fullBackupContent="false" android:icon="@mipmap/icono" android:label="@string/app"
+    <application android:allowBackup="false" android:manageSpaceActivity="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity" android:dataExtractionRules="@xml/respaldo" android:fullBackupContent="false" android:icon="@mipmap/icono" android:label="@string/app"
         android:supportsRtl="true" android:theme="@style/Tema" android:networkSecurityConfig="@xml/red">
         <meta-data android:name="asset_statements" android:resource="@string/dueno" />
 
@@ -79,6 +79,9 @@
             <intent-filter><action android:name="android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
         </service>
         <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity" />
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="https://hectormontiel.github.io/finance-app/" />
+        </activity>
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.archivos" android:grantUriPermissions="true" android:exported="false">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/archivos" />
         </provider>
