@@ -14,7 +14,8 @@ def leer():
         q = m.get("params", {}); t = m.get("method")
         if t == "Runtime.exceptionThrown": d = q["exceptionDetails"]; fallas.append(f"{d.get('text')} {d.get('exception', {}).get('description', '')[:300]} {d.get('url')}:{d.get('lineNumber')}")
         elif t == "Log.entryAdded" and q["entry"]["level"] == "error": fallas.append(q["entry"]["text"][:300] + " " + q["entry"].get("url", ""))
-        elif t == "Network.loadingFailed": fallas.append("red: " + str(q.get("errorText")))
+        elif t == "Network.loadingFailed" and q.get("errorText") != "net::ERR_ABORTED": # al recargar se cancela lo pendiente
+             fallas.append("red: " + str(q.get("errorText")))
     def pide(que, **a):
         n[0] += 1; w.send(json.dumps({"id": n[0], "method": que, "params": a}))
         while True:
