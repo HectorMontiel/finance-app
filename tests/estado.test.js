@@ -5,7 +5,8 @@ const c = vm.createContext({ console, document: { addEventListener: nada, queryS
 vm.runInContext(`${lee('plan.js').match(/const redondo = .*/)[0]}
   ${lee('app.js').split('\n').filter((l) => /^const (pad|iso|fecha|sumaDias|difDias|esc|cap|mesDe|mesMas) =/.test(l)).join('\n')}
   const hoy = () => fecha('2026-12-23');${lee('importar.js')}${lee('estado.js').replace(/await import\([^)]*\)/, 'null')}${lee('lector.js')}${lee('creditos.js')}${lee('historial.js').replace(/await import\([^)]*\)/g, 'null')}
-  this.X = { destino, conClave, leerEstado, leerLista, juntarFilas, tarjetaDe, deRenglones, aRenglones, arreglaNum, E };`, c);
+  ${lee('tarjetas.js').match(/^function mismaTj.*/m)[0]}
+  this.X = { mismoEstado, mismaCuenta, destino, conClave, leerEstado, leerLista, juntarFilas, tarjetaDe, deRenglones, aRenglones, arreglaNum, E };`, c);
 const { X } = c, plano = (x) => JSON.parse(JSON.stringify(x));
 /* «texto@x» o «texto>x» (pegado a la derecha) → renglones con posición */
 const R = (t) => t.trim().split('\n').map((l) => l.split('|').map((s) => { const m = s.trim().match(/^(.*?)(?:([@>])(\d+))?$/), w = m[1].length * 5, x = +(m[3] || 40); return m[2] === '>' ? { s: m[1], x: x - w, x2: x } : { s: m[1], x, x2: x + w }; }));
@@ -118,4 +119,59 @@ test('sin número de tarjeta: va a la de su banco o a una nueva, nunca a la de o
   const r = X.conClave(X.deRenglones(NU, '')); assert.equal(r.filas[0].tj, '#NU');
   assert.equal(X.destino('#NU', r, r.filas, '4321'), 'NU');
   X.E.tarjetasVistas.push('1234'); X.E.perfil.tarjetas_banco[1234] = { banco: 'nu' }; assert.equal(X.destino('#NU', r, r.filas, ''), '1234');
+});
+
+/* Tarjeta con mensualidades, ajustes y compras en la misma lista (Nu 2021-2023 y parecidos). Datos inventados. */
+const VIEJO = (banco, dif = 0, compras = '$474.00') => R(`${banco}
+Este es tu estado de cuenta de enero
+Periodo@118|11 DIC - 11 ENE (31 días)@173
+Fecha de corte@118|11 ENE 2023@212
+Fecha límite de pago@118|23 ENE 2023@244
+Tu compra más grande fue de $300 en Zapatos@115
+ANA PRUEBA LOPEZ@145
+TARJETA: 5267 •••• •••• 1111@145
+Límite de crédito@93|Compras y retiros del periodo $474.00@260
+$4,500@93|Compras a meses $200.00@260
+RESUMEN DE TRANSACCIONES@40|MONTOS EN PESOS MEXICANOS@378
+Saldo al corte del periodo anterior (DIC 2022)@95|$1,000.00>560
+Pagos a tu tarjeta en el periodo@95|- $700.00>560
+Compras@95|${compras}>560
+Abonos y devoluciones@95|- $50.00>560
+Retiros de efectivo@95|$0.00>560
+Intereses de saldo revolvente@95|$30.00>560
+Intereses de saldo a meses@95|$20.00>560
+IVA@95|$8.00>560
+Saldo total del periodo@95|$${(958.8 + dif).toFixed(2)}>560
+TRANSACCIONES@40|DE 11 DIC A 11 ENE (31 DÍAS)@149|MONTOS EN PESOS MEXICANOS@378
+11 DIC@97|Otros@171|Plan de pagos fijos agosto - 2/6@262|$200.00>560
+19 DIC@97|¡Muchas gracias!@171|Pago a tu tarjeta de crédito@262|- $700.00>560
+20 DIC@97|Ropa@171|Zapatos Prueba@262|$300.00>560
+Cambio (USD 1.00 = $20.00)@275|USD 15.00>560
+24 DIC@97|Otros@171|Tienda Prueba@262|$124.00>560
+02 ENE@97|Devolución@273|- $50.00>560
+05 ENE@97|Transporte@171|Viaje Prueba@262|$50.00>560
+11 ENE@97|Ajuste@171|Ajuste de impuestos@262|$4.80>560
+11 ENE@97|Ajuste@171|Ajuste de intereses@262|$30.00>560
+Saldo final del periodo@262|$${(958.8 + dif).toFixed(2)}>560
+SALDO A MESES CON O SIN INTERESES@40|MONTOS EN PESOS MEXICANOS@378
+11 DIC@48|Plan de pagos ... agosto@103|$1,200.00@257|59.00%@320|2/6@372|$200.00@418|$800.00>560
+Saldo total pendiente a meses@242|$800.00>560
+Costo Anual Total (CAT) sin IVA@106|95.6%>560`);
+const NUV = 'NU BN Servicios México S.A. de C.V.\nayuda@nu.com.mx';
+test('mensualidades y ajustes mezclados: sólo compras reales, con su periodo, de Nu o de cualquier banco', () => {
+  for (const [b, k] of [[NUV, 'nu'], ['Banorte', 'banorte'], ['Stori', 'stori'], ['Un banco nuevo', '']]) {
+    const e = X.deRenglones(VIEJO(b), '');
+    assert.deepEqual([b, e.banco, e.tj, e.ini, e.fin, e.cuadra, e.pagos, e.limite], [b, k, '1111', '2022-12-11', '2023-01-11', true, 1, 4500]);
+    assert.deepEqual(plano(e.filas.map((x) => `${x.f} ${x.m} ${x.tipo[0]}`)), ['2022-12-20 300 c', '2022-12-24 124 c', '2023-01-02 50 d', '2023-01-05 50 c', '2023-01-11 4.8 c', '2023-01-11 30 c'], b);
+  }
+});
+test('intereses que el banco cobra sin renglón: cuadra por concepto; si no caben o falta una compra, no', () => {
+  const e = X.deRenglones(VIEJO(NUV, 23.2), ''); assert.equal(e.cuadra, true); assert.deepEqual(plano(e.filas[e.filas.length - 1]), { f: '2023-01-11', h: '', m: 23.2, tipo: 'compra', c: 'Intereses e IVA', tj: '1111' });
+  assert.equal(X.deRenglones(VIEJO(NUV, 90), '').cuadra, false); assert.equal(X.deRenglones(VIEJO(NUV, 23.2, '$494.00'), '').cuadra, false);
+});
+test('el mismo estado en dos correos cuenta una vez; plástico nuevo, misma cuenta', () => {
+  const a = X.conClave(X.deRenglones(VIEJO(NUV), '')), b = X.conClave(X.deRenglones(VIEJO(NUV), 'otro.pdf')); assert.ok(X.mismoEstado(a, b)); assert.ok(!X.mismoEstado(a, { ...b, fin: '2023-02-11' }));
+  const E1 = { credito: true, banco: 'nu', cuadra: true, tj: '1111', ini: '2022-12-11', fin: '2023-01-11', saldos: [1000, 958.8] }, E2 = { ...E1, tj: '2222', ini: '2023-01-11', fin: '2023-02-11', saldos: [[958.79], [300]] };
+  assert.equal(X.mismaCuenta([E2, E1])('1111'), '2222'); assert.equal(X.mismaCuenta([E1, { ...E2, saldos: [500, 300] }])('1111'), '1111'); assert.equal(X.mismaCuenta([E1, { ...E2, banco: 'bbva' }])('1111'), '1111');
+  Object.assign(X.E, { tarjetasVistas: ['NU'], movs: [], perfil: { tarjetas_banco: { NU: { banco: 'nu', num: '2222' } } } }); assert.equal(X.destino('2222', E2, [], ''), 'NU');
 });

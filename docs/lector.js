@@ -46,12 +46,14 @@ function periodoDe(bajo, archivo) {
     const F0 = new RegExp(`^${F}`), dd = bajo.map((l) => l.match(F0)).filter(Boolean); if (dd.filter((m) => /20\d\d|[-/.]\d\d$/.test(m[1].slice(4))).length < dd.length * 0.6) duda = true; // los renglones no traen año y el documento no dice de cuándo es
     if (L.length) fin = L[L.length - 1]; else if (x) { fin = `${x[1]}-${x[2]}-${pad(new Date(+x[1], +x[2], 0).getDate())}`; } else duda = true;
   }
+  // «11 FEB - 11 MAR (28 días)»: sin año, pero termina el día del corte
+  if (fin && !ini && !duda) for (const m of T.matchAll(new RegExp(`${F}${sep}${F}`, 'g'))) if (fechaCon(m[2], fin) === fin && (ini = fechaCon(m[1], fin)) && ini < fin && difDias(fecha(ini), fecha(fin)) < 100) break; else ini = null;
   if (ini && (ini > fin || difDias(fecha(ini), fecha(fin)) > 400)) ini = null;
   return { ini, fin, cor, duda };
 }
 /* Lo que el banco imprime para comprobar: saldos y totales, estén a la derecha o debajo del rótulo. */
 const ROTULOS = {
-  ini: /^(?:[-+=(). ]*)(?:saldo (?:final )?(?:del |de |al )?(?:periodo |corte |mes )?(?:anterior|inicial|previo)|saldo inicio|saldo de apertura|balance inicial|adeudo (?:del |al )?(?:periodo |corte )?anterior|saldo al inicio)/,
+  ini: /^(?:[-+=(). ]*)(?:saldo (?:final )?(?:del |de |al )?(?:periodo |corte |mes )?(?:del periodo |del mes )?(?:anterior|inicial|previo)|saldo inicio|saldo de apertura|balance inicial|adeudo (?:del |al )?(?:periodo |corte )?anterior|saldo al inicio)/,
   fin: /^(?:[-+=(). ]*)(?:saldo (?:final|actual|al corte|al cierre|nuevo|de cierre|total(?: al corte| del periodo)?$|disponible al corte|deudor total|cargos regulares)|nuevo saldo|balance final|pago para no generar intereses|saldo al (?:\d|fin|corte|cierre))/,
   car: /^(?:[-+=(). ]*)(?:total (?:de |importe |importe de )*(?:cargos|retiros|salidas|egresos)|(?:cargos|retiros|salidas|egresos)(?: \/ ?(?:cargos|retiros))?(?: del periodo| totales| en el periodo)?\W*$|(?:compras y )?cargos regulares|(?:compras|gastos)(?: y (?:cargos|disposiciones))?(?: del periodo)?\W*$)/,
   abo: /^(?:[-+=(). ]*)(?:total (?:de |importe |importe de )*(?:abonos|depositos|entradas|ingresos)|(?:depositos|abonos|entradas|ingresos)(?: \/ ?(?:depositos|abonos))?(?: del periodo| totales| en el periodo)?\W*$|pagos y abonos|pagos? (?:y (?:creditos|devoluciones)|recibidos?))/,

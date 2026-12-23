@@ -79,18 +79,21 @@ const PAGO_EC = /\bpago\b(?!.{0,20}\b(?:de )?(?:luz|agua|servicio))|su pago|abon
 const esEstadoC = (t) => [/fecha de corte/, /pago minimo/, /limite de credito/, /saldo (?:inicial|anterior)/, /saldo (?:final|total|al corte)/, /estado de cuenta/, /limite de pago/, /periodo:? *\d/, /comisiones/].filter((r) => r.test(t)).length >= 3;
 const NO_MOV = /^(?:saldos? (?:inicial|final|anterior|total|al\b|actual|del?\b|promedio|pendiente|deudor|cargos|disponible|a favor|insoluto|revolvente|minimo)|saldo\W*$|sub ?total|totale?s?(?:\W*$| (?:de|del|a|cargos|abonos|importe|general|compras|retiros|depositos|pagar|mxn)\b)|pago (?:minimo|para no)|intereses (?:a pagar|de saldo)|limite de\b|(?:de )?iva\b|impuesto al valor|comisiones cobradas|compras(?: a meses)?$|pagos a tu tarjeta en|abonos y devoluciones|resumen\b|tipo de cambio|cambio \(|tasa (?:de|anual|ordinaria)|cat\W*(?:\d|$|promedio)|credito disponible|\$)/;
 
-/* ── Nu, diseño con «Saldo inicial / final del periodo» ─────────────────── */
+/* ── Tarjeta con saldo de entrada y de salida ──────────────────────────────
+   Se suma TODO lo que el banco lista entre un saldo y otro (compras, pagos, mensualidades, ajustes) y debe dar al centavo.
+   Después se separa qué es gasto de verdad. Sirve para cualquier banco; Nu usa este diseño desde 2021. */
 const GIRO_NU = /^(?:supermercados?|restaurantes?|transporte|servicios?|salud|ropa|otros|hogar|casa|ocio|entretenimiento|educaci[oó]n|electr[oó]nicos|viajes?|mascotas|belleza|ajuste)\s+(?=\S{2})/i;
-function leerNu(lin, base) {
-  const bajo = lin.map(sinAc), $ = '([-+−–]?\\s*\\$\\s*[-−–]?\\s*[\\d,]+\\.\\d{2})', DIA = '(\\d{1,2} (?:ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)[a-z]*\\.?(?: 20\\d\\d)?)';
+const TABLA_MESES = (bajo) => bajo.some((l) => /^(?:saldo|compras|cargos)[a-z ]* a meses (?:con|sin)/.test(l));
+function leerSaldos(lin, base, PR, sigue) {
+  const bajo = lin.map(sinAc), $ = '([-+−–]?\\s*\\$\\s*[-−–]?\\s*[\\d,]+\\.\\d{2})', DIA = base.banco === 'nu' ? '(\\d{1,2} (?:ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)[a-z]*\\.?(?: 20\\d\\d)?)' : `(${FECHA_RE})(?:\\s+(?:${FECHA_RE})(?=\\s))?`;
   const uno = (re, ult) => { const m = bajo.map((l) => l.match(re)).filter(Boolean); if (!m.length) return null; const z = montoDe(m[ult ? m.length - 1 : 0][1]); return z.neg ? -z.v : z.v; };
-  const ini = uno(new RegExp(`saldo inicial del periodo[^$]*?${$}`)), fin = uno(new RegExp(`saldo final del periodo[^$]*?${$}`), 1), total = fin == null ? uno(new RegExp(`saldo total del periodo[^$]*?${$}`), 1) : fin;
-  const mSuelto = new RegExp(`^${$}$`), mReg = new RegExp(`^${DIA}\\s+(.+?)\\s*${$}$`, 'i'), mDia = new RegExp(`^${DIA}(?:\\s+(.+))?$`, 'i'), mMsi = new RegExp(`^${DIA}\\s+(.+?)\\s*${$}\\s+[\\d.]+ ?%\\s+(\\d{1,2})\\s*\\/\\s*(\\d{1,2})\\b`, 'i');
+  const nu = base.banco === 'nu', ini = uno(new RegExp(`saldo (?:inicial del periodo|al corte del periodo anterior)[^$]*?${$}`)), fin = uno(new RegExp(`saldo final del periodo[^$]*?${$}`), 1), total = fin == null ? uno(new RegExp(`saldo total del periodo[^$]*?${$}`), 1) : fin;
+  const mSuelto = new RegExp(`^${$}$`), mReg = new RegExp(`^${DIA}\\s+(.+?)\\s*${$}$`, 'i'), mDia = new RegExp(`^${DIA}(?:\\s+(.+))?$`, 'i'), mMsi = new RegExp(`^${DIA}\\s+(.+?)\\s*${$}(?=.*\\$)(?:\\s.*?)?\\s(\\d{1,2})\\s*(?:\\/|de)\\s*(\\d{1,2})\\b`, 'i'); // tabla de meses: total, tasa, «2/6», mensualidad y lo que falta, en cualquier orden
   const movs = [], meses = []; let esp = null, cerro = false; // después del saldo final sólo quedan las compras a meses y la letra chica
   for (let i = 0; i < lin.length; i++) {
     const l = lin[i].replace(/\s+/g, ' ').trim(); let x;
-    if ((x = l.match(mMsi))) { esp = null; meses.push({ f: fechaCon(x[1], base.fin), c: x[2].trim(), v: montoDe(x[3]).v, n: +x[5] }); continue; }
-    if (/^saldo final del periodo/.test(sinAc(l))) cerro = true;
+    if ((x = l.match(mMsi))) { esp = null; meses.push({ f: fechaCon(x[1], base.fin), c: x[2].trim(), v: montoDe(x[3]).v, k: +x[4], n: +x[5], q: [...l.matchAll(/\$\s*([\d,]+\.\d{2})/g)].slice(1).map((z) => montoDe(z[1]).v), int: /(?:^|\s)(?!0+(?:\.0+)? ?%)\d+(?:\.\d+)? ?%/.test(l) }); continue; }
+    if (movs.length && !sigue && /^(?:nuevo saldo|saldo (?:final|al corte|actual|total del periodo))\b/.test(sinAc(l))) cerro = true;
     if (cerro) { esp = null; continue; }
     if ((x = l.match(mReg)) && !/\$|\d%/.test(x[2])) { esp = null; movs.push({ f: fechaCon(x[1], base.fin), c: x[2].trim(), z: montoDe(x[3]) }); continue; }
     // El concepto pasó al siguiente renglón: el monto llega solo o con lo que faltaba.
@@ -100,22 +103,36 @@ function leerNu(lin, base) {
       const c = `${esp.c} ${x[2] ? x[1] : ''}`.trim(), z = montoDe(x[2] || x[1]); if (c && !NO_MOV.test(sinAc(x[2] ? x[1] : c))) movs.push({ f: esp.f, c, z }); esp = null;
     } else if (++esp.k > 2 || /\$/.test(l)) esp = null; else esp.c = `${esp.c} ${l}`.trim();
   }
-  const M = movs.filter((m) => m.f && m.z.v && !NO_MOV.test(sinAc(m.c)) && !/limite de credito/.test(sinAc(m.c)));
+  const M = movs.filter((m) => m.f && m.z.v && !(base.ini && fueraDe(m.f, base)) && !NO_MOV.test(sinAc(m.c)) && !/limite de credito/.test(sinAc(m.c)));
   for (const m of M) m.v = m.z.neg ? m.z.v : -m.z.v;
-  const dif = () => redondo(ini - M.reduce((a, m) => a + m.v, 0) - total);
+  const de = (i, f) => redondo(i - M.reduce((a, m) => a + m.v, 0) - f); let par = ini != null && total != null ? [ini, total] : null;
+  if (!par) for (const i of PR.ini) for (const f of PR.fin) if (!par && Math.abs(de(i, f)) < 0.015) par = [i, f];
+  const dif = () => (par ? de(par[0], par[1]) : NaN);
   // Una devolución sin signo: el saldo del banco dice si suma o resta.
-  if (ini != null && total != null) for (const m of M) if (m.v < 0 && /devolucion|reembolso|bonificacion|reversion/.test(sinAc(m.c)) && Math.abs(dif() - 2 * m.z.v) < 0.1) { m.v = m.z.v; break; }
-  const filas = []; let pagos = 0, plan = 0; const nom = (c) => limpiaC(c.replace(GIRO_NU, '').replace(/\s*-?\s*\d{1,2}\s*\/\s*\d{1,2}$/, '')), clave = (c) => sinAc(nom(c)).replace(/[^a-z0-9]/g, '').slice(0, 9);
+  if (par) for (const m of M) if (m.v < 0 && /devolucion|reembolso|bonificacion|reversion/.test(sinAc(m.c)) && Math.abs(dif() - 2 * m.z.v) < 0.1) { m.v = m.z.v; break; }
+  // Hay intereses que el banco cobra sin poner su renglón. Entonces se compara cada concepto con su resumen: compras, retiros, pagos y devoluciones.
+  let oculto = 0; const porConcepto = () => {
+    const res = (n) => uno(new RegExp(`^(?:total (?:de )?)?(?:${n})[ :]*${$}$`)), C = res('compras(?: del periodo)?'), Rt = res('(?:retiros|disposiciones) de efectivo') || 0, Pg = res('(?:tus )?pagos(?: a tu tarjeta)?(?: (?:en el|del) periodo)?'), Ab = res('(?:abonos|bonificaciones) y devoluciones'), extra = ['intereses[a-z ]*', 'iva[a-z ]*', 'comisiones[a-z ]*'].reduce((a, n) => a + bajo.map((l) => l.match(new RegExp(`^${n}[ :]*${$}$`))).filter(Boolean).reduce((x, m) => x + montoDe(m[1]).v, 0), 0);
+    if (C == null || Pg == null || Ab == null || !par) return false;
+    let c = 0, p = 0, a = 0; for (const m of M) { const t = sinAc(m.c); if (m.v > 0) { if (PAGO_EC.test(t) || /gracias/.test(t)) p += m.v; else a += m.v; } else if (!/plan de pagos|\d ?\/ ?\d{1,2}$|^(?:ajuste )?(?:ajuste de (?:intereses|impuestos)|intereses|iva|comision)/.test(t)) c -= m.v; }
+    const g = -dif(), ok = (x, y) => Math.abs(Math.abs(x) - Math.abs(y)) < 0.055; if (!ok(redondo(c), C + Rt) || !ok(p, Pg) || !ok(a, Ab) || g < 0 || g > extra + 0.1) return false; // lo que falta por explicar tiene que caber en los intereses que sí imprime
+    oculto = redondo(g); return true;
+  };
+  // La tabla de meses no entra en los saldos: se comprueba sola, mensualidad × pagos = total.
+  const hayTabla = meses.length || TABLA_MESES(bajo); let floja = meses.some((q) => q.n > 1 && q.q.length && !/plan de pagos|disposicion/.test(sinAc(q.c)) && !q.q.some((v) => Math.abs(v * q.n - q.v) <= q.n * 0.01 + 0.02 || (q.int && v * q.n > q.v && v < q.v)));
+  const filas = []; let pagos = 0, plan = 0; const nom = (c) => limpiaC((nu ? c.replace(GIRO_NU, '') : c).replace(/\s*-?\s*\d{1,2}\s*\/\s*\d{1,2}$/, '')), letras = (c) => sinAc(c).replace(/[^a-z0-9]/g, ''), misma = (a, b) => { const x = letras(nom(a.split(/\.{3}|…/)[0])).slice(0, 9), y = letras(nom(b.split(/\.{3}|…/)[0])).slice(0, 9), n = Math.min(x.length, y.length); return n > 2 && (x === y || ((/\.{3}|…/.test(a + b)) && x.slice(0, n) === y.slice(0, n))); }; // la tabla de meses recorta los nombres
   for (const m of M) {
     const t = sinAc(m.c);
     if (/plan de pagos/.test(t)) { plan++; continue; } // la compra ya se contó cuando la hiciste; pasarla a pagos fijos no es otro gasto
     if (m.v > 0 && (PAGO_EC.test(t) || /gracias/.test(t))) { pagos++; continue; }
-    if (/\d\/\d{1,2}$/.test(t) && meses.some((q) => clave(q.c) === clave(m.c))) continue; // mensualidad: entra la compra completa, repartida
+    const nm = t.match(/(\d{1,2}) ?(?:\/|de) ?(\d{1,2})$/); if (nm && +nm[2] > 1 && meses.some((q) => misma(q.c, m.c) || (q.k === +nm[1] && q.n === +nm[2] && q.q.some((v) => igual(v, m.z.v))))) continue; // mensualidad: entra la compra completa, repartida
+    if (nm && +nm[2] > 1 && +nm[1] <= +nm[2] && m.v < 0 && hayTabla) floja = true; // mensualidad sin su compra en la tabla: algo no se leyó
     filas.push({ f: m.f, h: '', m: m.z.v, tipo: m.v > 0 ? 'deposito' : 'compra', c: nom(m.c) || (m.v > 0 ? 'DEVOLUCIÓN' : ''), tj: base.tj });
   }
   for (const q of meses) if (q.f && q.v && q.n > 1 && !/plan de pagos|disposicion/.test(sinAc(q.c))) filas.push({ f: q.f, h: '', m: q.v, tipo: 'compra', c: nom(q.c), tj: base.tj, msi: q.n });
+  const bien = par ? Math.abs(dif()) <= (nu ? 0.1 : 0.015) || porConcepto() : null; if (oculto) filas.push({ f: base.fin, h: '', m: oculto, tipo: 'compra', c: 'Intereses e IVA', tj: base.tj });
   const cargos = redondo(M.reduce((a, m) => a + (m.v < 0 ? -m.v : 0), 0));
-  return { ...base, filas, pagos, plan, suelto: false, estado: true, credito: true, cuadra: ini == null || total == null ? null : Math.abs(dif()) <= 0.1, leido: cargos, dice: total || 0 };
+  return { ...base, filas, pagos, plan, suelto: false, estado: true, credito: true, cuadra: bien && floja ? null : bien, leido: cargos, dice: total || 0, saldos: par || [] };
 }
 
 function leerEstado(R0, archivo = '') {
@@ -128,11 +145,15 @@ function leerEstado(R0, archivo = '') {
   const per = periodoDe(bajo, archivo), { ini, fin, cor } = per, impreso = fin && todo.includes(' al ') ? bajo.find((l) => new RegExp(`${FECHA_RE}\\s*(?:al|-|/)\\s*${FECHA_RE}`).test(l)) : null;
   const tarjetaEn = (s) => { const x = s.match(/(?:tarjeta|cuenta|contrato|titular|adicional|digital)[^\d*x•]{0,40}((?:[\dx*•]{4}[ -]?){3}\d{3,4}|[x*•.]{2,14} ?\d{3,4}|\d{10,18})(?!\d)/); return x ? x[1].replace(/\D/g, '').slice(-4) : ''; };
   let tj = ''; for (const s of bajo) if ((tj = /clabe/.test(s) ? '' : tarjetaEn(s))) break;
-  const lim = todo.match(/limite de credito:?\s*\$?\s*([\d,]+\.\d\d)/), pag = todo.match(new RegExp(`fecha limite de pago:?\\d?\\s*(?:[a-z]+,? )?${F}`));
+  // El límite va junto a su rótulo o solo en el renglón de abajo; nunca el primer número que aparezca.
+  let lim = null; for (let i = 0; i < bajo.length && !lim; i++) lim = bajo[i].match(/limite de credito[: ]*(?:\$\s*([\d,]+(?:\.\d\d)?)|([\d,]+\.\d\d))(?![\d%])/) || null;
+  if (!lim) for (let i = 0; i < R.length && !lim; i++) { const c = R[i].find((z) => /^limite de credito:?$/.test(sinAc(z.s))); if (c) for (const f of R.slice(i + 1, i + 4)) { const z = f.find((q) => Math.abs(q.x - c.x) < 25 && /^\$?\s*[\d,]+(?:\.\d\d)?$/.test(q.s) && /[$.]/.test(q.s)); if (z) { lim = z.s.match(/([\d,]+(?:\.\d\d)?)/); break; } } }
+  const pag = todo.match(new RegExp(`fecha limite de pago:?\\d?\\s*(?:[a-z]+,? )?${F}`));
 
-  const estado = esEstadoC(todo), comun = { banco: banco[0] ? banco[1] : '', tj, ini, fin, corte: cor ? +cor.slice(8) : 0, limite: lim ? montoDe(lim[1]).v : 0, aPagar: 0 };
+  const estado = esEstadoC(todo), comun = { banco: banco[0] ? banco[1] : '', tj, ini, fin, corte: cor ? +cor.slice(8) : 0, limite: lim ? montoDe(lim[1] || lim[2]).v : 0, aPagar: 0 };
   const pres = leerPrestamo(R, bajo, todo, per, comun.banco, archivo); if (pres) return { filas: [], pagos: 0, suelto: false, estado: true, banco: comun.banco, tj: '', credito: false, ini, fin, corte: 0, limite: 0, aPagar: 0, cuadra: null, leido: 0, dice: 0, prestamo: pres };
-  if (banco[0] && banco[1] === 'nu' && /saldo inicial del periodo/.test(todo) && /saldo (?:final|total) del periodo/.test(todo) && !/compras regulares/.test(todo)) { const n = leerNu(lin.map((l) => l.replace(/\s+/g, ' ')), { ...comun, corte: comun.corte || (fin ? +fin.slice(8) : 0), aPagar: pag && fin ? Math.max(0, difDias(fecha(fin), fecha(fechaCon(pag[1], iso(sumaDias(fecha(fin), 45))) || fin))) : 0 }); if (n.filas.length || n.pagos) return n; }
+  const conSaldos = (sigue) => leerSaldos(lin.map((l) => l.replace(/\s+/g, ' ')), { ...comun, corte: comun.corte || (fin ? +fin.slice(8) : 0), aPagar: pag && fin ? Math.max(0, difDias(fecha(fin), fecha(fechaCon(pag[1], iso(sumaDias(fecha(fin), 45))) || fin))) : 0 }, pruebasDe(R), sigue);
+  if (banco[0] && banco[1] === 'nu' && /saldo (?:inicial del periodo|al corte del periodo anterior)/.test(todo) && /saldo (?:final|total) del periodo/.test(todo) && !/compras regulares/.test(todo)) { const n = conSaldos(); if (n.filas.length || n.pagos) return n; }
 
   const mFecha = new RegExp(`^${F}\\s*(.*)$`), mSolo = new RegExp(`^${MONTO_RE}$`), mFin = new RegExp(`(?:^|\\s)(${MONTO_RE})$`), signo = /^[-+−–]$/;
   const pasada = (estricta, abierta) => {
@@ -227,6 +248,8 @@ function leerEstado(R0, archivo = '') {
     // Las compras a meses se comprueban aparte: cada una con su mensualidad y todas con el total del resumen.
     if (cuadra && meses.length) { const Q = meses.map((m) => (m.q || []).slice(1)), sum = (i) => redondo(Q.reduce((a, q) => a + (q[i] || 0), 0)), dice = (PR.mes.some((v) => v > 0) ? PR.mes : PR.pen).filter((v) => v > 0); if ((dice.length && ![0, 1, 2, 3].some((i) => dice.some((v) => igual(sum(i), v)))) || meses.some((m) => m.q.length > 2 && !m.q.slice(1).some((c) => Math.abs(c * m.msi - m.q[0]) <= m.msi * 0.01 + 0.02 || (m.int && c * m.msi > m.q[0])))) cuadra = null; }
     if (cuadra && !meses.length && PR.mes.some((v) => v > 0) && !filas.some((x) => /\d (?:de|\/) ?\d/.test(x.c))) cuadra = null;
+    // Una mensualidad suelta («3/6») cuando el banco sí trae tabla de meses: su compra no se leyó.
+    if (cuadra && credito && TABLA_MESES(bajo) && filas.some((x) => { const q = !x.msi && x.tipo !== 'deposito' && x.c.match(/(\d{1,2}) ?(?:\/|de) ?(\d{1,2})$/i); return q && +q[2] > 1 && +q[2] !== 11 && +q[1] <= +q[2]; })) cuadra = null;
     if (cuadra && (fuera || per.duda)) cuadra = null;
     return { filas, pagos, suelto, cuadra, ca, ab, fuera };
   };
@@ -234,9 +257,11 @@ function leerEstado(R0, archivo = '') {
   const deCredito = () => { for (const [e, a] of [[true, false], [true, true], [false, false], [false, true]]) if (prueba(arma(pasada(e, a), !e))) return true; return false; };
   const deCuenta = () => { const y = cuentaDe(R, per, PR, tj); return prueba(y && { ...y, pagos: 0, suelto: false, cuenta: true }); };
   if (credito) { if (!deCredito() && estado) { const m = mejor; if (!deCuenta()) mejor = m; } } else if (!deCuenta()) { const m = mejor; if (!deCredito()) mejor = m || mejor; }
+  // Mensualidades, ajustes y compras en la misma lista: se prueba sumando todo entre los dos saldos.
+  if (credito && estado && !per.duda && !(mejor && mejor.cuadra)) for (const s of [false, true]) { const n = conSaldos(s); if (n.cuadra && (n.filas.length || n.pagos)) return n; }
   const y = mejor || { filas: [], pagos: 0, suelto: true, cuadra: null, ca: 0, ab: 0 }, esCred = credito && !y.cuenta;
   return { filas: y.filas, pagos: y.pagos, suelto: y.suelto, estado, banco: comun.banco, tj, credito: esCred, ini, fin, duda: per.duda, corte: esCred ? comun.corte : 0, limite: esCred ? comun.limite : 0, aPagar: pag && fin ? difDias(fecha(fin), fecha(fechaCon(pag[1], iso(sumaDias(fecha(fin), 45))) || fin)) : 0,
-    cuadra: y.cuadra, leido: y.ca, dice: PR.car.length ? Math.max(...PR.car) : 0 };
+    cuadra: y.cuadra, leido: y.ca, dice: PR.car.length ? Math.max(...PR.car) : 0, saldos: esCred && y.cuadra ? [PR.ini, PR.fin] : [] };
 }
 
 /* ── Lista copiada de la app del banco (o el texto de una captura) ──────── */

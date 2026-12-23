@@ -54,11 +54,12 @@ function deRenglones(R, nombre) {
 async function leerPDF(buf, nombre, clave, avance) {
   const pags = await abrirPdf(buf, clave), texto = pags.reduce((a, p) => a + p.length, 0);
   let e = texto > 30 ? deRenglones(aRenglones(pags), nombre) : null;
-  if (e && (e.filas.length || e.prestamo)) return e;
+  if (e && (e.filas.length || e.prestamo) && !(e.estado && e.cuadra === false)) return e;
   // Escaneado (o con letras que no se dejan copiar): se lee como imagen.
   const im = []; let n = 0;
   await pintarPdf(buf, clave, 12, async (c, tot) => { avance(`Leyendo la página ${++n} de ${tot} como imagen…`); im.push(await verLienzo(c)); }); soltarOjo();
-  e = deRenglones(aRenglones(im), nombre); return { ...e, imagen: true };
+  const v = deRenglones(aRenglones(im), nombre); if (e && e.filas.length) return v.cuadra ? { ...v, imagen: true } : e; // segunda lectura: sólo gana si ella sí cuadra
+  return { ...v, imagen: true };
 }
 async function leerCualquiera(a, clave, avance = () => {}) {
   if (a.size > 25e6) throw new Error('El archivo es demasiado grande.');
@@ -74,10 +75,22 @@ function juntarFilas(listas) {
   for (const L of listas) { const n = {}; for (const x of L) { const k = [x.f, x.m, x.tipo, sinAc(x.c), x.tj].join('|'); n[k] = (n[k] || 0) + 1; if (n[k] > (max.get(k) || 0)) { max.set(k, n[k]); out.push(x); } } }
   return out.sort((a, b) => a.f.localeCompare(b.f));
 }
+/* El banco manda el mismo PDF en varios correos (el aviso y el recordatorio): se reconoce por su contenido o por lo que dice. */
+async function huella(buf) { try { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16)).join(''); } catch (e) { return ''; } }
+const mismoEstado = (a, b) => !!(a.estado && b.estado && !a.prestamo === !b.prestamo && a.banco === b.banco && a.tj === b.tj && a.fin && a.fin === b.fin && a.leido === b.leido && a.dice === b.dice && a.filas.length === b.filas.length && a.pagos === b.pagos && a.filas.every((x, i) => x.f === b.filas[i].f && x.m === b.filas[i].m));
+/* Te cambiaron el plástico: otro número, misma cuenta. Se sabe porque el saldo con que cierra un mes es con el que abre el siguiente. */
+function mismaCuenta(L) {
+  const g = {}, raiz = (t) => { while (g[t] && g[t] !== t) t = g[t]; return t; }, T = L.filter((e) => e.credito && e.banco && e.cuadra && e.fin && /^\d/.test(e.tj || '') && (e.saldos || []).length === 2).sort((a, b) => a.fin.localeCompare(b.fin));
+  for (const a of T) for (const b of T) {
+    if (a.tj === b.tj || a.banco !== b.banco || b.fin <= a.fin) continue; const d = difDias(fecha(a.fin), fecha(b.ini || b.fin)); if (b.ini ? Math.abs(d) > 3 : d < 26 || d > 35) continue;
+    if ([].concat(a.saldos[1]).some((v) => v > 0 && [].concat(b.saldos[0]).some((w) => Math.abs(v - w) < 0.055))) g[raiz(a.tj)] = raiz(b.tj);
+  }
+  return raiz;
+}
 /* ¿De cuál de tus tarjetas es? Por sus números o, si cambiaron (tarjeta digital, reposición), porque ya tengo esas mismas compras. */
 function tarjetaDe(tj, filas) {
   const S = E.tarjetasVistas || [], sirve = (k) => tj && (k === tj || (k.length === 3 && tj.endsWith(k)) || (tj.length === 3 && k.endsWith(tj)));
-  const ya = S.find((k) => k === tj) || S.find(sirve); if (ya) return ya;
+  const ya = S.find((k) => k === tj) || S.find(sirve) || mismaTj()[tj]; if (ya) return ya;
   const n = {}; let vistos = 0;
   for (const x of filas) { const g = new Set(E.movs.filter((m) => m.tj && Math.abs((m.original || m.m) - x.m) < 0.01 && Math.abs(difDias(fecha(m.f), fecha(x.f))) <= 3).map((m) => m.tj)); if (g.size) vistos++; for (const k of g) n[k] = (n[k] || 0) + 1; }
   const m = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
@@ -119,11 +132,13 @@ async function leerTodos(archivos, clave) {
     if (I !== E.est || vez !== I.vez || !$('#esAv')) return; // se cerró la hoja
     try {
       const f = a.traer ? await a.traer() : a; let r = null, falta = null;
+      const h = await huella(f.buf || await f.arrayBuffer()), antes = h && (I.vistos || {})[h]; if (antes) { if (f.idCorreo) antes.ids.push(f.idCorreo); I.reps = (I.reps || 0) + 1; continue; }
       for (const c of [undefined, ...[...I.claves].reverse()]) { try { r = await leerCualquiera(f, c, dice); falta = null; break; } catch (e) { if (!e.clave) throw e; falta = e; } }
       if (falta) { pide.push(f); continue; }
       if (r.tabla) { if (archivos.length === 1) { E.imp = { ...r.tabla, alReves: false }; pintarImportar(); return; } const R = aMovimientos(r.tabla, false); r = { filas: R.filas, pagos: R.pagos, banco: '', tj: '', cuadra: null }; }
       if (!r.filas.length && !r.pagos && !r.prestamo) throw new Error('No encontré movimientos.');
-      I.L.push({ ...conClave(r), nombre: f.name || '', id: f.idCorreo });
+      const y = conClave(r), igualA = I.L.find((e) => mismoEstado(e, y)); if (igualA) { if (f.idCorreo) igualA.ids.push(f.idCorreo); if (h) (I.vistos = I.vistos || {})[h] = igualA; I.reps = (I.reps || 0) + 1; continue; }
+      const nuevo = { ...y, nombre: f.name || '', ids: f.idCorreo ? [f.idCorreo] : [] }; I.L.push(nuevo); if (h) (I.vistos = I.vistos || {})[h] = nuevo;
     } catch (e) { I.mal.push([a.name || a.nombre || 'Archivo', e.message || 'No pude leerlo']); }
   }
   if (I !== E.est || vez !== I.vez || !$('#esAv')) return;
@@ -146,20 +161,23 @@ function pintarEstados() {
   const deQuien = (t) => L.find((e) => e.filas.some((x) => x.tj === t)) || {};
   const tjs = [...new Set(L.flatMap((e) => (e.filas.length ? e.filas.map((x) => x.tj) : [])))];
   for (const t of tjs) if (!(t in I.mapa)) I.mapa[t] = destino(t, deQuien(t), L.flatMap((e) => e.filas.filter((x) => x.tj === t)), I.de);
+  if (!I.unidas) { I.unidas = true; const raiz = mismaCuenta(L), Y = E.tarjetasVistas; for (const t of tjs) { const r = raiz(t); if (r === t && !tjs.some((k) => k !== t && raiz(k) === t)) continue; const F = tjs.filter((k) => raiz(k) === r), ya = I.mapa[r] && Y.includes(I.mapa[r]) ? I.mapa[r] : F.map((k) => I.mapa[k]).find((k) => Y.includes(k)); I.mapa[t] = ya || r; } }
   const R = sinAMano(juntarFilas(L.map((e) => e.filas.map((x) => ({ ...x, de: x.tj, tj: I.mapa[x.tj] || '' }))))); I.filas = R.filas.filter((x) => !(I.fuera || new Set()).has(claveFila(x)));
   const g = I.filas.filter((x) => x.tipo !== 'deposito'), d = I.filas.filter((x) => x.tipo === 'deposito'), pagos = L.reduce((a, e) => a + (e.pagos || 0), 0), msi = I.filas.filter((x) => x.msi).length;
   const S = E.tarjetasVistas.filter((k) => k !== 'EFECTIVO'), nomT = (k) => { const F = fichaTarjeta(k); return /^\d/.test(k) ? `${F.nombre} ·${k}` : F.nombre; };
   const cual = (t) => { const v = I.mapa[t], e = deQuien(t), sn = t[0] === '#', c = sn ? t.slice(1) : t, B = BANCOS_N[e.banco] || (e.banco ? cap(e.banco) : 'Tarjeta'); return `<label class="campo"><span>${sn ? `¿Cuál es tu tarjeta de ${esc(B)}?` : /^\d+$/.test(t) ? `La que termina en ${esc(t)}` : '¿De qué tarjeta es?'}</span><select data-es="${esc(t)}">${c && !S.includes(c) ? `<option value="${esc(c)}" ${v === c ? 'selected' : ''}>${esc(B)}${sn ? '' : ` ·${esc(t)}`} (nueva)</option>` : ''}${S.map((k) => `<option value="${esc(k)}" ${v === k ? 'selected' : ''}>${esc(nomT(k))}</option>`).join('')}${t ? '' : `<option value="" ${v ? '' : 'selected'}>No sé</option>`}</select></label>`; };
   const linea = (e) => `<div class="item"><span class="cuerpo">${esc(BANCOS_N[e.banco] || e.nombre || 'Archivo')}${/^\d/.test(e.tj || '') ? ` ·${esc(e.tj)}` : ''}<div class="texto-3 peq">${e.ini ? `${corta(e.ini)} al ${corta(e.fin)} ${e.fin.slice(0, 4)}` : esc(e.nombre)}${e.imagen ? ' · leído de una imagen' : ''}</div></span><span class="texto-2 peq es-ok ${e.cuadra ? 'baja' : e.cuadra === false ? 'sube' : ''}">${e.filas.length} mov.${e.cuadra ? `<br>${ic('i-check')}cuadra` : e.cuadra === false ? '<br>no cuadra' : ''}</span></div>`;
-  abrirHoja(`${cabHoja('Revisa antes de agregar')}
+  const elige = (t) => !t || (t[0] === '#' && S.filter((k) => bancoDe(k) === deQuien(t).banco).length > 1), sola = tjs.filter((t) => !elige(t));
+  abrirHoja(`${cabHoja(L.length || C.length ? 'Listo para agregar' : 'No agregué nada')}
     ${L.length ? `<div class="imp-res"><div><b>${g.length}</b><span>${g.length === 1 ? 'gasto' : 'gastos'} · ${fmt(suma(g))}</span></div><div><b>${d.length}</b><span>${d.length === 1 ? 'ingreso' : 'ingresos'} · ${fmt(suma(d))}</span></div></div>
     <div class="tarjeta plana lista-aj es-arch">${L.map(linea).join('')}</div>` : ''}
     ${C.map(({ prestamo: p }) => `<div class="tarjeta plana es-cred"><span class="cr-ic cr-${p.tipo}">${ic(tipoCr(p.tipo).ic)}</span><span class="cuerpo"><b>${esc(nombreCr(p.tipo, quienCr(p.banco)))}</b><small>${[p.falta && `debes ${fmt(p.falta)}`, p.cuota && `pagas ${fmt(p.cuota)}`, p.de && p.van != null && `van ${p.van} de ${p.de}`].filter(Boolean).join(' · ')}</small></span>${ic('i-check')}</div>`).join('')}
-    ${D.map((e) => `<div class="tarjeta plana es-duda"><b>${esc(BANCOS_N[e.banco] || e.nombre || 'Archivo')}${e.ini ? ` · ${esc(corta(e.ini))} al ${esc(corta(e.fin))}` : ''}</b><p>${e.cuadra === false && e.dice ? `No lo agregué: el banco dice ${fmt2(e.dice)} en cargos y yo leí ${fmt2(e.leido)}.` : e.duda ? 'No lo agregué: no encontré de qué año es.' : 'No lo agregué: no pude comprobar que esté completo.'}</p>${e.filas.length ? `<button class="btn" data-acc="esAceptar" data-i="${T0.indexOf(e)}">Revisar ${e.filas.length} ${e.filas.length === 1 ? 'movimiento' : 'movimientos'}</button>` : ''}</div>`).join('')}
+    ${D.length ? `<details class="es-pend"><summary>${D.length === 1 ? 'Dejé fuera un estado de cuenta que no pude comprobar' : `Dejé fuera ${D.length} estados de cuenta que no pude comprobar`}</summary>${D.map((e) => `<div class="tarjeta plana es-duda"><b>${esc(BANCOS_N[e.banco] || e.nombre || 'Archivo')}${e.ini ? ` · ${esc(corta(e.ini))} al ${esc(corta(e.fin))}` : ''}</b><p>${e.cuadra === false && e.dice ? `No lo agregué: el banco dice ${fmt2(e.dice)} en cargos y yo leí ${fmt2(e.leido)}.` : e.duda ? 'No lo agregué: no encontré de qué año es.' : 'No lo agregué: no pude comprobar que esté completo.'}</p>${e.filas.length ? `<button class="btn" data-acc="esAceptar" data-i="${T0.indexOf(e)}">Revisar ${e.filas.length} ${e.filas.length === 1 ? 'movimiento' : 'movimientos'}</button>` : ''}</div>`).join('')}</details>` : ''}
     ${L.some((e) => e.va) ? '<p class="sube peq">Uno de estos archivos no cuadró con el total del banco. Quita de la lista lo que no sea tuyo.</p>' : ''}
     ${L.some((e) => e.imagen) ? '<p class="texto-2 peq">Lo leído de una imagen puede traer algún número mal. Dale una mirada a la lista.</p>' : ''}
-    ${tjs.map(cual).join('')}
-    ${pagos || R.aMano || msi ? `<p class="texto-3 peq">${[msi && `${msi} ${msi === 1 ? 'compra' : 'compras'} a meses: se ${msi === 1 ? 'reparte' : 'reparten'} mes por mes.`, pagos && `No cuento ${pagos} ${pagos === 1 ? 'pago' : 'pagos'} de tu tarjeta como ingreso.`, R.aMano && `${R.aMano} ya ${R.aMano === 1 ? 'estaba anotado' : 'estaban anotados'} a mano.`].filter(Boolean).join(' ')}</p>` : ''}
+    ${tjs.filter(elige).map(cual).join('')}
+    ${sola.length ? `<details class="es-pend"><summary>Van a ${esc([...new Set(sola.map((t) => (S.includes(I.mapa[t]) ? nomT(I.mapa[t]) : `${BANCOS_N[deQuien(t).banco] || 'tarjeta nueva'}${/^\d/.test(I.mapa[t]) ? ` ·${I.mapa[t]}` : ''}`)))].join(', '))}</summary>${sola.map(cual).join('')}</details>` : ''}
+    ${pagos || R.aMano || msi || I.reps ? `<p class="texto-3 peq">${[msi && `${msi} ${msi === 1 ? 'compra' : 'compras'} a meses: se ${msi === 1 ? 'reparte' : 'reparten'} mes por mes.`, pagos && `No cuento ${pagos} ${pagos === 1 ? 'pago' : 'pagos'} de tu tarjeta como ingreso.`, R.aMano && `${R.aMano} ya ${R.aMano === 1 ? 'estaba anotado' : 'estaban anotados'} a mano.`, I.reps && `${I.reps === 1 ? 'Un archivo venía repetido' : `${I.reps} archivos venían repetidos`} y ${I.reps === 1 ? 'lo' : 'los'} conté una vez.`].filter(Boolean).join(' ')}</p>` : ''}
     ${malos}
     ${I.filas.length ? `<details ${I.verLista ? 'open' : ''} id="esLista"><summary class="texto-2" style="cursor:pointer;padding:8px 2px">Ver los ${I.filas.length.toLocaleString('es-MX')} movimientos</summary><div class="tarjeta plana lista-aj">${[...I.filas].reverse().slice(0, 300).map((x) => `<div class="item"><span class="cuerpo">${esc(bonito(x.c) || 'Sin nombre')}<div class="texto-3 peq">${esc(fDia(x.f))} ${x.f.slice(0, 4)}${x.msi ? ` · ${x.msi} meses` : ''}</div></span><b class="num ${x.tipo === 'deposito' ? 'baja' : ''}">${x.tipo === 'deposito' ? '+' : ''}${fmt2(x.m)}</b><button class="icono-btn liso" data-acc="esQuitar" data-k="${esc(claveFila(x))}" aria-label="No agregar este">${ic('i-x')}</button></div>`).join('')}</div></details>` : ''}
     ${I.filas.length || C.length ? `<button class="btn primario ancho" data-acc="esGuardar">${I.filas.length ? `Agregar ${I.filas.length.toLocaleString('es-MX')} ${I.filas.length === 1 ? 'movimiento' : 'movimientos'}` : 'Guardar el crédito'}</button>` : ''}${errorHoja()}`);
@@ -171,14 +189,14 @@ const claveFila = (x) => [x.f, x.m, x.tipo, x.c, x.de].join('|');
 
 async function guardarEstados(d, b) {
   const I = E.est, creds = I.L.filter((e) => e.prestamo); b.textContent = 'Agregando…'; I.L = I.L.filter((e) => !e.prestamo && (e.va || !e.estado || e.cuadra === true));
-  if (creds.length) { let n = ''; for (const e of creds.sort((x, y) => x.prestamo.al.localeCompare(y.prestamo.al))) n = ponerPrestamo(e.prestamo); const ids = creds.map((e) => e.id).filter(Boolean); if (ids.length) E.aj.estados = [...new Set([...(E.aj.estados || []), ...ids])].slice(-400); guardarAjustes(); if (!I.filas.length) { E.est = null; preparar(); cerrarHoja(); E.verCr = true; ir('tarjetas'); avisar(`${n}: listo`); return; } }
+  if (creds.length) { let n = ''; for (const e of creds.sort((x, y) => x.prestamo.al.localeCompare(y.prestamo.al))) n = ponerPrestamo(e.prestamo); const ids = creds.flatMap((e) => e.ids || []); if (ids.length) E.aj.estados = [...new Set([...(E.aj.estados || []), ...ids])].slice(-400); guardarAjustes(); if (!I.filas.length) { E.est = null; preparar(); cerrarHoja(); E.verCr = true; ir('tarjetas'); avisar(`${n}: listo`); return; } }
   const filas = I.filas, fichas = {}, lotes = []; let nuevos = 0, rep = 0;
   for (const e of I.L) { const t = e.filas.length && I.mapa[e.tj]; if (t && t === e.tj.replace('#', '') && e.banco && !E.tarjetasVistas.includes(t)) fichas[t] = { banco: e.banco, tipo: e.credito ? 'credito' : 'debito' }; }
   try { for (let i = 0; i < filas.length; i += 4000) { const r = await llamar('importar', { filas: filas.slice(i, i + 4000).map(({ f, h, m, tipo, c, tj }) => ({ f, h, m, tipo, c, tj })), ...(i ? {} : { fichas }) }); nuevos += r.nuevos; rep += r.repetidos; lotes.push(r.lote); } } catch (e) { b.textContent = 'Intentar otra vez'; throw e; }
   // Lo que el estado de cuenta dice de la tarjeta sólo llena lo que tú no has puesto.
   crea(E.aj, 'cortes', {});
   for (const e of [...I.L].sort((x, y) => (y.fin || '').localeCompare(x.fin || ''))) { const t = I.mapa[e.tj]; if (!e.credito || !t) continue; if (e.corte && !E.aj.cortes[t]) E.aj.cortes[t] = { corte: Math.min(28, e.corte), pago: e.aPagar > 0 && e.aPagar <= 60 ? e.aPagar : 20 }; if (e.limite) { const mia = (E.aj.limites || {})[t], al = (E.aj.limitesAl || {})[t]; if (mia == null || (al && (e.fin || '') > al)) ponerLinea(t, e.limite, e.fin); } }
-  const ids = I.L.map((e) => e.id).filter(Boolean); if (ids.length) E.aj.estados = [...new Set([...(E.aj.estados || []), ...ids])].slice(-400);
+  const ids = I.L.flatMap((e) => e.ids || []); if (ids.length) E.aj.estados = [...new Set([...(E.aj.estados || []), ...ids])].slice(-400);
   const nuevaT = Object.keys(fichas)[0]; if (nuevaT) E.tj = nuevaT;
   E.est = null; cerrarHoja(); await cargarTodo();
   const puestos = [];

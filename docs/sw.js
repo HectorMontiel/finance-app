@@ -1,6 +1,6 @@
 // Mis Finanzas — funciona sin red con lo último que bajó.
-const V = 'mf-30';
-const BASE = ['./', 'index.html', 'arranque.js?v=30', 'app.css?v=30', 'tarjetas.js?v=30', 'cartera.js?v=30', 'linea.js?v=30', 'extras.js?v=30', 'informe.js?v=30', 'explorar.js?v=30', 'asesor.js?v=30', 'conectar.js?v=30', 'plan.js?v=30', 'grupos.js?v=30', 'demo.js?v=30', 'entrar.js?v=30', 'importar.js?v=30', 'estado.js?v=30', 'lector.js?v=30', 'creditos.js?v=30', 'historial.js?v=30', 'fiscal.js?v=30', 'camara.js?v=30', 'facturas.js?v=30', 'cuenta.js?v=30', 'fuentes/funnel.woff2', 'app.js?v=30', 'vendor/supabase.js?v=30', 'icono.svg?v=30', 'icono-180.png?v=30', 'manifest.webmanifest', 'instalar.html', 'instalar.js?v=30'];
+const V = 'mf-31';
+const BASE = ['./', 'index.html', 'arranque.js?v=31', 'app.css?v=31', 'tarjetas.js?v=31', 'cartera.js?v=31', 'linea.js?v=31', 'extras.js?v=31', 'informe.js?v=31', 'explorar.js?v=31', 'asesor.js?v=31', 'conectar.js?v=31', 'plan.js?v=31', 'grupos.js?v=31', 'demo.js?v=31', 'entrar.js?v=31', 'importar.js?v=31', 'estado.js?v=31', 'lector.js?v=31', 'creditos.js?v=31', 'historial.js?v=31', 'fiscal.js?v=31', 'camara.js?v=31', 'facturas.js?v=31', 'cuenta.js?v=31', 'fuentes/funnel.woff2', 'app.js?v=31', 'vendor/supabase.js?v=31', 'icono.svg?v=31', 'icono-180.png?v=31', 'manifest.webmanifest', 'instalar.html', 'instalar.js?v=31'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(V).then((c) => c.addAll(BASE.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));

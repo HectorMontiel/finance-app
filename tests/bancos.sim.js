@@ -106,6 +106,21 @@ function tarjeta(o) {
     w.meses = o.sinMeses ? [] : mes; return h.p;
   };
 }
+/* Mensualidades, ajustes, pagos y compras en una sola lista, con la tabla de meses aparte y sin totales que ayuden. */
+function mezcla(o) {
+  return (w) => {
+    const h = new Hoja(4.4), F = o.fecha, mes = []; let K = 0; const N = Math.floor(w.r() * 4);
+    for (let i = 0; i < N; i++) { const n = [3, 6, 12][Math.floor(w.r() * 3)], q = 50 + Math.floor(w.r() * 900), k = 1 + Math.floor(w.r() * n), d = new Date(w.ini); mes.push({ d, c: ['ZAPATERIA PRUEBA', 'MUEBLES DEL CENTRO', 'VIAJES PRUEBA'][i], v: q * n, q, k, n }); K += q; }
+    const aj = w.r() < 0.6 ? [r2(w.r() * 300), r2(w.r() * 40)] : [], A = r2(aj.reduce((a, b) => a + b, 0)), N0 = r2(w.s0 + w.ca + K + A - w.ab), $ = (v) => `$${D(v)}`;
+    h.l(40, o.n, 330, 'Tu estado de cuenta').l(40, 'ANA PRUEBA LOPEZ').l(40, 'Tarjeta: 5267 •••• •••• 3579').l(40, `Periodo: ${F(w.ini)} - ${F(w.fin)}`).l(40, `Fecha de corte: ${dmy(w.fin)}`).l(40, 'Límite de crédito $60,000').l(40, `Tu compra más grande fue de ${$(999)}`);
+    h.t(40, o.r[0]).d(560, $(w.s0)).n().t(40, 'Compras a meses').d(560, $(K)).n().t(40, o.r[1]).d(560, $(N0)).n().t(40, 'Pago mínimo').d(560, $(N0 * 0.1)).n();
+    const L = [...mes.map((m) => ({ d: m.d, c: `${m.c} ${m.k}/${m.n}`, v: m.q })), ...w.L, ...aj.map((v, i) => ({ d: w.fin, c: ['Ajuste de intereses', 'Ajuste de impuestos'][i], v }))]; if (o.reves) L.reverse();
+    const lista = () => { h.l(40, 'TRANSACCIONES', 400, 'MONTOS EN PESOS'); for (const x of L) h.t(40, F(x.d)).t(200, x.c).d(560, `${x.ab ? '- ' : ''}${$(x.v)}`).n(); h.t(40, o.r[1]).d(560, $(N0)).n(); };
+    const tabla = () => { if (!mes.length) return; h.l(40, 'SALDO A MESES CON O SIN INTERESES'); for (const m of mes) { h.t(40, F(m.d)).t(130, m.c.length > 14 ? `${m.c.slice(0, 11)}...` : m.c).d(300, $(m.v)); if (o.orden) h.d(380, $(m.v - m.q * m.k)).d(460, $(m.q)).t(480, `${m.k} de ${m.n}`).t(530, '0.00%'); else h.t(330, '0.00%').t(385, `${m.k}/${m.n}`).d(470, $(m.q)).d(560, $(m.v - m.q * m.k)); h.n(); } h.t(40, 'Saldo total pendiente a meses').d(560, $(mes.reduce((t, m) => t + m.v - m.q * m.k, 0))).n(); };
+    if (o.antes) { tabla(); lista(); } else { lista(); tabla(); } legal(h, w); h.l(20, PIE(o.n)); cfdi(h);
+    w.L = [...w.L, ...aj.filter((v) => v).map((v, i) => ({ d: w.fin, v, c: 'AJUSTE' }))]; w.meses = mes; return h.p;
+  };
+}
 const corto = (d) => `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${String(d.getFullYear()).slice(2)}`;
 const CRE = {
   oficial: tarjeta({ n: 'BBVA MEXICO' }), santander: tarjeta({ n: 'BANCO SANTANDER MEXICO', signo: 'aparte', fecha: (d) => `${p2(d.getDate())}-${MA(d)}-${d.getFullYear()}` }), banamex: tarjeta({ n: 'BANAMEX', signo: 'aparte' }), hsbc: tarjeta({ n: 'HSBC MEXICO', fecha: (d) => `${p2(d.getDate())}-${M3[d.getMonth()].replace(/^./, (c) => c.toUpperCase())}-${d.getFullYear()}`, signo: 'aparte' }),
@@ -114,6 +129,10 @@ const CRE = {
   stori: tarjeta({ n: 'STORI CARD', signo: 'solo-', corto: true, totales: false, reves: true, unaFecha: true, sinMeses: true, titulo: 'Tus movimientos del periodo', fecha: (d) => `${p2(d.getDate())} ${M3[d.getMonth()]}`, fcorte: dmy, per: (w) => `${dmy(w.ini)} - ${dmy(w.fin)}` }), klar: tarjeta({ n: 'KLAR', corto: true, totales: false, unaFecha: true, sinMeses: true, titulo: 'Detalle de movimientos', fecha: (d) => iso(d) }),
   plata: tarjeta({ n: 'BANCO PLATA', unaFecha: true, fecha: (d) => `${d.getDate()} de ${MES[d.getMonth()]} de ${d.getFullYear()}` }), rappi: tarjeta({ n: 'RAPPICARD', fecha: (d) => iso(d) }), hey: tarjeta({ n: 'HEY BANCO', fecha: (d) => `${p2(d.getDate())}/${MA(d)}/${d.getFullYear()}` }), raro: tarjeta({ n: 'FINANCIERA DEL SURESTE', corto: true, unaFecha: true, sinMeses: true, titulo: 'Movimientos del periodo', fecha: (d) => `${p2(d.getDate())}.${p2(d.getMonth() + 1)}.${d.getFullYear()}` }),
 };
+const RM = ['Saldo al corte del periodo anterior', 'Saldo final del periodo'], RN = ['Saldo anterior', 'Saldo al corte'];
+Object.assign(CRE, {
+  nuViejo: mezcla({ n: 'NU MÉXICO FINANCIERA', r: RM, fecha: (d) => `${p2(d.getDate())} ${MA(d)}` }), mezclaBanorte: mezcla({ n: 'BANORTE', r: RM, fecha: (d) => `${p2(d.getDate())} ${MA(d)} ${d.getFullYear()}` }), mezclaDidi: mezcla({ n: 'DIDI CARD', r: RN, orden: true, reves: true, fecha: dmy }), mezclaUala: mezcla({ n: 'UALÁ', r: RN, antes: true, fecha: (d) => `${p2(d.getDate())}-${M3[d.getMonth()]}-${d.getFullYear()}` }), mezclaNueva: mezcla({ n: 'FINTECH DEL FUTURO', r: RN, orden: true, antes: true, fecha: (d) => iso(d) }), mezclaKlar: mezcla({ n: 'KLAR', r: RM, orden: true, fecha: (d) => `${d.getDate()} de ${MES[d.getMonth()]}` }),
+});
 /* Daños: lo que pasa cuando un PDF se lee a medias. */
 function danar(p, r) {
   const q = p.map((x) => x.map((y) => ({ ...y }))), con = q.flatMap((x, i) => x.map((y, j) => [i, j, y])).filter(([, , y]) => /\d\.\d\d$/.test(y.s)), z = con[Math.floor(r() * con.length)], t = Math.floor(r() * 3);
