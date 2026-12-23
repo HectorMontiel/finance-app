@@ -173,6 +173,8 @@ create policy "avisos propios" on public.avisos for select to authenticated usin
 alter table public.perfiles add column if not exists tarjetas_banco jsonb not null default '{}'::jsonb;
 -- Créditos (auto, casa, personales…) vistos en el correo. Vacío = todavía no se buscan.
 alter table public.perfiles add column if not exists creditos jsonb;
+-- Línea de crédito que avisó el banco: [{"banco":"nu","num":"1234","m":15000,"f":"2026-04-01"}]
+alter table public.perfiles add column if not exists lineas jsonb not null default '[]'::jsonb;
 
 /* Guarda un movimiento o lo une con el mismo pago que ya llegó por otra vía.
    Vías (extra.fuentes): W Apple Pay al pagar, V notificación de Wallet, N notificación del banco, C correo.

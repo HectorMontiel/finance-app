@@ -26,7 +26,7 @@ function hoyDeTarjeta() {
       <span class="detalle"><b>${todo ? Math.round((100 * g) / todo) : 0} %</b> de todo tu gasto${R.actual && dHoy ? ` · ${fmt(dHoy)} hoy` : ''}</span></button>
       ${barrasTj(tj, R)}
       <div class="heroe-pie">${cb ? `<span>Este mes te devolvió <b class="num">${fmt2(cb)}</b></span>` : ''}<button class="ver-de" data-acc="hojaCuenta" data-tj="${esc(tj)}">Ver el desglose ${ic('i-der')}</button></div></section></div>
-    ${efe ? '' : bloqueCorte(F)}
+    ${efe ? '' : bloqueCorte(F) + bloqueLinea(F, true)}
     <div class="rejilla"><div><div class="seccion"><h2>Últimos movimientos</h2><button class="enlace" data-acc="movsTarjeta" data-tj="${esc(tj)}" data-todo="1">Ver todos</button></div>
       <div class="tarjeta plana">${ult.map(filaMov).join('') || vacio('i-lista', 'Sin movimientos', 'con esta tarjeta')}</div></div>
     <div><div class="seccion"><h2>En qué se va</h2></div><div class="tarjeta plana">${suyo(listaCategorias(cats, 'mes', [R.inicio, R.fin]))}</div></div></div>`;

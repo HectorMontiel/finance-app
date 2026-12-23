@@ -28,9 +28,9 @@ function crearDemo() {
   const msi = `d${id}`, corte = Math.min(28, h.getDate() > 20 ? 8 : 24);
   const ult = h.getDate() >= 18 ? 0 : 1;
   E.usuario = { id: 'demo', email: 'ejemplo@misfinanzas', user_metadata: { full_name: 'Alex Ejemplo' } };
-  E.perfil = { gmail_conectado: true, historial_completo: true, ultima_sync: new Date(Date.now() - 9 * 60000).toISOString(), tarjetas_banco: { 7788: { banco: 'bbva', tipo: 'credito', n: 'Azul' } },
+  E.perfil = { gmail_conectado: true, historial_completo: true, ultima_sync: new Date(Date.now() - 9 * 60000).toISOString(), tarjetas_banco: { 7788: { banco: 'bbva', tipo: 'credito', n: 'Azul' } }, lineas: [{ banco: 'bbva', num: '7788', m: 32000, f: iso(sumaDias(h, -40)) }],
     creditos: { a: { banco: 'bbva', tipo: 'automotriz', num: '0001', m: 3890, f: mesMas(mesDe(iso(h)), -2 - ult) + '-18', van: 21, de: 60, pagos: [] } },
-    ajustes: { pago_monto: 14500, meta_ahorro: 10, revisado_en: Date.now(), cambios: { [msi]: { msi: 6 } }, plasticos: { 4021: { prod: 'likeu', color: 'rojo' } }, cortes: { 4021: { corte, pago: 20 } }, bienvenida: 1,
+    ajustes: { pago_monto: 14500, meta_ahorro: 10, revisado_en: Date.now(), cambios: { [msi]: { msi: 6 } }, plasticos: { 4021: { prod: 'likeu', color: 'rojo' } }, cortes: { 4021: { corte, pago: 20 } }, limites: { 4021: 45000 }, bienvenida: 1,
       fiscal: { rfc: 'EEAA900101AB1', nombre: 'ALEX EJEMPLO', cp: '03100', reg: ['605'], principal: '605', correo: 'alex@ejemplo.mx', modo: 'auto', correo_on: true } } };
   for (let i = 1; i <= 12; i++) { const f = mesMas(mesDe(iso(h)), -i) + '-01'; pon('Renta', 'servicios', 'renta y hogar', 4200, f, '7788', true); }
   if (h.getDate() > 1) pon('Renta', 'servicios', 'renta y hogar', 4200, mesDe(iso(h)) + '-01', '7788', true);

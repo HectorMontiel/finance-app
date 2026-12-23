@@ -68,14 +68,13 @@ function vistaTarjetas() {
 /* ── Conectada con lo demás: corte, límite, cargos fijos, meses y asesor ── */
 function bloqueCorte(F) {
   if (F.prod === 'cuenta' || /débito/i.test(F.tipo) || F.externa) return '';
-  const c = cicloTarjeta(F.tj), lim = +(E.aj.limites || {})[F.tj] || 0;
+  const c = cicloTarjeta(F.tj);
   if (!c) return `<button class="tarjeta dato corte-falta" data-acc="editarTarjeta" data-tj="${esc(F.tj)}" data-t="datos"><span class="cat-ic" style="--c:var(--dato)">${ic('i-calendario')}</span><span><b>¿Qué día corta?</b><small>Te digo cuándo comprar para tener más días y cuánto vas a pagar</small></span>${ic('i-der')}</button>`;
   const fin = fecha(c.corte), ini = new Date(fin.getFullYear(), fin.getMonth() - 1, fin.getDate()), faltan = difDias(hoy(), fin), pc = Math.min(100, Math.max(2, (difDias(ini, hoy()) / difDias(ini, fin)) * 100));
-  const debe = c.enCurso + (c.pagoPasado ? 0 : c.aPagar), uso = lim ? Math.round((100 * debe) / lim) : 0, tras = sumaDias(sumaDias(fin, 0), +((E.aj.cortes[F.tj] || {}).pago) || 20);
+  const tras = sumaDias(sumaDias(fin, 0), +((E.aj.cortes[F.tj] || {}).pago) || 20);
   return `<div class="tarjeta corte"><div class="corte-a"><div><small>En este corte</small><b class="num" data-cuenta>${fmt(c.enCurso)}</b></div><div><small>${c.aPagar > 0 && !c.pagoPasado ? `Paga antes del ${esc(fDia(c.fechaPago))}` : 'Lo pagarás el'}</small><b class="num">${c.aPagar > 0 && !c.pagoPasado ? fmt(c.aPagar) : esc(fDia(iso(tras)))}</b></div></div>
     <div class="linea-c"><i style="width:${pc.toFixed(1)}%"></i><em style="left:${pc.toFixed(1)}%"></em></div>
     <div class="corte-p"><span>${esc(fDia(iso(ini)))}</span><span>${faltan ? `corta en ${faltan} ${faltan === 1 ? 'día' : 'días'}` : 'corta hoy'}</span><span>${esc(fDia(c.corte))}</span></div>
-    ${lim ? `<div class="limite"><span class="tope"><i style="width:${Math.min(100, uso)}%;${uso > 80 ? 'background:var(--critico)' : uso > 50 ? 'background:var(--aviso)' : ''}"></i></span><span class="texto-2 peq">Usas ${uso} % de tu línea; te quedan unos ${fmt(Math.max(0, lim - debe))}, según lo que está anotado aquí</span></div>` : ''}
     ${faltan <= 5 ? `<p class="texto-2 peq" style="margin:10px 0 0">Si puedes esperar al ${esc(fDia(iso(sumaDias(fin, 1))))}, esa compra se paga un mes después.</p>` : ''}</div>`;
 }
 /* En qué giros ésta es la que más devuelve de todas las tuyas. */
@@ -242,8 +241,8 @@ function datosTarjeta(F) {
   return `<label class="campo"><span>Nombre</span><input id="edNombre" value="${esc(F.externa ? F.nombre : E.aj.tarjetas[tj] || '')}" placeholder="${esc(F.p.n)}" maxlength="24" autocomplete="off"></label>
     ${F.externa ? `<label class="campo"><span>Banco</span><input id="edBanco" value="${esc(F.banco)}" maxlength="16" autocomplete="off"></label>` : ''}
     <label class="campo"><span>Qué tarjeta es</span><select id="edProd">${prods.map(([k, p]) => `<option value="${k}" ${k === F.prod ? 'selected' : ''}>${esc(p.santander ? p.n : `${p.banco} ${p.n}`)}</option>`).join('')}</select></label>
-    ${F.externa ? '' : `<div class="dos"><label class="campo"><span>Día de corte</span><input id="edCorte" inputmode="numeric" value="${esc(c.corte || '')}" placeholder="débito: vacío"></label><label class="campo"><span>Pagas a los … días</span><input id="edPago" inputmode="numeric" value="${esc(c.pago || '')}" placeholder="20"></label></div>
-    <label class="campo"><span>Límite de crédito (opcional)</span><input id="edLim" inputmode="decimal" value="${esc((E.aj.limites || {})[tj] || '')}" placeholder="$0" autocomplete="off"></label>`}
+    ${F.externa ? '' : `<div class="dos"><label class="campo"><span>Día de corte</span><input id="edCorte" inputmode="numeric" value="${esc(c.corte || '')}" placeholder="débito: vacío"></label><label class="campo"><span>Pagas a los … días</span><input id="edPago" inputmode="numeric" value="${esc(c.pago || '')}" placeholder="20"></label></div>`}
+    ${esCreditoTj(F) ? `<label class="campo"><span>Línea de crédito</span><input id="edLim" inputmode="decimal" value="${esc((lineaDe(F) || {}).m || '')}" placeholder="$0" autocomplete="off"></label>` : ''}
     <details ${F.externa ? 'open' : ''}><summary class="texto-2 peq" style="cursor:pointer;padding:6px 2px">Porcentajes de cashback</summary>
       <p class="texto-3 peq">${esc(F.p.nota || '')} Si tu banco los cambió, corrígelos aquí.</p>
       <div class="dos">${[['todo', { n: 'En todo' }], ...Object.entries(GIROS).filter(([k]) => ['restaurantes', 'farmacias', 'super', 'telecom', 'gasolina', 'linea', 'viajes'].includes(k))].map(([k, g]) => `<label class="campo"><span>${esc(g.n)} (%)</span><input data-tasa="${k}" inputmode="decimal" value="${esc(F.tasas[k] || '')}" placeholder="0"></label>`).join('')}</div></details>
@@ -251,7 +250,7 @@ function datosTarjeta(F) {
     <button class="btn ancho liso peligro" data-acc="${F.externa ? 'borrarExterna' : 'quitarTarjeta'}" data-tj="${esc(tj)}">Quitar esta tarjeta</button>`;
 }
 function guardarTarjeta() {
-  const { tj, prod: antes } = E.edTj, prod = $('#edProd').value, cfg = cfgDe(tj), tasas = {};
+  const { tj, prod: antes } = E.edTj, L = lineaDe(fichaTarjeta(tj)), lim = $('#edLim') ? numero($('#edLim').value) : 0, prod = $('#edProd').value, cfg = cfgDe(tj), tasas = {};
   document.querySelectorAll('[data-tasa]').forEach((i) => { const v = parseFloat(i.value.replace(',', '.')); if (v > 0 && v <= 30) tasas[i.dataset.tasa] = v; });
   // Si cambiaste de producto se usan los suyos, salvo que también hayas tocado los porcentajes.
   const previas = fichaTarjeta(tj).tasas, orden = (o) => JSON.stringify(Object.entries(o).sort());
@@ -263,11 +262,11 @@ function guardarTarjeta() {
   if ($('#edBanco')) { delete cfg.nueva; Object.assign(cfg, { n: nombre || PRODUCTOS[prod].n, banco: $('#edBanco').value.trim().replace(/^Otro banco$/, '') || PRODUCTOS[prod].banco }); }
   else {
     if (nombre) E.aj.tarjetas[tj] = nombre; else delete E.aj.tarjetas[tj];
-    const corte = Math.min(28, Math.max(0, parseInt($('#edCorte').value, 10) || 0)), lim = numero($('#edLim').value);
-    crea(E.aj, 'cortes', {}); crea(E.aj, 'limites', {});
+    const corte = Math.min(28, Math.max(0, parseInt($('#edCorte').value, 10) || 0));
+    crea(E.aj, 'cortes', {});
     if (corte) E.aj.cortes[tj] = { corte, pago: Math.min(60, Math.max(1, parseInt($('#edPago').value, 10) || 20)) }; else delete E.aj.cortes[tj];
-    if (lim > 0) E.aj.limites[tj] = lim; else delete E.aj.limites[tj];
   }
+  if ($('#edLim') && lim !== (L ? L.m : 0)) ponerLinea(tj, Math.max(0, lim));
   guardarAjustes(); cerrarHojaSinGuardar(); repintar(); avisar('Tarjeta guardada');
 }
 /* La foto se recorta al tamaño de una tarjeta y se guarda chica. */

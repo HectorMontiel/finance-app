@@ -176,8 +176,8 @@ async function guardarEstados(d, b) {
   for (const e of I.L) { const t = e.filas.length && I.mapa[e.tj]; if (t && t === e.tj.replace('#', '') && e.banco && !E.tarjetasVistas.includes(t)) fichas[t] = { banco: e.banco, tipo: e.credito ? 'credito' : 'debito' }; }
   try { for (let i = 0; i < filas.length; i += 4000) { const r = await llamar('importar', { filas: filas.slice(i, i + 4000).map(({ f, h, m, tipo, c, tj }) => ({ f, h, m, tipo, c, tj })), ...(i ? {} : { fichas }) }); nuevos += r.nuevos; rep += r.repetidos; lotes.push(r.lote); } } catch (e) { b.textContent = 'Intentar otra vez'; throw e; }
   // Lo que el estado de cuenta dice de la tarjeta sólo llena lo que tú no has puesto.
-  crea(E.aj, 'cortes', {}); crea(E.aj, 'limites', {});
-  for (const e of [...I.L].sort((x, y) => (y.fin || '').localeCompare(x.fin || ''))) { const t = I.mapa[e.tj]; if (!e.credito || !t) continue; if (e.corte && !E.aj.cortes[t]) E.aj.cortes[t] = { corte: Math.min(28, e.corte), pago: e.aPagar > 0 && e.aPagar <= 60 ? e.aPagar : 20 }; if (e.limite && !E.aj.limites[t]) E.aj.limites[t] = e.limite; }
+  crea(E.aj, 'cortes', {});
+  for (const e of [...I.L].sort((x, y) => (y.fin || '').localeCompare(x.fin || ''))) { const t = I.mapa[e.tj]; if (!e.credito || !t) continue; if (e.corte && !E.aj.cortes[t]) E.aj.cortes[t] = { corte: Math.min(28, e.corte), pago: e.aPagar > 0 && e.aPagar <= 60 ? e.aPagar : 20 }; if (e.limite) { const mia = (E.aj.limites || {})[t], al = (E.aj.limitesAl || {})[t]; if (mia == null || (al && (e.fin || '') > al)) ponerLinea(t, e.limite, e.fin); } }
   const ids = I.L.map((e) => e.id).filter(Boolean); if (ids.length) E.aj.estados = [...new Set([...(E.aj.estados || []), ...ids])].slice(-400);
   const nuevaT = Object.keys(fichas)[0]; if (nuevaT) E.tj = nuevaT;
   E.est = null; cerrarHoja(); await cargarTodo();

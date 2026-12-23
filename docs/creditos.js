@@ -70,7 +70,7 @@ function creditos() {
     const plazo = falta != null && cuota ? (iM ? (cuota > falta * iM ? -Math.log(1 - (falta * iM) / cuota) / Math.log(1 + iM) : null) : falta / cuota) : null, quedan = de ? de - van : plazo == null ? null : Math.ceil(plazo - 1e-9), alMenos = !de && !iM && quedan > 0, este = (dia && M.some((m) => Math.abs(difDias(fecha(m.f), fecha(diaEn(mesDe(h), dia)))) <= 12)) || (dia && !M.length && diaEn(mesDe(h), dia) <= h);
     let k = mesDe(h); if (dia && (este || (diaEn(k, dia) < h && difDias(fecha(diaEn(k, dia)), hoy()) > 5))) k = mesMas(k, 1);
     const acabo = quedan === 0, viejo = !x && !dichos && u && difDias(fecha(u.f), hoy()) > 75, sigue = dia && cuota && !acabo && !viejo ? (diaEn(k, dia) < h ? h : diaEn(k, dia)) : null;
-    out.push({ g, id: x ? x.id : '', x, p, tipo, banco, n: (x && x.n) || nombreCr(tipo, M.length && M[M.length - 1].cr_n ? M[M.length - 1].cr_n : quienCr(banco)), cuota, dia, van, de, quedan, falta, aprox, masMenos, alMenos, pagado: redondo(M.reduce((a, m) => a + m.m, 0)), pagos: M.length, M, sigue, fin: quedan > 0 && sigue ? diaEn(mesMas(mesDe(sigue), quedan - 1), dia) : null, acabo: acabo || !!viejo, solo: !x, num: (p && p.num) || (x && x.num) || '', total: (x && x.total) || 0, tasa: (x && x.tasa) || 0 });
+    out.push({ g, id: x ? x.id : '', x, p, tipo, banco, n: (x && x.n) || nombreCr(tipo, M.length && M[M.length - 1].cr_n ? M[M.length - 1].cr_n : quienCr(banco)), cuota, dia, van, de, quedan, falta, aprox, masMenos, alMenos, pagado: redondo(M.reduce((a, m) => a + m.m, 0)), pagos: M.length, M, sigue, fin: quedan > 0 && sigue ? diaEn(mesMas(mesDe(sigue), quedan - 1), dia) : null, acabo: acabo || !!viejo, solo: !x, num: (p && p.num) || (x && x.num) || '', linea: lineaCr(g, x, p), total: lineaCr(g, x, p) || (x && x.total) || 0, tasa: (x && x.tasa) || 0 });
   }
   return (E.creds = out.sort((a, b) => (a.acabo ? 1 : 0) - (b.acabo ? 1 : 0) || b.cuota - a.cuota));
 }
@@ -96,7 +96,7 @@ const pieCr = (c) => (c.acabo ? 'Terminado' : c.de ? `Van ${c.van} de ${c.de} pa
 function tarjetaCr(c) {
   const T = tipoCr(c.tipo), pc = pcCr(c);
   return `<button class="tarjeta cred cr-${c.tipo}" data-acc="verCredito" data-g="${esc(c.g)}"><span class="arriba"><span class="cr-ic">${ic(T.ic)}</span><span class="cr-n"><b>${esc(c.n)}</b><small>${c.acabo ? 'Ya no hay pagos' : c.sigue ? `Siguiente: ${esc(fDia(c.sigue))}` : 'Cada mes'}</small></span><span class="cr-m"><b class="num">${fmt(c.cuota)}</b><small>al mes</small></span></span>
-    ${pc || c.de ? `<span class="tope"><i style="width:${Math.max(2, Math.min(100, pc)).toFixed(1)}%"></i></span>` : ''}<span class="abajo"><span>${pieCr(c)}</span><span>${c.falta ? `Faltan ${c.masMenos ? 'unos ' : ''}<b class="num">${fmt(c.falta)}</b>` : c.acabo ? '' : 'Completar'}</span></span></button>`;
+    ${pc || c.de ? `<span class="tope"><i style="width:${Math.max(2, Math.min(100, pc)).toFixed(1)}%"></i></span>` : ''}<span class="abajo"><span>${pieCr(c)}</span><span>${c.falta ? `Faltan ${c.masMenos ? 'unos ' : ''}<b class="num">${fmt(c.falta)}</b>${c.linea && !c.aprox ? ` de ${fmt(c.linea)}` : ''}` : c.acabo ? '' : 'Completar'}</span></span></button>`;
 }
 function bloqueDeudas(siempre) {
   const C = creditos(); if (!C.length && !siempre) return '';
@@ -110,7 +110,8 @@ function hojaCredito(g) {
     <div class="cr-cima cr-${c.tipo}"><span class="cr-ic">${ic(tipoCr(c.tipo).ic)}</span><div><small>${c.acabo ? 'Terminado' : c.falta ? `Te falta pagar${c.masMenos ? ', más o menos' : ''}` : 'Pagas cada mes'}</small><b class="num">${fmt(c.falta || c.cuota)}</b></div>${c.de ? `<div class="cr-ani" style="--pc:${pcCr(c).toFixed(1)}"><b class="num">${c.van}</b><small>de ${c.de}</small></div>` : ''}</div>
     <div class="mosaicos">${c.falta ? f('Cada mes', fmt(c.cuota), c.dia ? `cerca del día ${c.dia}` : '') : f('Cobro', c.dia ? `Día ${c.dia}` : '—', 'más o menos')}${f('Siguiente', c.sigue ? esc(fDia(c.sigue)) : '—', c.quedan ? `quedan ${c.quedan} ${c.quedan === 1 ? 'pago' : 'pagos'}${c.alMenos ? ' o más' : ''}` : '')}
       ${f('Has pagado', fmt(c.pagado), `${c.pagos} ${c.pagos === 1 ? 'pago anotado' : 'pagos anotados'}`)}${f('Terminas en', c.fin ? esc(MESES[+c.fin.slice(5, 7) - 1] + ' ' + c.fin.slice(0, 4)) : '—', c.fin ? (c.alMenos ? 'o después, por los intereses' : '') : 'dime cuántos faltan')}</div>
-    ${c.falta == null || c.aprox ? `<button class="tarjeta dato" data-acc="editarCredito" data-g="${esc(g)}"><span class="cat-ic" style="--c:var(--dato)">${ic('i-regla')}</span><span><b>${c.aprox ? '¿Sabes cuánto debes hoy?' : '¿Cuánto te falta?'}</b><small>${c.aprox ? 'Calculé con tus mensualidades; el saldo real suele ser menor' : 'Escríbelo o sube su estado de cuenta'}</small></span>${ic('i-der')}</button>` : ''}
+    ${c.falta == null || c.aprox ? `<button class="tarjeta dato corte-falta" data-acc="editarCredito" data-g="${esc(g)}"><span class="cat-ic" style="--c:var(--dato)">${ic('i-regla')}</span><span><b>${c.aprox ? '¿Sabes cuánto debes hoy?' : '¿Cuánto te falta?'}</b><small>${c.aprox ? 'Calculé con tus mensualidades; el saldo real suele ser menor' : 'Escríbelo o sube su estado de cuenta'}</small></span>${ic('i-der')}</button>` : ''}
+    ${bloqueLineaCr(c)}
     <h4>¿Qué tipo de crédito es?</h4>${chipsCr(c.tipo, 'tipoCredito', g)}
     ${V.some(Boolean) ? `<h4>Lo que has pagado</h4><div class="tarjeta lisa" style="background:var(--sup-2)">${graficaColumnas(K.map((k, i) => ({ et: MESES[+k.slice(5) - 1], tip: cap(fMes(k)), v: V[i], actual: true })), { alto: 130 })}</div>` : ''}
     <div class="dos" style="margin-top:16px"><button class="btn" data-acc="editarCredito" data-g="${esc(g)}">Cambiar datos</button><button class="btn" data-acc="traerHistorial">Subir su estado</button></div>
@@ -122,7 +123,8 @@ function hojaDeuda(id, g) {
   abrirHoja(`${cabHoja(c ? c.n : 'Agregar crédito')}<div id="crTipos">${chipsCr(E.crTipo, 'elegirTipoCr')}</div>
     <div class="dos"><label class="campo"><span>Pagas cada mes</span><input id="deC" inputmode="decimal" value="${v(c && c.cuota)}" placeholder="$0" autocomplete="off"></label><label class="campo"><span>El día</span><input id="deD" inputmode="numeric" value="${v(c && c.dia)}" placeholder="15" autocomplete="off"></label></div>
     <div class="dos"><label class="campo"><span>Pagos que te faltan</span><input id="deQ" inputmode="numeric" value="${v(c && c.quedan)}" placeholder="Si lo sabes" autocomplete="off"></label><label class="campo"><span>Cuánto debes hoy</span><input id="deF" inputmode="decimal" value="${v(c && !c.aprox ? c.falta : '')}" placeholder="Si lo sabes" autocomplete="off"></label></div>
-    <div class="dos"><label class="campo"><span>Nombre</span><input id="deN" value="${esc(c ? c.n : '')}" placeholder="${esc(tipoCr(E.crTipo).t)}" maxlength="40" autocomplete="off"></label><label class="campo"><span>Tasa anual %</span><input id="deT" inputmode="decimal" value="${v(c && c.tasa) || ''}" placeholder="Si la sabes" autocomplete="off"></label></div>
+    <div class="dos"><label class="campo"><span>Cuánto te autorizaron</span><input id="deL" inputmode="decimal" value="${v((c && c.linea) || '')}" placeholder="Línea o préstamo" autocomplete="off"></label><label class="campo"><span>Tasa anual %</span><input id="deT" inputmode="decimal" value="${v((c && c.tasa) || '')}" placeholder="Si la sabes" autocomplete="off"></label></div>
+    <label class="campo"><span>Nombre</span><input id="deN" value="${esc(c ? c.n : '')}" placeholder="${esc(tipoCr(E.crTipo).t)}" maxlength="40" autocomplete="off"></label>
     <p class="texto-3 peq">Cada pago se descuenta solo. Si das uno extra, corrige aquí cuánto debes.</p>
     <button class="btn primario ancho" data-acc="guardarDeuda" data-id="${esc(c ? c.id : '')}" data-g="${esc(c ? c.g : '')}">Guardar</button>${c && c.id ? `<button class="btn ancho liso peligro" data-acc="quitarCredito" data-g="${esc(c.g)}">Quitar</button>` : c ? '' : '<button class="btn ancho liso" data-acc="traerHistorial">Mejor subo su estado de cuenta</button>'}`);
 }
@@ -156,7 +158,7 @@ function leerPrestamo(R, bajo, todo, per, banco, archivo) {
 function ponerPrestamo(p) {
   const C = creditos(), c = C.find((x) => p.num && x.num === p.num) || C.find((x) => x.banco === p.banco && x.tipo === p.tipo) || C.filter((x) => x.banco === p.banco && x.solo)[0], x = c && c.x; if (x && x.al > p.al) return c.n;
   const g = c ? c.g : claveCr(p.banco || 'x', p.tipo), y = { ...(x || { id: idNuevo(), n: '' }), g, tipo: (c && (E.aj.creditoTipo || {})[g]) || (p.tipo === 'otro' && c ? c.tipo : p.tipo), banco: p.banco, falta: p.falta || (x && x.falta) || 0, cuota: p.cuota || (x && x.cuota) || 0, dia: p.dia || (x && x.dia) || 0, total: Math.max(p.total, p.falta, (x && x.total) || 0), tasa: p.tasa || (x && x.tasa) || 0, num: p.num || (x && x.num) || '', al: p.al, ...(p.de && p.van != null ? { van: p.van, de: p.de, vanAl: p.al } : {}) };
-  E.aj.deudas = [...(E.aj.deudas || []).filter((z) => z.id !== y.id), y]; E.creds = null; return y.n || nombreCr(y.tipo, quienCr(y.banco));
+  E.aj.deudas = [...(E.aj.deudas || []).filter((z) => z.id !== y.id), y]; if (p.total && !(E.aj.lineasCr || {})[g]) { crea(E.aj, 'lineasCr', {}); E.aj.lineasCr[g] = p.total; } E.creds = null; return y.n || nombreCr(y.tipo, quienCr(y.banco));
 }
 
 const ACC_CREDITOS = {
@@ -165,7 +167,7 @@ const ACC_CREDITOS = {
   elegirTipoCr: (d) => { E.crTipo = d.v; $('#crTipos').innerHTML = chipsCr(d.v, 'elegirTipoCr'); $('#deN').placeholder = tipoCr(d.v).t; },
   tipoCredito: (d) => { conDeshacer(tipoCr(d.v).t, () => { crea(E.aj, 'creditoTipo', {}); E.aj.creditoTipo[d.g] = d.v; for (const x of E.aj.deudas || []) if (x.g === d.g) x.tipo = d.v; }); hojaCredito(d.g); },
   guardarDeuda: (d) => {
-    const n = $('#deN').value.trim(), falta = numero($('#deF').value) || 0, cuota = numero($('#deC').value), dia = parseInt($('#deD').value, 10), q = parseInt($('#deQ').value, 10);
+    const n = $('#deN').value.trim(), falta = numero($('#deF').value) || 0, cuota = numero($('#deC').value), dia = parseInt($('#deD').value, 10), linea = redondo(Math.max(0, numero($('#deL').value) || 0)), q = parseInt($('#deQ').value, 10);
     // Si ya lo había detectado, es el mismo: se completa en vez de repetirlo.
     const c = creditos().find((x) => (d.g ? x.g === d.g : x.solo && x.tipo === E.crTipo && !x.acabo && Math.abs(x.cuota - cuota) <= cuota * 0.08));
     if (!(cuota > 0) || !(dia >= 1 && dia <= 31)) { avisar('Falta cuánto pagas cada mes o el día'); return; }
@@ -174,7 +176,7 @@ const ACC_CREDITOS = {
       const v = c && c.x, van = c && c.van != null ? c.van : c ? c.pagos : 0, h = iso(hoy()), auto = nombreCr(E.crTipo, c ? quienCr(c.banco) : '');
       const x = { ...(v || {}), id: (v && v.id) || idNuevo(), n: n || (c ? '' : auto), tipo: E.crTipo, cuota, dia, falta, al: h, tasa: Math.min(99, Math.max(0, numero($('#deT').value) || 0)), total: Math.max(falta, (v && v.total) || 0), ...(c && !c.g.startsWith('id:') ? { g: c.g, banco: c.banco } : {}), ...(q >= 0 ? { van, de: van + q, vanAl: h } : {}) };
       if (c && n === c.n && !(v && v.n)) x.n = ''; if (!(q >= 0)) { delete x.van; delete x.de; } if (c) { crea(E.aj, 'creditoTipo', {}); E.aj.creditoTipo[c.g] = E.crTipo; }
-      E.aj.deudas = [...(E.aj.deudas || []).filter((y) => y.id !== x.id), x];
+      E.aj.deudas = [...(E.aj.deudas || []).filter((y) => y.id !== x.id), x]; if (linea !== (c ? c.linea : 0)) { crea(E.aj, 'lineasCr', {}); E.aj.lineasCr[x.g || `id:${x.id}`] = linea; }
     });
   },
   quitarCredito: (d) => conDeshacer('Quitado de tus créditos', () => {

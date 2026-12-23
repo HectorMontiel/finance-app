@@ -8,6 +8,7 @@ import { accesoGmail, type Correo, espera, listarIds, traer } from "../_comun/gm
 import { abrirBuzon, type Buzon, type FilaBuzon } from "../_comun/buzon.ts";
 import { CONSULTAS_OTROS, leerOtro, otroBanco, sinPagosDeTarjeta, tarjetasDe } from "../_comun/bancos.ts";
 import { CONSULTA_CREDITOS, type AvisoCredito, juntarCreditos, leerCredito, PRESTAN, subCredito } from "../_comun/creditos.ts";
+import { juntarLineas, leerLinea, type Linea } from "../_comun/lineas.ts";
 
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const sb = createClient(URL_SB, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -183,14 +184,14 @@ async function otrosBancos(uid: string, F: Fuente, vistos: Set<string>): Promise
   return n;
 }
 
-/** Pagos de créditos de auto, casa, personales… Se guardan en tu perfil; la app los une con el movimiento que ya tenías. */
+/** Pagos de créditos de auto, casa, personales… y la línea de tus tarjetas. Se guardan en tu perfil; la app los une con el movimiento que ya tenías. */
 async function creditosDeCorreo(uid: string, F: Fuente, vistos: Set<string>) {
-  const { data: p } = await sb.from("perfiles").select("creditos").eq("user_id", uid).maybeSingle();
-  const marca = (i: string) => "credito:" + i, listo = marca("listo:" + F.pre), todo = vistos.has(listo), ids = (await F.creditos(todo ? 30 : null)).filter((i) => !vistos.has(marca(i))).slice(0, 120);
+  const { data: p } = await sb.from("perfiles").select("creditos,lineas").eq("user_id", uid).maybeSingle();
+  const marca = (i: string) => "credito2:" + i, listo = marca("listo:" + F.pre), todo = vistos.has(listo), ids = (await F.creditos(todo ? 30 : null)).filter((i) => !vistos.has(marca(i))).slice(0, 120);
   // El historial se lee por tandas; al terminar sólo se miran los correos recientes.
   if (!ids.length) { if (!todo) await sb.from("correos").upsert({ user_id: uid, msg_id: listo, estado: "ignorado" }, { onConflict: "user_id,msg_id" }); return; }
-  const correos = await F.traer(ids), avisos = correos.map((c) => leerCredito(c.de, c.asunto, c.texto, c.llegada)).filter(Boolean) as AvisoCredito[];
-  const { error } = await sb.from("perfiles").update({ creditos: juntarCreditos(p?.creditos || {}, avisos) }).eq("user_id", uid);
+  const correos = await F.traer(ids), avisos = correos.map((c) => leerCredito(c.de, c.asunto, c.texto, c.llegada)).filter(Boolean) as AvisoCredito[], lineas = correos.map((c) => leerLinea(c.de, c.asunto, c.texto, c.llegada)).filter(Boolean) as Linea[];
+  const { error } = await sb.from("perfiles").update({ creditos: juntarCreditos(p?.creditos || {}, avisos), ...(lineas.length ? { lineas: juntarLineas(p?.lineas || [], lineas) } : {}) }).eq("user_id", uid);
   if (error) throw new Error(error.message);
   await sb.from("correos").upsert(correos.map((c) => ({ user_id: uid, msg_id: marca(c.id), estado: "ignorado" })), { onConflict: "user_id,msg_id" });
 }
