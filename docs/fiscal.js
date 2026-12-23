@@ -362,7 +362,7 @@ function leerCFDI(xml) {
   const et = (n) => { const m = x.match(new RegExp(`<(?:[\\w-]+:)?${n}(?=[\\s/>])([^>]*)>`)); if (!m) return null; const o = {}; for (const a of m[1].matchAll(/([\w:]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) o[a[1]] = ent(a[2] == null ? a[3] : a[2]); return o; };
   const c = et('Comprobante'), e = et('Emisor'), r = et('Receptor'), t = et('TimbreFiscalDigital'); if (!c || !e || !r) return null;
   const imp = x.match(/TotalImpuestosTrasladados\s*=\s*"([\d.]+)"/g), con = [...x.matchAll(/<(?:[\w-]+:)?Concepto(?=[\s/>])([^>]*)>/g)].slice(0, 40).map((m) => ({ d: ent((m[1].match(/\bDescripcion\s*=\s*"([^"]*)"/) || [])[1] || ''), k: (m[1].match(/ClaveProdServ\s*=\s*"(\d+)"/) || [])[1] || '' }));
-  return { uuid: ((t && t.UUID) || '').toUpperCase(), f: (c.Fecha || '').slice(0, 10), total: parseFloat(c.Total) || 0, sub: parseFloat(c.SubTotal) || 0, iva: imp ? parseFloat(imp[imp.length - 1].match(/[\d.]+/)[0]) || 0 : 0, tipo: c.TipoDeComprobante || 'I', forma: c.FormaPago || '', metodo: c.MetodoPago || '', moneda: c.Moneda || 'MXN',
+  return { uuid: ((t && t.UUID) || '').toUpperCase(), f: (c.Fecha || '').slice(0, 10), total: parseFloat(c.Total) || 0, sub: parseFloat(c.SubTotal) || 0, iva: imp ? parseFloat(imp[imp.length - 1].match(/[\d.]+/)[0]) || 0 : 0, tipo: c.TipoDeComprobante || 'I', forma: c.FormaPago || '', metodo: c.MetodoPago || '', moneda: c.Moneda || 'MXN', fe: (c.Sello || '').trim().slice(-8),
     re: (e.Rfc || '').toUpperCase(), ne: e.Nombre || '', rr: (r.Rfc || '').toUpperCase(), nr: r.Nombre || '', uso: r.UsoCFDI || '', reg: r.RegimenFiscalReceptor || '', cp: r.DomicilioFiscalReceptor || '', con };
 }
 /* Qué compraste, según la propia factura (claves del SAT). */

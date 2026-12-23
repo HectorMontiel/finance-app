@@ -29,7 +29,7 @@ test('app: manda lo tuyo hasta que el banco avise algo posterior', () => {
   const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path'), c = vm.createContext({});
   vm.runInContext(`const E = { aj: {}, perfil: { lineas: [{ banco: 'nu', num: '1234', m: 12000, f: '2026-04-01' }, { banco: 'bbva', num: '', m: 20000, f: '2026-08-07' }] } };
     const T = [['NU', 'nu'], ['7788', 'bbva'], ['4021', 'santander']].map(([tj, b]) => ({ tj, b, prod: 'x', tipo: 'Crédito' })), misTarjetas = () => T, bancoDe = (k) => (T.find((x) => x.tj === k) || {}).b;
-    const crea = (o, k, v) => o[k] || (o[k] = v), iso = () => '2026-12-23', hoy = () => 0, redondo = (n) => n;
+    const crea = (o, k, v) => o[k] || (o[k] = v), iso = () => '2026-12-23', hoy = () => 0, redondo = (n) => n, esGasto = () => true, cicloTarjeta = () => null, fichaBanco = () => ({}), sinCompras = () => false; E.movs = [];
     ${fs.readFileSync(path.join(__dirname, '../docs/linea.js'), 'utf8').replace("'use strict';", '')}`, c);
   const L = (i) => { const x = vm.runInContext(`lineaDe(T[${i}])`, c); return x && x.m; }, js = (s) => vm.runInContext(s, c);
   assert.deepEqual([L(0), L(1), L(2)], [12000, 20000, null]);
@@ -39,4 +39,18 @@ test('app: manda lo tuyo hasta que el banco avise algo posterior', () => {
   js("E.aj = {}; T.push({ tj: '9999', b: 'bbva', prod: 'x', tipo: 'Crédito' })"); assert.equal(L(1), null, 'con dos tarjetas del mismo banco no se adivina');
   js("E.perfil.lineas[1].num = '788'"); assert.equal(L(1), 20000);
   assert.equal(js("lineaDe({ tj: 'X', prod: 'debito', tipo: 'Débito' })"), null);
+});
+test('comprobante de incremento: la de hoy es segura, la nueva es lo que se pidió', async () => {
+  const { textoPdf: T, leerIncremento: L, esIncremento: E } = await import('../supabase/functions/_comun/lineas.ts'), z = require('node:zlib');
+  const pdf = (s) => { const c = z.deflateSync(Buffer.from(s, 'latin1')); return new Uint8Array(Buffer.concat([Buffer.from(`%PDF-1.3\n4 0 obj << /Filter /FlateDecode /Length ${c.length} >>\nstream\n`), c, Buffer.from('\nendstream\nendobj')])); };
+  const t = await T(pdf('BT [ (Se ha recibido tu so) 0.2 (licitud de incremento) ] TJ ET BT [ (**** **** **** 12) -0.1 (34) ] TJ ET BT (\\$) Tj ET'.replace('(\\$) Tj', '[ ($10,0) 0.2 (00.00) ] TJ ET BT [ ($15,000.00) ] TJ')));
+  assert.deepEqual(L(t, '2026-02-15T18:00'), { banco: 'santander', num: '1234', m: 10000, f: '2026-02-15', pide: 15000 });
+  assert.equal(L('Estado de cuenta **** 1234 $10,000.00 $15,000.00', '2026-02-15'), null);
+  assert.equal(E('Santander <notificaciones@notificaciones.santander.com.mx>', 'Documentación Incremento de Línea de Crédito'), true); assert.equal(E('x@malo.com', 'Incremento de Línea de Crédito'), false);
+  const a = Date.now(); await T(pdf('BT [' + '('.repeat(3000) + '\\'.repeat(3001))); assert.ok(Date.now() - a < 1500, 'un PDF raro no atora');
+});
+test('app: el enlace del SAT lleva los tres campos y el final del sello', () => {
+  const fs = require('node:fs'), path = require('node:path'), s = fs.readFileSync(path.join(__dirname, '../docs/facturas.js'), 'utf8'), f = require('node:vm').runInNewContext(`const SAT_VERIFICA = 'https://sat/';${s.match(/const urlSat = .*/)[0]} urlSat`);
+  assert.equal(f({ uuid: 'A', rfc_emisor: 'B&C', rfc_receptor: 'D', total: 1500, datos: { cf: { fe: 'ab/+cd==' } } }), 'https://sat/default.aspx?id=A&re=B%26C&rr=D&tt=1500.00&fe=ab%2F%2Bcd%3D%3D');
+  assert.match(f({ uuid: 'A', total: 1, datos: {} }), /fe=00000000$/);
 });

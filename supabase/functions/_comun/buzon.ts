@@ -96,7 +96,7 @@ async function buzonImap(f: FilaBuzon): Promise<Buzon> {
     const out: string[] = [];
     for (let i = 0; i < cajas.length; i++) {
       await caja(i);
-      for (const d of de) for (const r of await im.manda(`UID SEARCH FROM ${comillas(d)}${dias ? ` SINCE ${desde(dias)}` : ""}`)) if (/^\* SEARCH/i.test(r.t)) out.push(...r.t.slice(8).trim().split(/\s+/).filter(Boolean).map((u) => `${pre}:${i}:${val[i]}:${u}`));
+      for (let k = 0; k < de.length; k += 10) for (const r of await im.manda(`UID SEARCH ${de.slice(k, k + 10).map((d, n, L) => `${n < L.length - 1 ? "OR " : ""}FROM ${comillas(d)}`).join(" ")}${dias ? ` SINCE ${desde(dias)}` : ""}`)) if (/^\* SEARCH/i.test(r.t)) out.push(...r.t.slice(8).trim().split(/\s+/).filter(Boolean).map((u) => `${pre}:${i}:${val[i]}:${u}`));
     }
     return [...new Set(out)].reverse();
   };
@@ -159,9 +159,9 @@ async function buzonMicrosoft(sb: SupabaseClient, f: FilaBuzon): Promise<Buzon> 
   const real = (id: string) => id.slice(pre.length + 1);
   const todos = async (de: string[], dias: number | null, campos: string, extra = "") => {
     const out: any[] = [];
-    for (const d of de) {
+    for (let k = 0; k < de.length; k += 12) {
       // $search no se combina con $filter: la fecha va dentro de la búsqueda.
-      let u: string | null = `messages?$search=${encodeURIComponent(`"from:${d}${extra}${dias ? ` AND received>=${new Date(Date.now() - dias * 864e5).toISOString().slice(0, 10)}` : ""}"`)}&$top=250&$select=${campos}`;
+      let u: string | null = `messages?$search=${encodeURIComponent(`"(${de.slice(k, k + 12).map((d) => `from:${d}`).join(" OR ")})${extra}${dias ? ` AND received>=${new Date(Date.now() - dias * 864e5).toISOString().slice(0, 10)}` : ""}"`)}&$top=250&$select=${campos}`;
       for (let i = 0; u && i < 12; i++) { const j: any = await graph(at, u); out.push(...j.value); u = j["@odata.nextLink"] || null; }
     }
     return [...new Map(out.map((x) => [x.id, x])).values()];

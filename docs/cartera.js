@@ -30,7 +30,7 @@ function datoTarjeta(F) {
 function plastico(F, { mini = false } = {}) {
   const k = mesDe(iso(hoy())), foto = F.dis === 'foto' ? fotoDe(F.tj) : '';
   const ben = Object.entries(F.tasas).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
-  const c = !F.externa && cicloTarjeta(F.tj), num = /^\d+$/.test(F.tj) && !F.externa ? F.tj : '';
+  const c = !F.externa && cicloTarjeta(F.tj), num = F.externa ? '' : /^\d+$/.test(F.tj) ? F.tj : fichaBanco(F.tj).num || '';
   return `<div class="plastico ${claseColor(F.color)} d-${F.dis} a-${F.aca} ${mini ? 'mini' : ''}" ${estiloColor(F.color)} data-tj="${esc(F.tj)}">
     <div class="giro3d">
       <div class="cara frente">
@@ -71,7 +71,7 @@ function bloqueCorte(F) {
   const c = cicloTarjeta(F.tj);
   if (!c) return `<button class="tarjeta dato corte-falta" data-acc="editarTarjeta" data-tj="${esc(F.tj)}" data-t="datos"><span class="cat-ic" style="--c:var(--dato)">${ic('i-calendario')}</span><span><b>¿Qué día corta?</b><small>Te digo cuándo comprar para tener más días y cuánto vas a pagar</small></span>${ic('i-der')}</button>`;
   const fin = fecha(c.corte), ini = new Date(fin.getFullYear(), fin.getMonth() - 1, fin.getDate()), faltan = difDias(hoy(), fin), pc = Math.min(100, Math.max(2, (difDias(ini, hoy()) / difDias(ini, fin)) * 100));
-  const tras = sumaDias(sumaDias(fin, 0), +((E.aj.cortes[F.tj] || {}).pago) || 20);
+  const tras = sumaDias(sumaDias(fin, 0), +((corteDe(F.tj) || {}).pago) || 20);
   return `<div class="tarjeta corte"><div class="corte-a"><div><small>En este corte</small><b class="num" data-cuenta>${fmt(c.enCurso)}</b></div><div><small>${c.aPagar > 0 && !c.pagoPasado ? `Paga antes del ${esc(fDia(c.fechaPago))}` : 'Lo pagarás el'}</small><b class="num">${c.aPagar > 0 && !c.pagoPasado ? fmt(c.aPagar) : esc(fDia(iso(tras)))}</b></div></div>
     <div class="linea-c"><i style="width:${pc.toFixed(1)}%"></i><em style="left:${pc.toFixed(1)}%"></em></div>
     <div class="corte-p"><span>${esc(fDia(iso(ini)))}</span><span>${faltan ? `corta en ${faltan} ${faltan === 1 ? 'día' : 'días'}` : 'corta hoy'}</span><span>${esc(fDia(c.corte))}</span></div>
@@ -236,7 +236,7 @@ function repintarPrevia(salto = true) {
   if (salto && !quieto()) c.firstElementChild.animate([{ transform: 'scale(.96) rotate(-1deg)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.3,1.5,.5,1)' });
 }
 function datosTarjeta(F) {
-  const tj = F.tj, c = (E.aj.cortes || {})[tj] || {};
+  const tj = F.tj, c = corteDe(tj) || {};
   const prods = Object.entries(PRODUCTOS).filter(([k, p]) => (F.externa ? p.de !== '' : F.p.santander ? p.santander : !p.santander && p.de !== '') || k === F.prod);
   return `<label class="campo"><span>Nombre</span><input id="edNombre" value="${esc(F.externa ? F.nombre : E.aj.tarjetas[tj] || '')}" placeholder="${esc(F.p.n)}" maxlength="24" autocomplete="off"></label>
     ${F.externa ? `<label class="campo"><span>Banco</span><input id="edBanco" value="${esc(F.banco)}" maxlength="16" autocomplete="off"></label>` : ''}

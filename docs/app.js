@@ -212,6 +212,7 @@ async function iniciar() {
   if (E.alEntrar) { avisar(E.alEntrar); E.alEntrar = null; }
   if (leer('mf_invita')) hojaUnirse(leer('mf_invita'));
   else if (abrir === 'pegar') hojaPegar(await textoCompartido()); else if (abrir === 'gasto') hojaManual(); else if (abrir === 'alcanza') hojaAlcanza(); else if (abrir === 'tarjeta') hojaAsesor(); else if (abrir === 'plan') ir('plan');
+  reabrirCamara();
   if (copia) await ponerseAlDia(); else revisarBeneficios();
   // Primera vez (o historial a medias): leer los correos ya, con barra de progreso.
   if (conCorreo() && ((E.perfil.gmail_conectado && !E.perfil.historial_completo) || E.buzones.some((b) => b.estado === 'ok' && !b.ultima_sync) || E.perfil.sync_pendientes > 0)) sincronizarAhora(true);
@@ -256,7 +257,7 @@ function esperarPase(estado) {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
   $('#app').innerHTML = `<div class="bloqueo">
-    <img class="logo" src="icono.svg?v=29" alt="">
+    <img class="logo" src="icono.svg?v=30" alt="">
     <h1>Termina en Google</h1>
     <ol class="pasos">
       <li><span>Elige tu cuenta en la ventana que se abrió.</span></li>
@@ -303,7 +304,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function pantallaConfirmaPase(pase) {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=29" alt="" style="margin:0 auto 18px">
+  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=30" alt="" style="margin:0 auto 18px">
     <h1>¿Ves este número en tu app?</h1><b class="num-pase grande">${numeroPase(pase)}</b>
     <p>Debe ser igual al de <b>Mis Finanzas</b> en este mismo teléfono. Si alguien te mandó un enlace para llegar aquí, toca No.</p>
     <button class="btn primario ancho" data-acc="confirmarPase">Sí, es el mismo</button>
@@ -314,7 +315,7 @@ function pantallaVuelveALaApp() {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
   $('#app').innerHTML = `<div class="bloqueo centro">
-    <img class="logo" src="icono.svg?v=29" alt="" style="margin:0 auto 18px">
+    <img class="logo" src="icono.svg?v=30" alt="" style="margin:0 auto 18px">
     <h1>Listo, ya puedes volver</h1>
     <p>Cierra esta ventana con la <b>X</b> de arriba y regresa a <b>Mis Finanzas</b>: entrará sola.</p>
     <button class="btn primario ancho" data-acc="cerrarVentana">Cerrar esta ventana</button>
@@ -389,7 +390,7 @@ const terminacion = (c) => (String(c).split('·')[1] || '').trim();
 function preparar() {
   ponerCats();
   const aj = E.aj;
-  const base0 = (E.datos.movs || []).concat((aj.manuales || []).map((m) => ({ ...m, manual: true })));
+  const alias = mismaTj(), base0 = (E.datos.movs || []).map((m) => (alias[m.tj] ? { ...m, tj: alias[m.tj] } : m)).concat((aj.manuales || []).map((m) => ({ ...m, manual: true })));
   const avisados = pagosAvisados(base0), base = base0.concat(avisados.extra);
   // Dinero entre tus cuentas: una cuenta a la que mandas Y de la que recibes es tuya (o se compensa).
   const recibes = new Set(base.filter((m) => m.tipo === 'deposito').map((m) => terminacion(m.c)).filter(Boolean));
@@ -427,7 +428,7 @@ function preparar() {
   const hoyS = iso(hoy());
   E.movs = listos.filter((m) => !m.msi || m.f <= hoyS);
   E.msiFut = listos.filter((m) => m.msi && m.f > hoyS);
-  E.tarjetasVistas = [...new Set(E.movs.map((m) => m.tj).filter((t) => t && !tjFuera(t)))];
+  E.tarjetasVistas = [...new Set(E.movs.map((m) => m.tj).filter((t) => t && !tjFuera(t)).concat(tjAvisadas()))];
 }
 const esGasto = (m) => m.tipo !== 'deposito' && m.cat !== 'propias';
 const esIngreso = (m) => m.tipo === 'deposito' && m.cat !== 'propias';
@@ -1522,7 +1523,7 @@ function analisisAlertas() {
 
 /* ── Tarjetas de crédito: corte y pago ──────────────────────────────────── */
 function cicloTarjeta(tj) {
-  const c = (E.aj.cortes || {})[tj];
+  const c = corteDe(tj);
   if (!c || !+c.corte) return null;
   const dia = Math.min(28, +c.corte);
   const h = hoy();
@@ -1534,6 +1535,8 @@ function cicloTarjeta(tj) {
   const enCurso = suma(gastos(iso(sumaDias(anterior, 1)), iso(sumaDias(corte, 1))).filter((m) => m.tj === tj));
   const aPagar = suma(gastos(iso(sumaDias(previo, 1)), iso(sumaDias(anterior, 1))).filter((m) => m.tj === tj));
   const fechaPago = sumaDias(anterior, pagoDias);
+  const D = debesBanco(tj), sano = D && !(E.aj.cortes || {})[tj]; // lo que dijo el banco vale más que mi suma
+  if (sano) return { corte: iso(corte), enCurso, aPagar: D.m, fechaPago: D.vence || iso(fechaPago), pagoPasado: (D.vence || iso(fechaPago)) < iso(h) };
   return { corte: iso(corte), enCurso, aPagar, fechaPago: iso(fechaPago), pagoPasado: fechaPago < h };
 }
 function bloqueHorasYRegla(R, g) {
@@ -2070,14 +2073,14 @@ function pintarProgreso() {
 
 function hojaConectarGmail() {
   abrirHoja(`${cabHoja('Conecta tu Gmail')}
-    <p class="texto-2" style="margin-top:0">Mis Finanzas lee <b>sólo</b> los avisos de Santander, Banamex y BBVA (compras, transferencias, depósitos y retiros) y los pagos de tus créditos. Nunca envía ni borra correos.</p>
+    <p class="texto-2" style="margin-top:0">Mis Finanzas lee <b>sólo</b> los avisos de tus bancos y tarjetas (compras, pagos, corte, transferencias y retiros) y los pagos de tus créditos. Nunca envía ni borra correos.</p>
     <p class="texto-3 peq">Se hace <b>una sola vez</b>. Google mostrará «no ha verificado esta aplicación» porque es una app personal: toca <b>Configuración avanzada</b> → <b>Ir a…</b> y marca el permiso de Gmail. No se te vuelve a pedir.</p>
     <button class="btn primario ancho" data-acc="conectarGmailYa">Conectar Gmail</button>`);
 }
 
 function hojaInvitar() {
   abrirHoja(`${cabHoja('Invitar a alguien')}
-    <p class="texto-2" style="margin-top:0">Cada quien entra con Google o con Face ID y sólo ve sus propios movimientos. Puede llenarse con Apple Pay, con los avisos de Santander, Banamex y BBVA que llegan a Gmail, o a mano.</p>
+    <p class="texto-2" style="margin-top:0">Cada quien entra con Google o con Face ID y sólo ve sus propios movimientos. Puede llenarse con Apple Pay, con los avisos de tus bancos que llegan a tu correo, o a mano.</p>
     <div class="campo"><input readonly value="${esc(URL_APP)}"></div>
     <div class="dos"><button class="btn" data-acc="copiarEnlace">Copiar enlace</button><button class="btn primario" data-acc="compartirEnlace">Compartir</button></div>`);
 }
@@ -2121,7 +2124,7 @@ function pantallaBloqueo(error) {
   $('#app').classList.add('sin-barra');
   const inv = leer('mf_invita');
   $('#app').innerHTML = `<div class="bloqueo portada">
-    <div class="marca"><img src="icono.svg?v=29" alt="">Mis Finanzas</div>
+    <div class="marca"><img src="icono.svg?v=30" alt="">Mis Finanzas</div>
     <h1>${inv ? 'Te invitaron a dividir gastos' : 'Sabe cuánto te queda antes de que lo gastes'}</h1>
     <p>${inv ? 'Entra para ver el grupo. Tus propios movimientos no los ve nadie más.' : 'Tus pagos se anotan solos y se resta lo que falta por cobrarse antes de tu próximo pago.'}</p>
     <div class="franja muestra" aria-hidden="true">${[34, 12, 58, 22, 40, 8, 74, 30, 18].map((v, i) => `<span class="d ${i === 8 ? 'hoy' : ''}"><i style="height:${v}%"></i></span>`).join('')}${[1, 2, 3, 4, 5].map((i) => `<span class="d fut">${i === 3 ? '<u></u>' : ''}<i style="height:32%"></i></span>`).join('')}<span class="cobro"><i>${ic('i-cartera')}</i></span></div>
@@ -2151,7 +2154,7 @@ function pantallaBienvenida(paso) {
     : `<h1>¿Cómo quieres anotar tus gastos?</h1><p>Elige una o varias. Si el mismo pago llega por dos lados, cuenta una vez.</p>
       ${via('conectarTel', 'i-tarjeta', esAndroid() ? 'Los avisos de tus bancos' : 'Apple Pay en tu iPhone', 'Al momento, con cualquier banco. No necesita tu correo.', E.telListo)}
       ${miGmail() && !conCorreo() ? via('conectarGmailYa', 'i-correo', `Leer a tus bancos en ${esc(miGmail())}`, 'El correo con el que entraste. Trae también tu historial.', false) : ''}
-      ${via('conectarGmail', 'i-correo', miGmail() && !conCorreo() ? 'Otro correo' : 'Avisos en tu correo', miGmail() && !conCorreo() ? 'Outlook, iCloud, Yahoo…' : 'Santander, Banamex y BBVA. Trae también tu historial.', conCorreo())}
+      ${via('conectarGmail', 'i-correo', miGmail() && !conCorreo() ? 'Otro correo' : 'Avisos en tu correo', miGmail() && !conCorreo() ? 'Outlook, iCloud, Yahoo…' : 'Encuentra tus tarjetas y tu historial solo.', conCorreo())}
       ${via('importar', 'i-sube', 'Tus estados de cuenta', 'PDF, foto o Excel, para empezar con tu historial.', E.movs.some((m) => m.extra && m.extra.lote))}
       ${via('bvManual', 'i-mas', 'A mano', 'Con el botón + en dos toques.')}
       <button class="btn primario ancho" style="margin-top:16px" data-acc="bvFin">Ir a mi pantalla</button>`}</div>`;
@@ -2163,7 +2166,7 @@ const ICONO_MS = '<svg viewBox="0 0 21 21" style="width:18px;height:18px;stroke:
 const ICONO_G = '<svg viewBox="0 0 48 48" style="width:20px;height:20px;stroke:none"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 function pintarCargando(texto) {
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=29" alt="" style="margin:0 auto 18px"><p>${esc(texto)}</p></div>`;
+  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=30" alt="" style="margin:0 auto 18px"><p>${esc(texto)}</p></div>`;
 }
 function pantallaError(e) {
   $('#app').innerHTML = `<div class="bloqueo">${vacio('i-alerta', 'No se pudieron cargar tus datos', e.message || 'Revisa tu conexión.')}

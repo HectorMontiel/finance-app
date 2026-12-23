@@ -99,36 +99,55 @@ function cerrarCamara() {
   document.removeEventListener('visibilitychange', K.oculta); document.removeEventListener('keydown', K.tecla); K.el.remove(); document.documentElement.classList.remove('con-camara'); if (K.foco && K.foco.isConnected) K.foco.focus();
 }
 const puedeCamara = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-async function abrirCamara({ modo = 'ticket', al, alQR, alArchivo }) {
+/* Una página no puede abrir los ajustes del teléfono: se dice dónde está el permiso. */
+function pasosPermiso() {
+  const u = navigator.userAgent;
+  return /iPhone|iPad|iPod/.test(u) ? ['Abre <b>Ajustes</b> del iPhone', 'Entra a <b>Apps</b> y luego a <b>Safari</b>', 'En <b>Cámara</b> elige <b>Permitir</b> o <b>Preguntar</b>'] : /Android/.test(u) ? ['Deja apretado el ícono de la app y toca <b>Información</b>', 'Entra a <b>Permisos</b> y luego a <b>Cámara</b>', 'Elige <b>Permitir</b>'] : ['Toca el ícono junto a la dirección de la página', 'En <b>Cámara</b> elige <b>Permitir</b>'];
+}
+async function abrirCamara({ modo = 'ticket', para, al, alQR, alArchivo }) {
   cerrarCamara();
   const el = document.createElement('div'), K = camViva = { el, modo, qrs: new Set(), bien: 0, ant: null, foco: document.activeElement }; el.id = 'camara'; el.className = `camara es-${modo}`; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', modo === 'qr' ? 'Escanear código QR' : 'Foto del ticket');
   el.innerHTML = `<video playsinline muted autoplay></video><div class="cam-marco"><i></i><i></i><i></i><i></i></div>
     <div class="cam-arriba"><button class="cam-btn" data-cam="cerrar" aria-label="Cerrar cámara">${ic('i-x')}</button><button class="cam-btn" data-cam="luz" aria-label="Encender la luz" hidden>${ic('i-luz')}</button></div>
     <p class="cam-pista" role="status">${modo === 'qr' ? 'Apunta al código QR' : 'Abriendo la cámara…'}</p>
+    <div class="cam-perm" hidden></div><input id="camFoto" class="solo-lector" type="file" accept="image/*" capture="environment" tabindex="-1" aria-label="Tomar foto con la cámara del teléfono">
     <div class="cam-abajo"><label class="cam-btn con-t" for="camArch">${ic('i-imagen')}<span>Foto o PDF</span></label><input id="camArch" class="solo-lector" type="file" accept="image/*,.pdf,application/pdf,.xml,text/xml" multiple>${modo === 'ticket' ? `<button class="cam-dispara" data-cam="tomar" aria-label="Tomar la foto"></button>` : '<span></span>'}<button class="cam-btn con-t" data-cam="mano">${ic('i-lista')}<span>A mano</span></button></div>`;
   document.body.append(el); document.documentElement.classList.add('con-camara');
   const v = el.querySelector('video'), pista = el.querySelector('.cam-pista'), marco = el.querySelector('.cam-marco'), di = (t) => { if (pista.textContent !== t) pista.textContent = t; };
   const archivos = (L) => { cerrarCamara(); if (L.length) alArchivo(L); };
-  el.querySelector('#camArch').addEventListener('change', (e) => archivos([...e.target.files]));
-  K.oculta = () => { if (document.hidden) cerrarCamara(); }; document.addEventListener('visibilitychange', K.oculta);
+  for (const i of el.querySelectorAll('input')) i.addEventListener('change', (e) => archivos([...e.target.files]));
+  // Sin permiso no se cierra al salir: al volver de los ajustes lo intenta sola.
+  K.oculta = () => { if (document.hidden) { if (!K.sin) cerrarCamara(); } else if (K.sin === 'permiso' && !K.elige) arranca(); K.elige = false; }; document.addEventListener('visibilitychange', K.oculta);
   K.tecla = (e) => { if (e.key === 'Escape') { e.stopPropagation(); cerrarCamara(); } }; document.addEventListener('keydown', K.tecla);
   // Del recuadro en pantalla a los píxeles del video.
   const recorte = (extra = 0) => { const a = v.getBoundingClientRect(), b = marco.getBoundingClientRect(), k = Math.max(a.width / v.videoWidth, a.height / v.videoHeight), ox = (v.videoWidth * k - a.width) / 2, oy = (v.videoHeight * k - a.height) / 2, m = b.width * extra; const x = Math.max(0, (b.left - a.left - m + ox) / k), y = Math.max(0, (b.top - a.top - m + oy) / k); return { x, y, w: Math.min(v.videoWidth - x, (b.width + 2 * m) / k), h: Math.min(v.videoHeight - y, (b.height + 2 * m) / k) }; };
   const tomar = () => { if (!v.videoWidth || camViva !== K) return; const r = recorte(0.05), c = document.createElement('canvas'); c.width = Math.round(r.w); c.height = Math.round(r.h); c.getContext('2d', { willReadFrequently: true }).drawImage(v, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height); if (navigator.vibrate) navigator.vibrate(30); const q = [...K.qrs]; cerrarCamara(); al({ lienzo: c, qrs: q }); };
   el.addEventListener('click', (e) => {
+    if (e.target.closest('label')) K.elige = true;
     const b = e.target.closest('[data-cam]'); if (!b) return; e.stopPropagation(); const a = b.dataset.cam;
-    if (a === 'cerrar') cerrarCamara(); else if (a === 'tomar') tomar(); else if (a === 'mano') { cerrarCamara(); al(null); }
+    if (a === 'pedir') arranca(true); else if (a === 'recargar') { try { sessionStorage.setItem('mf_cam', JSON.stringify({ modo, para, t: Date.now() })); } catch { /* sin memoria */ } location.reload(); }
+    else if (a === 'cerrar') cerrarCamara(); else if (a === 'tomar') tomar(); else if (a === 'mano') { cerrarCamara(); al(null); }
     else if (a === 'luz' && K.pista) { K.luz = !K.luz; K.pista.applyConstraints({ advanced: [{ torch: K.luz }] }).catch(() => {}); b.classList.toggle('on', K.luz); b.setAttribute('aria-label', K.luz ? 'Apagar la luz' : 'Encender la luz'); }
   });
-  try {
+  const perm = el.querySelector('.cam-perm'), foto = '<label class="btn ancho" for="camFoto">Usar la cámara del teléfono</label>';
+  const sinCamara = (permiso, otra) => {
+    K.sin = permiso ? 'permiso' : 'falla'; el.classList.add('sin-cam'); perm.hidden = false; di('');
+    perm.innerHTML = !permiso ? `<b>No pude abrir la cámara</b><button class="btn primario ancho" data-cam="pedir">Intentar otra vez</button>${foto}`
+      : !otra ? `<b>Necesito permiso para usar la cámara</b><p>Es para leer tu ticket. La foto no sale de tu teléfono.</p><button class="btn primario ancho" data-cam="pedir">Dar permiso</button>${foto}`
+        : `<b>Tu teléfono tiene bloqueada la cámara para esta app</b><ol>${pasosPermiso().map((x) => `<li>${x}</li>`).join('')}</ol><button class="btn primario ancho" data-cam="recargar">Volver a preguntar</button>${foto}`;
+  };
+  async function arranca(otra) {
+   if (K.pide) return; K.pide = true;
+   try {
     if (!puedeCamara()) throw new Error('sin cámara');
     const f = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1440 } } });
     if (camViva !== K) { f.getTracks().forEach((t) => t.stop()); return; }
     K.flujo = f; K.pista = f.getVideoTracks()[0]; v.srcObject = f; await v.play().catch(() => {});
     try { if (K.pista.getCapabilities && K.pista.getCapabilities().torch) el.querySelector('[data-cam="luz"]').hidden = false; } catch { /* sin luz */ }
   } catch (e) {
-    if (camViva !== K) return;
-    el.classList.add('sin-cam'); di(e && e.name === 'NotAllowedError' ? 'No tengo permiso para usar la cámara. Dáselo en los ajustes de tu teléfono o elige la foto.' : 'No pude abrir la cámara. Elige la foto o escríbelo a mano.'); return;
+    if (camViva === K) sinCamara(e && e.name === 'NotAllowedError', otra || K.sin === 'permiso'); return;
+   } finally { K.pide = false; }
+   K.sin = ''; perm.hidden = true; el.classList.remove('sin-cam'); if (modo === 'qr') di('Apunta al código QR'); paso();
   }
   const mira = document.createElement('canvas'), mx = mira.getContext('2d', { willReadFrequently: true }), qc = document.createElement('canvas'); let vuelta = 0;
   const paso = async () => {
@@ -149,5 +168,5 @@ async function abrirCamara({ modo = 'ticket', al, alQR, alArchivo }) {
     }
     K.t = setTimeout(paso, 170);
   };
-  paso();
+  arranca();
 }

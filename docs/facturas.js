@@ -18,7 +18,7 @@ const enlaceSeguro = (u) => { try { const x = new URL(u); return /^https?:$/.tes
 const facs = () => E.facturas || (E.facturas = []);
 const facPorId = (id) => facs().find((f) => f.id === id);
 function tocarFac() { E.facV = (E.facV || 0) + 1; }
-const resumenCFDI = (x) => ({ uso: x.uso, reg: x.reg, forma: x.forma, iva: x.iva, sub: x.sub, moneda: x.moneda, k: conceptoDeCFDI(x), con: x.con.slice(0, 6).map((c) => c.d.slice(0, 90)) });
+const resumenCFDI = (x) => ({ fe: x.fe || '', uso: x.uso, reg: x.reg, forma: x.forma, iva: x.iva, sub: x.sub, moneda: x.moneda, k: conceptoDeCFDI(x), con: x.con.slice(0, 6).map((c) => c.d.slice(0, 90)) });
 async function guardaFac(f, xml) {
   const i = facs().findIndex((x) => x.id === f.id); if (i < 0) facs().unshift(f); else facs()[i] = f; tocarFac();
   if (E.demo) return;
@@ -36,7 +36,7 @@ async function cargarFacturas() {
   E.facturas = [...pend.map((p) => p), ...L.filter((f) => !pend.some((p) => p.id === f.id))]; tocarFac();
   for (const p of pend) { if (p.xmlLocal && !hay.has(p.id)) { const x = p.xmlLocal; delete p.xmlLocal; await guardaFac(p, x).catch(() => {}); } else await guardaFac(p).catch(() => {}); }
   // Las que llegaron por correo: la app lee su XML una vez y guarda el resumen.
-  const sin = facs().filter((f) => f.estado === 'lista' && f.uuid && !f.datos.cf);
+  const sin = facs().filter((f) => f.estado === 'lista' && f.uuid && !f.datos.sinXml && (!f.datos.cf || f.datos.cf.fe == null));
   for (let i = 0; i < sin.length; i += 25) {
     const { data } = await sb.from('facturas').select('id,xml').in('id', sin.slice(i, i + 25).map((f) => f.id));
     for (const d of data || []) { const f = facPorId(d.id), x = d.xml && leerCFDI(d.xml); if (!f || !x) continue; f.datos = { ...f.datos, cf: resumenCFDI(x) }; f.comercio = bonitoFac(f.comercio || x.ne); f.tienda = f.tienda || tiendaDe(x.ne) || null; await guardaFac(f); }
@@ -255,13 +255,18 @@ const comprobarSat = async () => { if (E.demo) return; try { const r = await lla
 /* ── Tomar la foto ──────────────────────────────────────────────────────── */
 function fotoTicket(para) {
   cerrarHojaSinGuardar();
-  abrirCamara({ modo: 'ticket', alArchivo: (L) => recibirArchivos(L, para),
+  abrirCamara({ modo: 'ticket', para, alArchivo: (L) => recibirArchivos(L, para),
     alQR: (t) => { const s = qrDelSat(t), f = qrDeFactura(t); if (s) { leerQrSat(s); return true; } if (f) { atender({ tipo: 'factura', pdf: f }).catch((e) => fallaLectura(e.message)); return true; } return false; },
     al: async (r) => {
       if (!r) return para ? hojaTicket(facPorId(para) || E.facTmp) : ACC.facMano();
       const papel = recortarPapel(r.lienzo, r.lienzo.width, r.lienzo.height).f, foto = lienzoAJpg(papel); hojaLeyendo('Tu ticket', foto);
       try { const c = r.lienzo, qrs = r.qrs.length ? r.qrs : await qrsDeImagen(c, c.width, c.height).catch(() => []), R = clasificar(await textoDeTicket(papel, papel.width, papel.height), qrs, foto); if (R.tipo === 'ticket') { const b = qrs.find((q) => /^\d[\d ]{12,40}$/.test(q)); if (b && !R.t.campos.barras) R.t.campos.barras = b.replace(/\D/g, ''); } await atender(R, para); } catch (e) { const f = await guardarTicket({ t: { campos: {}, total: 0, f: '', h: '', url: '', comercio: '', tienda: '' }, foto }, para); hojaTicket(f, e.message); }
     } });
+}
+/* Volvió de «Volver a preguntar»: sigue donde estaba. */
+function reabrirCamara() {
+  let x = null; try { x = JSON.parse(sessionStorage.getItem('mf_cam')); sessionStorage.removeItem('mf_cam'); } catch { /* nada */ }
+  if (x && Date.now() - x.t < 60000) { if (x.modo === 'qr') fotoConstancia(); else fotoTicket(facPorId(x.para) ? x.para : undefined); }
 }
 const fotoConstancia = () => { cerrarHojaSinGuardar(); abrirCamara({ modo: 'qr', al: () => hojaElegirReg(), alArchivo: (L) => recibirArchivos(L, 'constancia'), alQR: (t) => { const s = qrDelSat(t); if (s) leerQrSat(s); return !!s; } }); };
 
@@ -318,16 +323,23 @@ function problemasDe(f) {
   const c = f.datos && f.datos.cf; if (!c) return /cancel/i.test(f.sat || '') ? [{ t: 'Está cancelada', d: 'La tienda la canceló. Pide que te hagan otra.', mal: 1 }] : [];
   return revisarCFDI({ uuid: f.uuid, total: f.total, rr: f.rfc_receptor || '', uso: c.uso, reg: c.reg, forma: c.forma, ne: f.comercio || '', con: [{ d: (c.con || []).join(' '), k: '' }], k: c.k }, fiscalMio(), f.sat);
 }
+/* La página del SAT llena sola los tres campos, pero sólo si el enlace trae también el final del sello. */
+const urlSat = (f) => `${SAT_VERIFICA}default.aspx?${[['id', f.uuid], ['re', f.rfc_emisor], ['rr', f.rfc_receptor], ['tt', (f.total || 0).toFixed(2)], ['fe', (f.datos.cf && f.datos.cf.fe) || '00000000']].map(([k, v]) => `${k}=${encodeURIComponent(v || '')}`).join('&')}`;
+function datosSat(f) {
+  const L = [['Folio fiscal', f.uuid], ['RFC emisor', f.rfc_emisor], ['RFC receptor', f.rfc_receptor]].filter((x) => x[1]); if (!L.length) return '';
+  return `<h4>Para verificar en el SAT</h4><div class="fa-sat">${L.map(([n, v]) => `<div class="copiable"><span><small>${n}</small><code>${esc(v)}</code></span><button class="btn chico" data-acc="facDato" data-v="${esc(v)}" aria-label="Copiar ${n}">Copiar</button></div>`).join('')}</div>${L.length === 3 ? '<p class="texto-3 peq">«Ver en el SAT» ya los lleva escritos: sólo faltan los números de la imagen. Si llegan vacíos, cópialos de aquí.</p>' : ''}`;
+}
 function hojaLista(f) {
   const c = f.datos.cf || {}, P = problemasDe(f), v = c.k ? convieneFacturar({ tipo: 'compra', concepto: f.datos.concepto || c.k, m: f.total, tj: c.forma === '01' ? 'EFECTIVO' : '' }, fiscalMio()) : veredicto(f), m = E.movs.find((x) => x.id === (f.mov || facEmp().de[f.id])), mal = P.some((p) => p.mal), viva = /vigente/i.test(f.sat || '');
   abrirHoja(`${cabHoja('Tu factura')}<div class="fa-cima" data-lista="${esc(f.id)}"><span class="cat-ic" style="--c:${mal ? 'var(--critico)' : 'var(--bien)'}">${ic(mal ? 'i-alerta' : 'i-check')}</span><b>${esc(f.comercio || 'Factura')}</b><span class="num">${fmtMX2.format(f.total)}</span><small>${esc(fDiaLargo(f.f))}</small></div>
     <p class="centro"><span class="pildora ${viva ? 'bien' : /cancel/i.test(f.sat || '') ? 'mal' : 'aviso'}">${ic(viva ? 'i-check' : 'i-calendario')}${viva ? 'Válida en el SAT' : f.sat ? esc(f.sat === 'No Encontrado' ? 'El SAT aún no la muestra' : f.sat) : 'Comprobando en el SAT'}</span></p>
     ${P.map((p) => `<div class="fa-prob ${p.mal ? 'mal' : ''}"><b>${esc(p.t)}</b><span>${esc(p.d)}</span></div>`).join('')}
     ${conFiscal() && !mal ? `<div class="fa-ver">${semaforo(v.v)}<p>${esc(v.por)}</p></div>` : ''}
-    <div class="datos">${[['Uso', c.uso && `${c.uso} ${USOS[c.uso] || ''}`], ['Régimen', c.reg && regDe(c.reg).n], ['IVA', c.iva && fmtMX2.format(c.iva)], ['Qué compraste', (c.con || [])[0]], ['Tu compra', m && `${m.nombre}, ${fDia(m.f)}`], ['Folio fiscal', f.uuid]].filter((x) => x[1]).map(([a, b]) => `<div><span>${a}</span><b class="${a === 'Folio fiscal' ? 'fa-uuid' : ''}">${esc(b)}</b></div>`).join('')}</div>
+    <div class="datos">${[['Uso', c.uso && `${c.uso} ${USOS[c.uso] || ''}`], ['Régimen', c.reg && regDe(c.reg).n], ['IVA', c.iva && fmtMX2.format(c.iva)], ['Qué compraste', (c.con || [])[0]], ['Tu compra', m && `${m.nombre}, ${fDia(m.f)}`]].filter((x) => x[1]).map(([a, b]) => `<div><span>${a}</span><b>${esc(b)}</b></div>`).join('')}</div>
+    ${datosSat(f)}
     ${f.datos.sinXml ? `<p class="texto-2 peq" style="margin:4px 2px 12px">Sólo tengo el PDF. Tu contador necesita también el archivo XML: pídeselo a la tienda.</p>` : ''}
     ${mal ? `<button class="btn primario ancho" data-acc="facCorrige" data-id="${esc(f.id)}">${ic('i-enviar')}Pedir que la corrijan</button>` : ''}
-    <div class="dos" style="margin-top:8px">${f.datos.sinXml || E.demo ? '' : `<button class="btn" data-acc="facXml" data-id="${esc(f.id)}">${ic('i-descargar')}Guardar XML</button>`}<a class="btn" href="${SAT_VERIFICA}default.aspx?id=${esc(f.uuid || '')}&amp;re=${esc(f.rfc_emisor || '')}&amp;rr=${esc(f.rfc_receptor || '')}&amp;tt=${(f.total || 0).toFixed(2)}" target="_blank" rel="noopener">Ver en el SAT</a></div>
+    <div class="dos" style="margin-top:8px">${f.datos.sinXml || E.demo ? '' : `<button class="btn" data-acc="facXml" data-id="${esc(f.id)}">${ic('i-descargar')}Guardar XML</button>`}<a class="btn" href="${esc(urlSat(f))}" target="_blank" rel="noopener">Ver en el SAT</a></div>
     <div class="fa-pie"><span></span><button class="enlace sube" data-acc="facBorrarLista" data-id="${esc(f.id)}">Quitar de la app</button></div>`, () => { if (E.vista === 'facturas') repintar(); });
 }
 /* Un renglón dentro de cada compra: conviene o no, y en qué va su factura. */
@@ -432,6 +444,7 @@ const ACC_FACTURAS = {
   facQueja: () => hojaQueja(), facDepende: () => hojaDepende(), facSaltar: () => hojaSaltar(), facTodoSi: () => verTodoFac('facTodoSi'), facTodoPor: () => verTodoFac('facTodoPor'), facTodoPed: () => verTodoFac('facTodoPed'), facTodoLis: () => verTodoFac('facTodoLis'),
   facTrabajo: (d) => { recordarQue(d.g, 'trabajo'); hojaDepende(); }, facSalud: (d) => { recordarQue(d.g, 'medico'); hojaDepende(); }, facPersonal: (d) => { recordarQue(d.g, 'personal'); hojaDepende(); },
   facCorrige: async (d) => { const f = facPorId(d.id), F = fiscalMio(), P = problemasDe(f).filter((p) => p.mal), c = f.datos.cf || {}, v = convieneFacturar({ tipo: 'compra', concepto: f.datos.concepto || c.k, m: f.total, tj: '' }, F), t = `Hola, ¿me ayudan a corregir mi factura ${f.uuid || ''} por ${fmtMX2.format(f.total)}?\n\n${P.map((p) => `• ${p.t}`).join('\n')}\n\nDebe llevar:\nRFC: ${F.rfc}\nNombre: ${F.nombre}\nCódigo postal: ${F.cp}\nRégimen: ${v.reg} ${regDe(v.reg).n}\nUso: ${v.uso} ${USOS[v.uso]}\n\nGracias.`; if (navigator.share) { try { await navigator.share({ text: t }); return; } catch (e) { if (e.name === 'AbortError') return; } } if (await copiarTxt(t)) avisar('Mensaje copiado: mándaselo a la tienda'); },
+  facDato: async (d, b) => { if (!await copiarTxt(d.v)) return; vibrar(8); b.textContent = 'Copiado'; b.classList.add('ok'); setTimeout(() => { b.textContent = 'Copiar'; b.classList.remove('ok'); }, 2200); },
   facXml: async (d) => { const f = facPorId(d.id), { data } = await sb.from('facturas').select('xml').eq('id', f.id).maybeSingle(); if (!data || !data.xml) { avisar('No pude traer el archivo'); return; } compartirArchivo(data.xml, `${f.f}_${quitaTilde(f.comercio || 'factura').replace(/[^\w-]+/g, '-').slice(0, 40)}.xml`, 'text/xml'); },
   facZip: async (d, b) => { b.disabled = true; try { const A = [...new Set(facs().filter((f) => f.estado === 'lista' && f.uuid).map((f) => String(f.f).slice(0, 4)))].sort(), h = iso(hoy()); await zipContador(A.includes(h.slice(0, 4)) && h.slice(5) > '05-00' ? h.slice(0, 4) : A.includes(String(+h.slice(0, 4) - 1)) ? String(+h.slice(0, 4) - 1) : A[A.length - 1]); } catch (e) { avisar(e.message); } b.disabled = false; },
 };

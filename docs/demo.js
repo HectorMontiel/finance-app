@@ -28,7 +28,7 @@ function crearDemo() {
   const msi = `d${id}`, corte = Math.min(28, h.getDate() > 20 ? 8 : 24);
   const ult = h.getDate() >= 18 ? 0 : 1;
   E.usuario = { id: 'demo', email: 'ejemplo@misfinanzas', user_metadata: { full_name: 'Alex Ejemplo' } };
-  E.perfil = { gmail_conectado: true, historial_completo: true, ultima_sync: new Date(Date.now() - 9 * 60000).toISOString(), tarjetas_banco: { 7788: { banco: 'bbva', tipo: 'credito', n: 'Azul' } }, lineas: [{ banco: 'bbva', num: '7788', m: 32000, f: iso(sumaDias(h, -40)) }],
+  E.perfil = { gmail_conectado: true, historial_completo: true, ultima_sync: new Date(Date.now() - 9 * 60000).toISOString(), tarjetas_banco: { 7788: { banco: 'bbva', tipo: 'credito', n: 'Azul' }, NU: { banco: 'nu', tipo: 'credito', n: 'Crédito', num: '5820', visto: iso(sumaDias(h, -6)), al: iso(sumaDias(h, -6)), corte: Math.min(28, sumaDias(h, -6).getDate()), dias: 10, vence: iso(sumaDias(h, 4)), pagar: 1240.5 } }, lineas: [{ banco: 'bbva', num: '7788', m: 32000, f: iso(sumaDias(h, -40)) }],
     creditos: { a: { banco: 'bbva', tipo: 'automotriz', num: '0001', m: 3890, f: mesMas(mesDe(iso(h)), -2 - ult) + '-18', van: 21, de: 60, pagos: [] } },
     ajustes: { pago_monto: 14500, meta_ahorro: 10, revisado_en: Date.now(), cambios: { [msi]: { msi: 6 } }, plasticos: { 4021: { prod: 'likeu', color: 'rojo' } }, cortes: { 4021: { corte, pago: 20 } }, limites: { 4021: 45000 }, bienvenida: 1,
       fiscal: { rfc: 'EEAA900101AB1', nombre: 'ALEX EJEMPLO', cp: '03100', reg: ['605'], principal: '605', correo: 'alex@ejemplo.mx', modo: 'auto', correo_on: true } } };
@@ -39,7 +39,7 @@ function crearDemo() {
   // Salud y escuela: lo que sí se puede facturar con un sueldo.
   const hace = (n) => iso(sumaDias(h, -n)), fac = (n, cat, sub, monto, dias, tj = '4021') => { pon(n, cat, sub, monto, hace(dias), tj, true); return { mov: `d${id}`, comercio: n, f: hace(dias), total: monto }; };
   fac('Dentista Sonrisa', 'salud', 'médico', 1200, 3); fac('Laboratorio Vida', 'salud', 'médico', 640, 12);
-  const FA = [{ ...fac('Dra. Ríos, pediatra', 'salud', 'médico', 900, 9), estado: 'pedida', datos: { campos: {} } }, { ...fac('Óptica Luz', 'salud', 'óptica', 1850, 34), estado: 'lista', sat: 'Vigente', datos: { cf: { uso: 'D01', reg: '605', forma: '04', iva: 255.17, sub: 1594.83, k: 'lentes', con: ['Lentes graduados con armazón'] } } },
+  const FA = [{ ...fac('Dra. Ríos, pediatra', 'salud', 'médico', 900, 9), estado: 'pedida', datos: { campos: {} } }, { ...fac('Óptica Luz', 'salud', 'óptica', 1850, 34), estado: 'lista', sat: 'Vigente', uuid: '1A2B3C4D-0000-4000-8000-00000000E1E1', rfc_emisor: 'OLU900101AB1', rfc_receptor: 'EEAA900101AB1', datos: { cf: { uso: 'D01', reg: '605', forma: '04', iva: 255.17, sub: 1594.83, k: 'lentes', con: ['Lentes graduados con armazón'] } } },
     { ...fac('Colegio Arroyo', 'servicios', 'escuela', 3200, 17), estado: 'lista', sat: 'Vigente', datos: { cf: { uso: 'G03', reg: '605', forma: '03', iva: 0, sub: 3200, k: 'colegiatura', con: ['Colegiatura de primaria'] } } }];
   E.facturas = FA.map((x, i) => ({ id: `f${i}`, tienda: null, origen: 'demo', creado: `${x.f}T12:00:00`, uuid: x.estado === 'lista' ? `0000000${i}-0000-4000-8000-000000000000` : null, rfc_emisor: null, rfc_receptor: null, ...x }));
   M.sort((a, b) => (a.f + a.h).localeCompare(b.f + b.h)).reverse();

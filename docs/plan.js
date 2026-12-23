@@ -117,7 +117,7 @@ function heroe() {
 const rangoTxt = (a, b) => { const x = fecha(a), y = sumaDias(fecha(b), -1); return `${x.getDate()} ${MESES[x.getMonth()]} – ${y.getDate()} ${MESES[y.getMonth()]}`; };
 function pagosDeTarjeta(hasta) {
   const h = iso(hoy());
-  return Object.keys(E.aj.cortes || {}).map((tj) => ({ tj, c: cicloTarjeta(tj) })).filter((x) => x.c && x.c.aPagar > 0 && x.c.fechaPago >= h && x.c.fechaPago < hasta)
+  return [...new Set([...Object.keys(E.aj.cortes || {}), ...tjAvisadas().filter((t) => fichaBanco(t).corte)])].map((tj) => ({ tj, c: cicloTarjeta(tj) })).filter((x) => x.c && x.c.aPagar > 0 && x.c.fechaPago >= h && x.c.fechaPago < hasta)
     .map((x) => ({ tj: x.tj, f: x.c.fechaPago, monto: x.c.aPagar }));
 }
 function filaCargo(c) {

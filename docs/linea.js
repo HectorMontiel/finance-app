@@ -5,15 +5,18 @@ const esCreditoTj = (F) => F.prod !== 'cuenta' && !/débito/i.test(F.tipo) && F.
 /* La que avisó el banco por correo. Sin terminación sólo vale si tienes una sola tarjeta de crédito suya. */
 function lineaCorreo(F) {
   const L = (E.perfil && E.perfil.lineas) || []; if (!L.length || F.externa || F.ad) return null;
-  const b = bancoDe(F.tj), num = /^\d+$/.test(F.tj), sola = () => misTarjetas().filter((x) => !x.externa && !x.ad && esCreditoTj(x) && bancoDe(x.tj) === b).length === 1;
-  return L.filter((x) => x.banco === b && (x.num && num ? x.num.endsWith(F.tj) || F.tj.endsWith(x.num) : sola())).sort((x, y) => y.f.localeCompare(x.f))[0] || null;
+  const b = bancoDe(F.tj), suyo = /^\d+$/.test(F.tj) ? F.tj : fichaBanco(F.tj).num || '', num = !!suyo, sola = () => misTarjetas().filter((x) => !x.externa && !x.ad && esCreditoTj(x) && bancoDe(x.tj) === b).length === 1;
+  return L.filter((x) => x.banco === b && (x.num && num ? x.num.endsWith(suyo) || suyo.endsWith(x.num) : sola())).sort((x, y) => y.f.localeCompare(x.f))[0] || null;
 }
 /* Manda lo que tú pusiste, hasta que el banco avise un cambio posterior. */
 function lineaDe(F) {
   if (!esCreditoTj(F)) return null;
   const mia = (E.aj.limites || {})[F.tj], al = (E.aj.limitesAl || {})[F.tj] || '', av = lineaCorreo(F);
   if (mia != null && !(av && al && av.f > al)) return +mia > 0 ? { m: +mia } : null;
-  return av ? { m: av.m, f: av.f } : null;
+  if (!av) return null;
+  // Santander avisa lo que pediste, no si te lo dio: se da por hecho cuando ya gastaste más de lo que cabía.
+  const subio = av.pide && (E.movs.some((m) => m.tj === F.tj && m.f >= av.f && esGasto(m) && Math.max(m.m, m.msi ? m.msi.total : 0) > av.m * 1.1) || (usadoDe(F.tj) || 0) > av.m * 1.1);
+  return subio ? { m: av.pide, f: av.f } : { m: av.m, f: av.f, ...(av.pide ? { pide: av.pide } : {}) };
 }
 function ponerLinea(tj, m, al) {
   crea(E.aj, 'limites', {}); crea(E.aj, 'limitesAl', {});
@@ -21,7 +24,7 @@ function ponerLinea(tj, m, al) {
 }
 /* Lo que hoy ocupa de tu línea: este corte, lo que falta pagar del pasado y las cuotas a meses que vienen. */
 function usadoDe(tj) {
-  const c = cicloTarjeta(tj); if (!c) return null;
+  const c = cicloTarjeta(tj); if (!c || sinCompras(tj)) return null;
   return redondo(c.enCurso + (c.pagoPasado ? 0 : c.aPagar) + planesMsi().filter((p) => p.tj === tj).reduce((a, p) => a + p.falta, 0));
 }
 const colorUso = (u) => (u > 80 ? 'background:var(--critico)' : u > 50 ? 'background:var(--aviso)' : '');
@@ -29,11 +32,11 @@ const invitaLinea = (acc, dato, t, s) => `<button class="tarjeta dato corte-falt
 function bloqueLinea(F, callado) {
   if (!esCreditoTj(F)) return '';
   const L = lineaDe(F), dato = `data-tj="${esc(F.tj)}"`;
-  if (!L) return callado ? '' : invitaLinea('verLinea', dato, '¿De cuánto es tu línea de crédito?', F.externa ? 'Agrégala para tenerla a la mano' : 'Agrégala y te digo cuánto te queda');
+  if (!L) return callado ? '' : invitaLinea('verLinea', dato, '¿De cuánto es tu línea de crédito?', F.externa || sinCompras(F.tj) ? 'Agrégala para tenerla a la mano' : 'Agrégala y te digo cuánto te queda');
   const u = F.externa ? null : usadoDe(F.tj), pc = u == null ? 0 : Math.round((100 * u) / L.m);
   return `<button class="tarjeta linea-t" data-acc="verLinea" ${dato}><span class="corte-a"><span><small>${u == null ? 'Tu línea de crédito' : 'Te quedan, más o menos'}</small><b class="num">${fmt(u == null ? L.m : Math.max(0, L.m - u))}</b></span>${u == null ? ic('i-der') : `<span><small>De tu línea de</small><b class="num">${fmt(L.m)}</b></span>`}</span>
     ${u == null ? '' : `<span class="tope"><i style="width:${Math.min(100, pc)}%;${colorUso(pc)}"></i></span>`}
-    <span class="texto-2 peq">${[u != null && `Usas ${pc} %`, u == null && !F.externa && 'Pon qué día corta y te digo cuánto te queda', L.f && `lo dijo tu banco el ${esc(fDia(L.f))}`].filter(Boolean).join(' · ')}</span></button>`;
+    <span class="texto-2 peq">${[u != null && `Usas ${pc} %`, u == null && !F.externa && !sinCompras(F.tj) && 'Pon qué día corta y te digo cuánto te queda', L.f && `lo dijo tu banco el ${esc(fDia(L.f))}`].filter(Boolean).join(' · ')}</span></button>${L.pide && !callado ? `<div class="tarjeta linea-p"><b>¿Ya te la subieron a ${fmt(L.pide)}?</b><small>La pediste el ${esc(fDia(L.f))}. Tu banco no me avisó si la aprobó.</small><div class="dos"><button class="btn" data-acc="lineaPide" ${dato} data-m="${L.m}">No</button><button class="btn primario" data-acc="lineaPide" ${dato} data-m="${L.pide}">Sí</button></div></div>` : ''}`;
 }
 const campoLinea = (v) => `<label class="campo linea-c0"><span>Cantidad</span><input id="liM" inputmode="decimal" value="${v ? esc(v.toLocaleString('es-MX')) : ''}" placeholder="$0" autocomplete="off"></label>`;
 function hojaLinea(tj) {
@@ -75,6 +78,7 @@ const ACC_LINEA = {
     if (dia < 0 || dia > 31) { avisar('El día de corte va del 1 al 31'); return; }
     conDeshacer('Línea guardada', () => { ponerLinea(d.tj, m); if (dia) { crea(E.aj, 'cortes', {}); E.aj.cortes[d.tj] = { corte: Math.min(28, dia), pago: 20 }; } });
   },
+  lineaPide: (d) => conDeshacer('Línea guardada', () => ponerLinea(d.tj, +d.m)),
   quitarLinea: (d) => conDeshacer('Línea quitada', () => ponerLinea(d.tj, 0)),
   guardarLineaCr: (d) => { const m = montoLinea(); if (m) conDeshacer('Guardado', () => { crea(E.aj, 'lineasCr', {}); E.aj.lineasCr[d.g] = m; E.creds = null; }); },
   quitarLineaCr: (d) => conDeshacer('Quitado', () => { crea(E.aj, 'lineasCr', {}); E.aj.lineasCr[d.g] = 0; E.creds = null; }),

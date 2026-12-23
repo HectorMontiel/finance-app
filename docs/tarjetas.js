@@ -29,9 +29,10 @@ const PRODUCTOS = {
 /* Con qué nombre se investiga cada producto. */
 const BUSCA = { likeu: ['santander', 'LikeU'], debito: ['santander', 'Débito LikeU'], puntos: ['santander', 'Unique Rewards'], joy: ['banamex', 'Joy'], bbvaazul: ['bbva', 'Azul'], hsbc2now: ['hsbc', '2Now'], rappi: ['rappi', 'RappiCard'] };
 const BANCOS_N = { santander: 'Santander', banamex: 'Banamex', bbva: 'BBVA', nu: 'Nu', hsbc: 'HSBC', banorte: 'Banorte', scotiabank: 'Scotiabank', amex: 'American Express', inbursa: 'Inbursa', hey: 'Hey Banco', stori: 'Stori', klar: 'Klar', plata: 'Plata', rappi: 'Rappi', mercadopago: 'Mercado Pago', invex: 'INVEX', uala: 'Ualá', afirme: 'Afirme', banregio: 'Banregio', didi: 'DiDi', liverpool: 'Liverpool', falabella: 'Falabella',
-  azteca: 'Banco Azteca', bancoppel: 'BanCoppel', banbajio: 'BanBajío', multiva: 'Multiva', mifel: 'Mifel', banjercito: 'Banjercito', spin: 'Spin by OXXO', revolut: 'Revolut', openbank: 'Openbank', bienestar: 'Banco del Bienestar', compartamos: 'Compartamos', consubanco: 'Consubanco', monex: 'Monex', intercam: 'Intercam', base: 'Banco Base', vexi: 'Vexi', cashi: 'Cashi', cuenca: 'Cuenca', albo: 'albo', finsus: 'Finsus' };
+  azteca: 'Banco Azteca', bancoppel: 'BanCoppel', banbajio: 'BanBajío', multiva: 'Multiva', mifel: 'Mifel', banjercito: 'Banjercito', spin: 'Spin by OXXO', revolut: 'Revolut', openbank: 'Openbank', bienestar: 'Banco del Bienestar', compartamos: 'Compartamos', consubanco: 'Consubanco', monex: 'Monex', intercam: 'Intercam', base: 'Banco Base', vexi: 'Vexi', cashi: 'Cashi', cuenca: 'Cuenca', albo: 'albo', finsus: 'Finsus',
+  sabadell: 'Sabadell', vepormas: 'Ve por Más', bancrea: 'Bancrea', bansi: 'Bansí', actinver: 'Actinver', kapital: 'Kapital Bank', bankaool: 'Bankaool', bim: 'Banco Inmobiliario', covalto: 'Covalto', donde: 'Dondé Banco', banfeliz: 'Banfeliz', pagatodo: 'Pagatodo', bineo: 'Bineo', klu: 'Klu', nelo: 'Nelo', fondeadora: 'Fondeadora', broxel: 'Broxel', bitso: 'Bitso', crediclub: 'Crediclub', cpm: 'Caja Popular Mexicana', fincomun: 'FinComún', suburbia: 'Suburbia', palacio: 'Palacio de Hierro', coppel: 'Coppel', sears: 'Sears', sanborns: 'Sanborns' };
 const claveProd = (b, n) => `${b}|${n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`;
-const COLOR_DE = { nu: 'lila', hsbc: 'rojo', banorte: 'rojo', scotiabank: 'rojo', klar: 'negro', stori: 'bosque', mercadopago: 'cielo', plata: 'plata', rappi: 'coral', invex: 'vino', hey: 'negro', liverpool: 'rosa', azteca: 'bosque', bancoppel: 'mar', banbajio: 'lila', spin: 'coral', revolut: 'negro', openbank: 'rojo', bienestar: 'vino', uala: 'cielo', inbursa: 'mar', afirme: 'bosque', banregio: 'coral', falabella: 'bosque', didi: 'coral', vexi: 'noche', albo: 'negro', mifel: 'noche', multiva: 'mar' };
+const COLOR_DE = { nu: 'lila', hsbc: 'rojo', banorte: 'rojo', scotiabank: 'rojo', klar: 'negro', stori: 'bosque', mercadopago: 'cielo', plata: 'plata', rappi: 'coral', invex: 'vino', hey: 'negro', liverpool: 'rosa', azteca: 'bosque', bancoppel: 'mar', banbajio: 'lila', spin: 'coral', revolut: 'negro', openbank: 'rojo', bienestar: 'vino', uala: 'cielo', inbursa: 'mar', afirme: 'bosque', banregio: 'coral', falabella: 'bosque', didi: 'coral', vexi: 'noche', albo: 'negro', mifel: 'noche', multiva: 'mar', amex: 'mar', sabadell: 'cielo', vepormas: 'bosque', actinver: 'noche', kapital: 'negro', bineo: 'lila', suburbia: 'lila', palacio: 'negro', coppel: 'sol', sears: 'mar', sanborns: 'vino', banjercito: 'bosque', bitso: 'bosque', base: 'noche', monex: 'mar', nelo: 'lila', compartamos: 'rosa' };
 const COLORES = { rojo: 'Rojo', vino: 'Vino', coral: 'Coral', sol: 'Sol', bosque: 'Bosque', mar: 'Mar', cielo: 'Cielo', noche: 'Noche', lila: 'Lila', rosa: 'Rosa', grafito: 'Grafito', negro: 'Negro', plata: 'Plata', nieve: 'Nieve' };
 
 /* Giros: cómo clasifica un banco la compra, y qué categoría nuestra le toca. */
@@ -72,7 +73,28 @@ const cbDe = (m) => (m.tipo === 'compra' && m.extra && +m.extra.cb) || 0;
 const sumaCb = (arr) => Math.round(arr.reduce((a, m) => a + cbDe(m), 0) * 100) / 100;
 
 /* Tarjeta de la que no se sabe el número (la dio un estado de cuenta): su clave es el banco. */
-const sinNumero = (tj) => { const f = /^[A-Z]{2,14}$/.test(tj || '') && ((E.perfil && E.perfil.tarjetas_banco) || {})[tj]; return f && f.banco && tj !== 'EFECTIVO' ? BANCOS_N[f.banco] || cap(f.banco) : ''; };
+const sinNumero = (tj) => { const f = /^[A-Z]{2,14}$/.test(tj || '') && ((E.perfil && E.perfil.tarjetas_banco) || {})[tj]; return f && f.banco && tj !== 'EFECTIVO' ? `${f.tipo === 'debito' ? 'Cuenta ' : ''}${BANCOS_N[f.banco] || cap(f.banco)}` : ''; };
+/* Tarjetas que el banco mencionó por correo hace poco, aunque no avise cada compra. */
+const fichaBanco = (tj) => ((E.perfil && E.perfil.tarjetas_banco) || {})[tj] || {};
+const tjAvisadas = () => { const d = iso(sumaDias(hoy(), -200)); return Object.keys((E.perfil && E.perfil.tarjetas_banco) || {}).filter((k) => (fichaBanco(k).visto || '') >= d && !tjFuera(k)); };
+/* La terminación que se supo después: los avisos con ese número son de la misma tarjeta. */
+function mismaTj() { const T = (E.perfil && E.perfil.tarjetas_banco) || {}, o = {}; for (const k in T) if (T[k].num && T[k].num !== k && !T[T[k].num]) o[T[k].num] = k; return o; }
+/* Su banco no avisa las compras: lo que falta no se puede dar por cero. */
+const sinCompras = (tj) => { const f = fichaBanco(tj), d = iso(sumaDias(hoy(), -45)); return !!f.visto && !E.movs.some((m) => m.tj === tj && m.f >= d && !m.manual); };
+const corteDe = (tj) => { const mio = (E.aj.cortes || {})[tj], f = fichaBanco(tj); return mio && +mio.corte ? mio : f.corte ? { corte: f.corte, pago: f.dias || 20 } : null; };
+/* Lo que el banco dijo que debes: vale hasta que venza o avise que ya pagaste. */
+function debesBanco(tj) {
+  const f = fichaBanco(tj); if (!f.al || f.pagar == null || f.al < iso(sumaDias(hoy(), -40))) return null;
+  const pag = f.pagado && f.pagado.f >= f.al ? f.pagado : null, m = redondo(Math.max(0, f.pagar - (pag ? pag.m : 0)));
+  return { m, vence: f.vence || '', pag };
+}
+function bloqueBanco(F) {
+  const f = fichaBanco(F.tj); if (!f.visto || !sinCompras(F.tj)) return '';
+  const b = BANCOS_N[f.banco] || 'Tu banco', credito = f.tipo !== 'debito', D = credito ? debesBanco(F.tj) : null, h = iso(hoy()), viva = D && D.m > 0 && D.vence >= h, pend = credito && !D && f.vence >= h && !(f.pagado && f.pagado.f >= f.al);
+  const grande = !credito ? '' : D && D.m <= 0 ? ['Este corte', 'No debes nada'] : viva ? [`Paga antes del ${fDia(D.vence)}`, fmt(D.m)] : pend ? ['Paga antes del', fDia(f.vence)] : f.pagado ? [`Pagaste el ${fDia(f.pagado.f)}`, fmt(f.pagado.m)] : f.corte ? ['Corta el día', String(f.corte)] : '';
+  return `${grande ? `<div class="tarjeta corte"><div class="corte-a"><div><small>${esc(grande[0])}</small><b class="num">${esc(grande[1])}</b></div>${f.pagado && !(D && D.m <= 0) && (viva || pend) ? `<div><small>Tu último pago</small><b class="num">${fmt(f.pagado.m)}</b></div>` : ''}</div><p class="texto-3 peq" style="margin:8px 0 0">Lo dijo ${esc(b)} por correo el ${esc(fDia(f.visto))}.</p></div>` : ''}
+    ${f.banco === 'mercadopago' ? '' : `<div class="tarjeta"><b>${f.banco === 'nu' ? 'Nu no manda correo por cada compra' : `Aún no me llega ninguna compra de ${esc(b)}`}</b><p class="texto-2 peq" style="margin:6px 0 12px">${f.banco === 'nu' ? '' : `Si enciendes los avisos por correo en la app de ${esc(b)}, las nuevas se agregan solas. `}Sube tu estado de cuenta y agrego las que ya pasaron.${E.telListo || f.banco !== 'nu' ? '' : ' Las que vengan llegan solas si conectas tu teléfono.'}</p><button class="btn primario ancho" data-acc="traerHistorial" data-tj="${esc(F.tj)}">Subir estado de cuenta</button>${E.telListo ? '' : '<button class="btn ancho" style="margin-top:8px" data-acc="conectarTel">Conectar mi teléfono</button>'}</div>`}`;
+}
 function productoDe(tj) {
   const guardado = (E.aj.plasticos || {})[tj];
   if (guardado && PRODUCTOS[guardado.prod]) return guardado.prod;
@@ -111,7 +133,7 @@ function fichaTarjeta(tj) {
     p = { ...p, tasas: of ? { ...p.tasas, ...t } : { ...t, ...p.tasas }, tope: ben.tope || p.tope, visto: Object.keys(t).length && ben.visto ? fDia(ben.visto.slice(0, 10)) : p.visto };
   }
   const F = { tj, prod, p, ben, busca, ad: !!ficha.ad, externa: !!mia, tipo: ficha.ad ? `${p.tipo} adicional` : p.tipo, banco: (mia && mia.banco) || p.banco,
-    nombre: mia ? mia.n : E.aj.tarjetas[tj] || (/^\d+$/.test(tj) ? p.n : sinNumero(tj) || tj), corto: mia ? mia.n : /^\d+$/.test(tj) ? `${E.aj.tarjetas[tj] || p.n} ·${tj}` : E.aj.tarjetas[tj] || sinNumero(tj) || tj,
+    nombre: mia ? mia.n : E.aj.tarjetas[tj] || (/^\d+$/.test(tj) ? p.n : sinNumero(tj) || tj), corto: mia ? mia.n : ficha.num && !/^\d+$/.test(tj) ? `${E.aj.tarjetas[tj] || sinNumero(tj) || p.n} ·${ficha.num}` : /^\d+$/.test(tj) ? `${E.aj.tarjetas[tj] || p.n} ·${tj}` : E.aj.tarjetas[tj] || sinNumero(tj) || tj,
     color: COLORES[cfg.color] || esMio(cfg.color) ? cfg.color : p.color, aca: ACABADOS[cfg.aca] ? cfg.aca : 'brillo', ver: MUESTRA[cfg.ver] ? cfg.ver : 'titular', tasas: cfg.tasas || p.tasas, tope: p.tope || 0 };
   F.dis = disenoDe(F, cfg);
   return F;
@@ -123,6 +145,7 @@ function misTarjetas() {
   for (const m of E.movs) if (m.tj && m.tj !== 'EFECTIVO' && m.f >= desde && esGasto(m) && !tjFuera(m.tj)) n[m.tj] = (n[m.tj] || 0) + 1;
   // Las que trajiste con un estado de cuenta se quedan aunque ya no las uses.
   for (const m of E.movs) if (m.fmt === 'X' && m.tj && m.tj !== 'EFECTIVO' && !(m.tj in n) && !tjFuera(m.tj)) n[m.tj] = 0;
+  for (const k of tjAvisadas()) if (!(k in n)) n[k] = 0;
   const vivas = Object.keys(n).sort((a, b) => n[b] - n[a]);
   const cuentas = vivas.filter((t) => productoDe(t) === 'cuenta');
   const todas = [...vivas.filter((t) => !cuentas.includes(t)), ...(E.aj.externas || []).map((x) => x.id), ...cuentas];
@@ -216,7 +239,7 @@ function panelTarjeta(tj) {
   const anio = cbEntre(kHoy.slice(0, 4) + '-01', kHoy, tj);
   const frac = F.tope ? Math.min(1, cb / F.tope) : 0;
   const perd = cashbackPerdido(iso(sumaDias(hoy(), -90)));
-  return `${bloqueCorte(F)}${bloqueLinea(F)}<div class="navmes"><button class="icono-btn" data-acc="tjMes" data-d="-1" aria-label="Mes anterior">${ic('i-izq')}</button><b>${esc(cap(fMes(k)))}</b><button class="icono-btn" data-acc="tjMes" data-d="1" aria-label="Mes siguiente" ${k >= kHoy ? 'disabled style="opacity:.3"' : ''}>${ic('i-der')}</button></div>
+  return `${bloqueBanco(F) || bloqueCorte(F)}${bloqueLinea(F)}<div class="navmes"><button class="icono-btn" data-acc="tjMes" data-d="-1" aria-label="Mes anterior">${ic('i-izq')}</button><b>${esc(cap(fMes(k)))}</b><button class="icono-btn" data-acc="tjMes" data-d="1" aria-label="Mes siguiente" ${k >= kHoy ? 'disabled style="opacity:.3"' : ''}>${ic('i-der')}</button></div>
     <div class="dos-paneles">
       <button class="tarjeta panel-g" data-acc="movsTarjeta" data-tj="${esc(tj)}"><span class="et">${F.prod === 'cuenta' ? 'Salió de esta cuenta' : 'Gastaste'}</span><span class="cifra-t num" data-cuenta>${fmt(g)}</span><span class="de">${ms.length} ${ms.length === 1 ? 'movimiento' : 'movimientos'} ${ic('i-der')}</span></button>
       ${hayCb ? `<div class="tarjeta panel-g cb"><span class="et">Cashback estimado</span><span class="cifra-t num" data-cuenta>${fmt2(cb)}</span>

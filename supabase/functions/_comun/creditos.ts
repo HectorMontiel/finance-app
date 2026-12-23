@@ -1,14 +1,8 @@
+import { EMISORES, FINANCIERAS, quienManda } from "./dominios.ts";
 // Créditos que no son tarjeta (auto, casa, personal, nómina…): lo que dice el correo de cada banco o financiera.
 // Sólo se cree un pago ya hecho, con su monto y su fecha; la publicidad de «tienes un crédito preaprobado» no cuenta.
-export const PRESTAN: Record<string, string[]> = {
-  bbva: ["bbva.mx", "bbva.com"], santander: ["santander.com.mx"], banamex: ["banamex.com"], banorte: ["banorte.com"], hsbc: ["hsbc.com.mx"], scotiabank: ["scotiabank.com.mx"], inbursa: ["inbursa.com"], afirme: ["afirme.com"], banregio: ["banregio.com"], hey: ["heybanco.com"], banbajio: ["bb.com.mx"], bancoppel: ["bancoppel.com"], azteca: ["bancoazteca.com.mx"], mifel: ["mifel.com.mx"], nu: ["nu.com.mx"], mercadopago: ["mercadopago.com.mx", "mercadopago.com"], stori: ["storicard.com"], klar: ["klar.mx"], rappi: ["rappicard.mx"], amex: ["americanexpress.com"], liverpool: ["liverpool.com.mx"], uala: ["uala.mx"], plata: ["platacard.mx"], invex: ["invex.com"],
-  infonavit: ["infonavit.org.mx"], fovissste: ["fovissste.gob.mx"], nissan: ["nrfm.com.mx"], gm: ["gmfinancial.com"], toyota: ["toyotafinancial.com.mx"], vw: ["vwfs.com"], ford: ["ford.com"], cetelem: ["cetelem.com.mx"], kueski: ["kueski.com"],
-};
-/** Sólo la dirección, nunca el nombre que muestra. */
-export function prestaDe(de: string): string {
-  const d = (de.match(/<([^<>]+)>\s*$/)?.[1] || de).trim().toLowerCase().split("@").pop() || "";
-  return Object.keys(PRESTAN).find((k) => PRESTAN[k].some((x) => d === x || d.endsWith("." + x))) || "";
-}
+export const PRESTAN: Record<string, string[]> = { ...EMISORES, ...FINANCIERAS };
+export const prestaDe = (de: string) => quienManda(de, PRESTAN);
 export const CONSULTA_CREDITOS = `{${Object.values(PRESTAN).flat().map((d) => `from:${d}`).join(" ")}} subject:{credito crédito prestamo préstamo hipoteca hipotecario mensualidad contratacion contratación limite límite linea línea}`;
 
 export interface AvisoCredito { banco: string; tipo: string; num: string; pago?: { f: string; h: string; m: number }; van?: number; de?: number; f?: string; total?: number }

@@ -65,6 +65,13 @@ function cuerpo(payload: any): string {
   return textos.sort((a, b) => b.length - a.length)[0] || "";
 }
 
+/** El primer PDF que trae un correo. */
+export async function pdfDe(at: string, id: string): Promise<Uint8Array | null> {
+  const m = await gmail(at, `messages/${id}?format=full`), L: any[] = [], andar = (q: any) => { if (q?.body?.attachmentId && /\.pdf$/i.test(q.filename || "")) L.push(q); (q?.parts || []).forEach(andar); }; andar(m.payload);
+  if (!L[0] || (L[0].body.size || 0) > 2e6) return null;
+  const a = await gmail(at, `messages/${id}/attachments/${L[0].body.attachmentId}`); return Uint8Array.from(atob(a.data.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+}
+
 export async function traer(at: string, ids: string[]): Promise<Correo[]> {
   const out: Correo[] = [];
   const cola = [...ids];
