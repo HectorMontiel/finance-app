@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/raiz" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true" android:clipToPadding="false" android:padding="24dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <ImageView android:id="@+id/logo" android:layout_width="68dp" android:layout_height="68dp" android:layout_marginTop="36dp" android:src="@drawable/logo" android:contentDescription="@null" />
+        <TextView android:id="@+id/marca" android:layout_width="68dp" android:layout_height="68dp" android:layout_marginTop="36dp" android:background="@drawable/circulo" android:gravity="center" android:textColor="#FFFFFF" android:textSize="34sp" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/titulo" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="22dp" android:accessibilityHeading="true" android:fontFamily="sans-serif-medium" android:textColor="@color/texto" android:textSize="30sp" android:textStyle="bold" />
+        <TextView android:id="@+id/texto" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:lineSpacingMultiplier="1.15" android:textColor="@color/texto2" android:textSize="17sp" />
+        <Button android:id="@+id/uno" style="@android:style/Widget.Material.Button.Borderless" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginTop="26dp" android:background="@drawable/boton" android:textAllCaps="false" android:textColor="@color/primario_texto" android:textSize="17sp" />
+        <Button android:id="@+id/dos" style="@android:style/Widget.Material.Button.Borderless" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginTop="8dp" android:background="@drawable/boton_claro" android:textAllCaps="false" android:textColor="@color/texto" android:textSize="17sp" />
+        <TextView android:id="@+id/pie" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:lineSpacingMultiplier="1.15" android:textColor="@color/texto2" android:textSize="14sp" />
+        <LinearLayout android:id="@+id/apps" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:background="@drawable/tarjeta" android:orientation="vertical" />
+    </LinearLayout>
+</ScrollView>

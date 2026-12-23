@@ -62,3 +62,9 @@ SUPABASE_SERVICE.txt
 SUPABASE_ANON.txt
 CRON_SECRET.txt
 RESPALDO_*.json
+
+# Firma de la app de Android: nunca al repositorio
+*.p12
+*.keystore
+FIRMA_*
+android/.gradle/

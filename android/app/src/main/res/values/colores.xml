@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fondo">#EFF1F6</color>
+    <color name="sup">#FFFFFF</color>
+    <color name="texto">#14172B</color>
+    <color name="texto2">#5A6078</color>
+    <color name="primario">#171A35</color>
+    <color name="primario_texto">#FFFFFF</color>
+    <color name="dato">#4150C5</color>
+    <color name="tinta">#171A35</color>
+</resources>

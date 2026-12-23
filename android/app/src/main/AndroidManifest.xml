@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Sólo para mostrar cuáles de estas apps tienes; no se pide la lista completa. -->
+    <queries>
+        <package android:name="com.google.android.apps.walletnfcrel" />
+        <package android:name="com.google.android.gms" />
+        <package android:name="com.samsung.android.spay" />
+        <package android:name="com.bancomer.mbanking" />
+        <package android:name="mx.bancosantander.supermovil" />
+        <package android:name="com.citibanamex.banamexmobile" />
+        <package android:name="com.nu.production" />
+        <package android:name="com.mercadopago.wallet" />
+        <package android:name="org.microemu.android.model.common.VTUserApplicationBNRTMB" />
+        <package android:name="mx.hsbc.hsbcmexico" />
+        <package android:name="com.scotiabankmx.scotiamovil" />
+        <package android:name="mx.com.bancoazteca.bazdigitalmovil" />
+        <package android:name="mx.klar.app" />
+        <package android:name="ai.powerup.stori" />
+        <package android:name="dif.tech.plata" />
+        <package android:name="ar.com.bancar.uala" />
+        <package android:name="com.banregio.hey" />
+        <package android:name="com.cloudsourceit.banregio" />
+        <package android:name="com.didiglobal.cashloan" />
+        <package android:name="com.pagopopmobile" />
+        <package android:name="mx.com.miapp" />
+        <package android:name="com.inbursa.client" />
+        <package android:name="com.americanexpress.android.acctsvcs.mx" />
+        <package android:name="com.revolut.revolut" />
+        <package android:name="mx.openbank.modelbank" />
+        <package android:name="mx.vexi.appmovil" />
+        <intent><action android:name="android.support.customtabs.action.CustomTabsService" /></intent>
+        <intent><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="https" /></intent>
+    </queries>
+
+    <application android:allowBackup="false" android:dataExtractionRules="@xml/respaldo" android:fullBackupContent="false" android:icon="@mipmap/icono" android:label="@string/app"
+        android:supportsRtl="true" android:theme="@style/Tema" android:networkSecurityConfig="@xml/red">
+        <meta-data android:name="asset_statements" android:resource="@string/dueno" />
+
+        <activity android:name=".Entrada" android:exported="true" android:label="@string/app" android:theme="@style/Entrada">
+            <meta-data android:name="android.support.customtabs.trusted.DEFAULT_URL" android:value="https://hectormontiel.github.io/finance-app/" />
+            <meta-data android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR" android:resource="@color/fondo" />
+            <meta-data android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR" android:resource="@color/fondo" />
+            <meta-data android:name="android.support.customtabs.trusted.SPLASH_IMAGE_DRAWABLE" android:resource="@drawable/logo" />
+            <meta-data android:name="android.support.customtabs.trusted.SPLASH_SCREEN_BACKGROUND_COLOR" android:resource="@color/fondo" />
+            <meta-data android:name="android.support.customtabs.trusted.SPLASH_SCREEN_FADE_OUT_DURATION" android:value="200" />
+            <meta-data android:name="android.support.customtabs.trusted.FILE_PROVIDER_AUTHORITY" android:value="${applicationId}.archivos" />
+            <meta-data android:name="android.support.customtabs.trusted.FALLBACK_STRATEGY" android:value="customtabs" />
+            <meta-data android:name="android.support.customtabs.trusted.METADATA_SHARE_TARGET" android:resource="@string/compartir" />
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/atajos" />
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="text/plain" /></intent-filter>
+        </activity>
+
+        <activity android:name=".Conectar" android:exported="true" android:launchMode="singleTask" android:label="@string/app">
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="misfinanzas" android:host="conectar" /></intent-filter>
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /><category android:name="android.intent.category.NOTIFICATION_PREFERENCES" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>
+
+        <service android:name=".Lector" android:exported="true" android:label="@string/lector" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+        <service android:name=".Envio" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
+        <service android:name=".Azulejo" android:exported="true" android:icon="@drawable/mas" android:label="@string/agregar" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <receiver android:name=".Botones" android:exported="false" android:label="@string/app">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/botones" />
+        </receiver>
+
+        <!-- Los recordatorios de la página salen con el nombre de esta app -->
+        <service android:name="com.google.androidbrowserhelper.trusted.DelegationService" android:enabled="true" android:exported="true">
+            <meta-data android:name="android.support.customtabs.trusted.SMALL_ICON" android:resource="@drawable/aviso" />
+            <intent-filter><action android:name="android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </service>
+        <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity" />
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.archivos" android:grantUriPermissions="true" android:exported="false">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/archivos" />
+        </provider>
+    </application>
+</manifest>

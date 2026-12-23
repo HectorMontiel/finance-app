@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget" android:orientation="horizontal" android:padding="8dp" android:theme="@android:style/Theme.DeviceDefault">
+    <LinearLayout android:id="@+id/gasto" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical" android:contentDescription="@string/gasto">
+        <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/mas" android:contentDescription="@null" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:maxLines="1" android:text="@string/gasto" android:textColor="#FFFFFF" android:textSize="12sp" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/alcanza" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical" android:contentDescription="@string/alcanza">
+        <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/chispa" android:contentDescription="@null" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:maxLines="1" android:text="@string/alcanza" android:textColor="#FFFFFF" android:textSize="12sp" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/pregunta" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical" android:contentDescription="@string/pregunta">
+        <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/lupa" android:contentDescription="@null" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:maxLines="1" android:text="@string/pregunta" android:textColor="#FFFFFF" android:textSize="12sp" />
+    </LinearLayout>
+</LinearLayout>

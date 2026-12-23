@@ -1,0 +1,45 @@
+plugins { id "com.android.application" }
+
+def firma = System.getenv("FIRMA_ARCHIVO")
+android {
+    namespace "app.misfinanzas"
+    compileSdk 36
+    defaultConfig {
+        applicationId "io.github.hectormontiel.misfinanzas"
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName "1.0"
+        resConfigs "es"
+        buildConfigField "boolean", "PRUEBAS", "false"
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        propia {
+            if (firma) { storeFile file(firma); storeType "PKCS12"; storePassword System.getenv("FIRMA_CLAVE"); keyAlias "misfinanzas"; keyPassword System.getenv("FIRMA_CLAVE") }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            if (firma) signingConfig signingConfigs.propia
+        }
+        // Igual que la publicada, pero acepta un servidor local y avisos simulados. Nunca se reparte.
+        prueba {
+            initWith release
+            debuggable true
+            minifyEnabled false
+            shrinkResources false
+            matchingFallbacks = ["release"]
+            buildConfigField "boolean", "PRUEBAS", "true"
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError true; disable "GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi" }
+}
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0"
+    testImplementation "junit:junit:4.13.2"
+}

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">Mis Finanzas</string>
+    <string name="lector">Mis Finanzas: avisos de cobro</string>
+    <string name="agregar">Agregar gasto</string>
+    <string name="alcanza">¿Me alcanza?</string>
+    <string name="pregunta">Pregúntame</string>
+    <string name="gasto">Gasto</string>
+    <string name="abrir">Abrir Mis Finanzas</string>
+    <string name="volver">Ir a Mis Finanzas</string>
+    <string name="sin_enlace_t">Falta un toque</string>
+    <string name="sin_enlace">Abre Mis Finanzas, entra a tu cuenta y toca «Conectar».</string>
+    <string name="permiso_t">Un permiso y listo</string>
+    <string name="permiso">Para anotar tus pagos solos, deja que Mis Finanzas lea los avisos de tus bancos.</string>
+    <string name="dar">Dar permiso</string>
+    <string name="promesa">Sólo se usan los avisos que hablan de un cobro. Tus mensajes y tus códigos de seguridad nunca salen de tu teléfono.</string>
+    <string name="restringido">¿Dice «Ajuste restringido»? Abre los ajustes de la app, toca los tres puntos ⋮ de arriba, elige «Permitir ajustes restringidos» y regresa aquí.</string>
+    <string name="ajustes">Abrir los ajustes de la app</string>
+    <string name="listo_t">Tus pagos se anotan solos</string>
+    <string name="listo">Cada cobro que te avise tu banco aparece en Mis Finanzas.</string>
+    <string name="ultimo">Último envío: %1$s</string>
+    <string name="probar">Enviar una prueba</string>
+    <string name="enviada">Prueba enviada</string>
+    <string name="no_valido">Ese enlace no es de esta app. Ábrela y toca «Conectar».</string>
+    <string name="dueno" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://hectormontiel.github.io\"}}]</string>
+    <string name="compartir" translatable="false">{\"action\": \"https://hectormontiel.github.io/finance-app/compartir\", \"method\": \"POST\", \"enctype\": \"multipart/form-data\", \"params\": {\"title\": \"titulo\", \"text\": \"texto\"}}</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="gasto" android:enabled="true" android:icon="@drawable/mas_a" android:shortcutShortLabel="@string/agregar">
+        <intent android:action="abrir.gasto" android:targetPackage="io.github.hectormontiel.misfinanzas" android:targetClass="app.misfinanzas.Entrada"><extra android:name="abrir" android:value="gasto" /></intent>
+    </shortcut>
+    <shortcut android:shortcutId="alcanza" android:enabled="true" android:icon="@drawable/chispa_a" android:shortcutShortLabel="@string/alcanza">
+        <intent android:action="abrir.alcanza" android:targetPackage="io.github.hectormontiel.misfinanzas" android:targetClass="app.misfinanzas.Entrada"><extra android:name="abrir" android:value="alcanza" /></intent>
+    </shortcut>
+    <shortcut android:shortcutId="pregunta" android:enabled="true" android:icon="@drawable/lupa_a" android:shortcutShortLabel="@string/pregunta">
+        <intent android:action="abrir.tarjeta" android:targetPackage="io.github.hectormontiel.misfinanzas" android:targetClass="app.misfinanzas.Entrada"><extra android:name="abrir" android:value="tarjeta" /></intent>
+    </shortcut>
+</shortcuts>
