@@ -10,9 +10,10 @@ android {
         targetSdk 36
         versionCode 1
         versionName "1.0"
-        resConfigs "es"
+
         buildConfigField "boolean", "PRUEBAS", "false"
     }
+    androidResources { localeFilters += ["es"] }
     buildFeatures { buildConfig true }
     signingConfigs {
         propia {

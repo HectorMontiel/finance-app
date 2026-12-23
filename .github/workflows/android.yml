@@ -21,7 +21,7 @@ jobs:
         with: { gradle-version: "9.9.4" }
       - run: echo "$P12" | base64 -d > "$FIRMA_ARCHIVO"
         env: { P12: "${{ secrets.FIRMA_P12 }}" }
-      - run: gradle -p android testReleaseUnitTest lintRelease assembleRelease bundleRelease assemblePrueba --console=plain
+      - run: gradle -p android testDebugUnitTest lintRelease assembleRelease bundleRelease assemblePrueba --console=plain
       - run: rm -f "$FIRMA_ARCHIVO"
         if: always()
       - run: |
