@@ -10,7 +10,7 @@ const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 const BANCOS: Record<string, [string, string]> = { santander: ["Santander", "santander.com.mx"], banamex: ["Banamex", "banamex.com"], bbva: ["BBVA", "bbva.mx"], nu: ["Nu", "nu.com.mx"], hsbc: ["HSBC", "hsbc.com.mx"], banorte: ["Banorte", "banorte.com"], scotiabank: ["Scotiabank", "scotiabank.com.mx"],
   amex: ["American Express", "americanexpress.com"], inbursa: ["Inbursa", "inbursa.com"], hey: ["Hey Banco", "heybanco.com"], stori: ["Stori", "storicard.com"], klar: ["Klar", "klar.mx"], plata: ["Plata", "platacard.mx"], rappi: ["RappiCard", "rappicard.mx"], mercadopago: ["Mercado Pago", "mercadopago.com.mx"], invex: ["INVEX", "invextarjetas.com.mx"],
   uala: ["Ualá", "uala.mx"], afirme: ["Afirme", "afirme.com"], banregio: ["Banregio", "banregio.com"], didi: ["DiDi", "didiglobal.com"], liverpool: ["Liverpool", "liverpool.com.mx"], falabella: ["Falabella", "falabella.com.mx"] };
-const DIAS = 7, POR_DIA = 10;
+const DIAS = 7, POR_DIA = 3;
 
 // deno-lint-ignore no-explicit-any
 async function ia(cuerpo: Record<string, unknown>): Promise<any> {
@@ -80,8 +80,8 @@ async function investigar(b: any, detalle = false) {
     return [...pasos, { error: (e as Error).message }];
   }
 }
-// Se puede intentar: nunca se ha hecho, fue hace 6 horas, falló hace 2 o se quedó a medias hace 10 minutos.
-const libre = () => `intento.is.null,intento.lt.${new Date(Date.now() - 6 * 36e5).toISOString()},and(estado.eq.buscando,intento.lt.${new Date(Date.now() - 600e3).toISOString()}),and(estado.eq.sin_datos,intento.lt.${new Date(Date.now() - 72e5).toISOString()})`;
+// Se puede intentar: nunca se ha hecho, fue hace 6 horas o se quedó a medias hace 10 minutos.
+const libre = () => `intento.is.null,intento.lt.${new Date(Date.now() - 6 * 36e5).toISOString()},and(estado.eq.buscando,intento.lt.${new Date(Date.now() - 600e3).toISOString()})`;
 /** Aparta un producto para que dos llamadas no investiguen lo mismo. */
 async function apartar(prod: string) {
   const { count } = await sb.from("beneficios").select("prod", { count: "exact", head: true }).gt("intento", new Date(Date.now() - 864e5).toISOString());
