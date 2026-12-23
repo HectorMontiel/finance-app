@@ -1,7 +1,7 @@
 // Recibe los pagos que manda el atajo del iPhone. El enlace personal sólo permite agregar pagos.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { CORS, json } from "../_comun/finanzas.ts";
-import { leerTelefono } from "../_comun/telefono.ts";
+import { bancoDe, leerTelefono } from "../_comun/telefono.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const VIAS = ["apple_pay", "wallet", "santander", "bbva", "banamex", "banco"];
@@ -14,13 +14,16 @@ Deno.serve(async (req) => {
     if (!/^[a-f0-9]{64}$/.test(clave)) return json({ ok: false, mensaje: "El enlace está incompleto: cópialo otra vez desde la app." }, 401);
     const { data: e } = await sb.from("enlaces").select("user_id").eq("clave", clave).maybeSingle();
     if (!e) return json({ ok: false, mensaje: "Este enlace ya no sirve: copia el nuevo desde la app." }, 401);
-    const uid = e.user_id as string, via = VIAS.includes(u.searchParams.get("de") || "") ? u.searchParams.get("de")! : "banco";
+    const uid = e.user_id as string, de = u.searchParams.get("de") || "";
     const { count } = await sb.from("avisos").select("id", { count: "exact", head: true }).eq("user_id", uid).gt("creado", new Date(Date.now() - 864e5).toISOString());
     if ((count || 0) >= 400) return json({ ok: false, mensaje: "Demasiados avisos hoy." }, 429);
 
     const crudo = (await req.text()).slice(0, 6000);
     let cuerpo: Record<string, unknown>;
     try { const j = JSON.parse(crudo || "{}"); cuerpo = j && typeof j === "object" && !Array.isArray(j) ? j : { texto: String(j) }; } catch { cuerpo = { texto: crudo }; }
+    // El atajo usa un solo enlace: la vía se reconoce por lo que trae.
+    const lleno = (k: string) => String(cuerpo[k] ?? "").trim() !== "";
+    const via = VIAS.includes(de) ? de : "texto" in cuerpo && !lleno("monto") ? bancoDe(String(cuerpo.texto)) || "banco" : "apple_pay";
     const r = leerTelefono(cuerpo, via, new Date(), "a" + crypto.randomUUID().replace(/-/g, ""));
 
     let resultado: string = r.estado, mov_id: string | null = null, texto: string | null = null;

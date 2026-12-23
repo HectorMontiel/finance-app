@@ -10,6 +10,21 @@ const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct
 const num = (s: string) => Math.round(parseFloat(s.replace(/,/g, "")) * 100) / 100;
 const listo = (m: Mov): Mov => ({ ...m, clave: claveDe(m), cat_auto: m.cat_auto || categorizarRegla(m.c, m.tipo) });
 
+/** Tarjetas que menciona el correo, aunque no traiga un gasto: así se sabe cuál es cada una sin preguntar. */
+export function tarjetasDe(banco: string, t: string): Record<string, { banco: string; tipo: string; n: string }> {
+  const out: Record<string, { banco: string; tipo: string; n: string }> = {};
+  const pon = (tj: string | undefined, tipo: string, n: string) => { if (tj) out[tj] = { banco, tipo, n }; };
+  if (banco === "banamex") {
+    if (!/activaci[oó]n de tarjeta digital/i.test(t)) pon(t.match(/JOY BANAMEX(?: terminaci[oó]n)?\s*\*+\s?(\d{3,4})\s+Detalle/i)?.[1], "credito", "Joy");
+    // «MICUENTA ***994» a secas es la cuenta, no la tarjeta
+    pon(t.match(/MICUENTA[A-Z ]*\*+\s?(\d{3,4})\s+Tarjeta|Tarjeta M\.N\.\s*\*+\s?(\d{3,4})/i)?.slice(1).find(Boolean), "debito", "Débito");
+  } else {
+    pon(t.match(/TARJETA AZUL BB(?:VA)? terminaci[oó]n (\d{4})/i)?.[1], "credito", "Azul");
+    pon(t.match(/retiro de efectivo de tu tarjeta de cr[eé]dito[\s\S]*?Cuenta de retiro:\s*\*+(\d{4})/i)?.[1], "credito", "Azul");
+  }
+  return out;
+}
+
 export interface Otro { movs: Mov[]; pagoTarjeta?: { m: number; f: string }; traspaso?: boolean }
 const NADA: Otro = { movs: [] };
 

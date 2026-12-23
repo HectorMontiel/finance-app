@@ -17,7 +17,7 @@ const PRODUCTOS = {
   banamex: { n: 'Débito', banco: 'Banamex', tipo: 'Débito', color: 'plata', de: 'banamex', tasas: {}, nota: 'Pon aquí los porcentajes que te da tu tarjeta.' },
   bbvaazul: { n: 'Azul', banco: 'BBVA', tipo: 'Crédito', color: 'noche', de: 'bbva', tasas: {}, nota: 'Pon aquí los porcentajes que te da tu tarjeta para que el asesor la compare.' },
   bbva: { n: 'Débito', banco: 'BBVA', tipo: 'Débito', color: 'mar', de: 'bbva', tasas: {}, nota: 'Pon aquí los porcentajes que te da tu tarjeta.' },
-  sinbanco: { n: 'Tarjeta', banco: 'Por identificar', tipo: 'Apple Pay', color: 'grafito', de: '', tasas: {}, nota: 'Dime qué tarjeta es en Ajustes → Apple Pay y notificaciones.' },
+  sinbanco: { n: 'Tarjeta', banco: 'Por identificar', tipo: 'Apple Pay', color: 'grafito', de: '', tasas: {}, nota: 'Se identifica sola con el primer aviso del banco.' },
   hsbc2now: { n: '2Now', banco: 'HSBC', tipo: 'Crédito', color: 'grafito', tasas: { todo: 2 }, visto: '2026',
     nota: 'Las fuentes no coinciden en el tope mensual: confírmalo con el banco.' },
   rappi: { n: 'RappiCard', banco: 'Rappi', tipo: 'Crédito', color: 'noche', tasas: { todo: 1 }, visto: '2026', nota: '3 % en compras dentro de la app de Rappi.' },
@@ -68,10 +68,11 @@ function productoDe(tj) {
   const ms = E.movs.filter((m) => m.tj === tj);
   if (ms.some((m) => m.fmt === 'U')) return 'puntos';
   // De otro banco: lo dice el aviso. Los correos de Santander no llevan banco.
-  const banco = (ms.find((m) => m.extra && m.extra.banco) || { extra: {} }).extra.banco;
+  const ficha = ((E.perfil && E.perfil.tarjetas_banco) || {})[tj];
+  const banco = (ficha && ficha.banco) || (ms.find((m) => m.extra && m.extra.banco) || { extra: {} }).extra.banco;
   const deSantander = ms.some((m) => !m.manual && (!m.extra || !m.extra.banco) && String((m.extra && m.extra.fuentes) || 'C').includes('C'));
-  if (!deSantander && banco === 'banamex') return /^\d*(309|610|994)$/.test(tj) ? 'banamex' : 'joy';
-  if (!deSantander && banco === 'bbva') return 'bbvaazul';
+  if (!deSantander && banco === 'banamex') return ficha && ficha.tipo === 'debito' ? 'banamex' : 'joy';
+  if (!deSantander && banco === 'bbva') return ficha && ficha.tipo === 'debito' ? 'bbva' : 'bbvaazul';
   if (!deSantander && !banco && ms.length && !/^\d+$/.test(tj)) return 'sinbanco';
   const compras = ms.filter((m) => m.tipo === 'compra');
   if (compras.length < ms.length / 2) return 'cuenta';

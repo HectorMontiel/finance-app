@@ -6,9 +6,6 @@ const FUENTES = { W: 'Apple Pay', V: 'Wallet', N: 'notificación del banco', C: 
 const RESULTADOS = { nuevo: 'pago guardado', junto: 'mismo pago, no se repitió', repetido: 'repetido, no se contó', prueba: 'prueba recibida', ignorado: 'no era un pago', rechazado: 'pago rechazado, no se contó', sin_entender: 'no se entendió' };
 const fuentesDe = (m) => (m.manual ? '' : [...String((m.extra && m.extra.fuentes) || 'C')].map((x) => FUENTES[x]).filter(Boolean).join(', '));
 
-/* Nombres que da Wallet y aún no se sabe qué terminación son. */
-const carterasSinTerminacion = () => [...new Set((E.datos.movs || []).filter((m) => m.extra && m.extra.cartera && !/^\d{3,4}$/.test(m.tj || '')).map((m) => m.extra.cartera))].filter((c) => !(E.aj.wallet || {})[c]);
-
 async function cargarConexion() {
   const [e, a] = await Promise.all([
     sb.from('enlaces').select('clave,ultimo').maybeSingle(),
@@ -17,11 +14,13 @@ async function cargarConexion() {
   if (e.error || a.error) throw new Error('No se pudo revisar la conexión.');
   E.con = { clave: e.data && e.data.clave, ultimo: e.data && e.data.ultimo, avisos: a.data || [] };
 }
-const enlaceTel = (via) => `${SUPA_URL}/functions/v1/avisos?k=${E.con.clave}&de=${via}`;
+const enlaceTel = () => `${SUPA_URL}/functions/v1/avisos?k=${E.con.clave}`;
 
 let vigiaCon = null;
-async function hojaConectar(que) {
-  E.conQue = que || E.conQue || 'pay';
+/* Safari dice su versión; la app instalada no, y ahí se supone la más nueva (se puede cambiar). */
+const iosNuevo = () => { const v = navigator.userAgent.match(/Version\/(\d+)/); return !v || !esIOS() || +v[1] >= 27; };
+async function hojaConectar(v) {
+  E.conIos = v || E.conIos || (iosNuevo() ? '27' : '26');
   if (!E.con) {
     abrirHoja(`${cabHoja('Conectar tu iPhone')}<p class="texto-2">Preparando tu enlace…</p>`);
     try {
@@ -44,64 +43,57 @@ async function hojaConectar(que) {
 
 function estadoConexion() {
   const A = E.con.avisos;
-  if (!A.length) return `<div class="con-estado"><i></i><span><b>Todavía no llega nada</b><small>Al terminar los pasos toca ▶ en el atajo: aquí aparecerá «prueba recibida».</small></span></div>`;
+  if (!A.length) return `<div class="con-estado"><i></i><span><b>Todavía no llega nada</b><small>Aquí verás «Conectado» en cuanto lo pruebes.</small></span></div>`;
   return `<div class="con-estado ok"><i></i><span><b>Conectado</b><small>Último aviso ${haceCuanto(A[0].creado)}</small></span></div>
     <details class="con-lista"><summary>Lo último que llegó</summary>${A.map((a) => `<div><span>${esc(VIAS[a.via] || 'Aviso')}${a.texto ? `<small>${esc(a.texto)}</small>` : ''}</span><b class="${a.resultado === 'sin_entender' ? 'mal' : ''}">${esc(RESULTADOS[a.resultado] || a.resultado)}</b><small>${haceCuanto(a.creado)}</small></div>`).join('')}</details>`;
 }
 
-const copia = (txt, que) => `<button class="copia" data-acc="copiarTxt" data-v="${esc(txt)}"><code>${esc(que || txt)}</code><span>Copiar</span></button>`;
-const paso = (t, s = '') => `<li><div><b>${t}</b>${s ? `<p>${s}</p>` : ''}</div></li>`;
+const instalar = (archivo, txt, clase = 'primario') => `<a class="btn ${clase} ancho" data-instala href="atajos/${encodeURIComponent(archivo)}.shortcut" target="_blank" rel="noopener">${ic('i-descargar')}${txt}</a>`;
+const paso = (t, s = '', d = '') => `<li><div><b>${t}</b>${s ? `<p>${s}</p>` : ''}${d}</div></li>`;
+/* Dibujo de lo que se ve en el iPhone, para no tener que adivinar. */
+const dibujo = (t, fin) => `<div class="dibujo" aria-hidden="true"><span>${t}</span>${fin}</div>`;
+const PALANCA = '<i class="palanca"></i>';
 
 function hojaConectarHtml() {
-  const pay = E.conQue !== 'noti';
-  const campo = (n, v) => `<tr><td>${copia(n)}</td><td>${v}</td></tr>`;
-  const sinT = carterasSinTerminacion();
-  const terms = E.tarjetasVistas.filter((t) => /^\d{3,4}$/.test(t));
-  return `${cabHoja('Conectar tu iPhone')}
+  const nuevo = E.conIos !== '26';
+  return `${cabHoja('Conectar Apple Pay')}
     <div id="conEstado">${estadoConexion()}</div>
-    ${sinT.length && terms.length ? `<div class="tarjeta" style="margin:0 0 14px"><b>¿Qué tarjeta es?</b><p class="texto-2 peq" style="margin:4px 0 8px">Wallet sólo dice el nombre. Dímelo una vez y se corrigen todas.</p>
-      ${sinT.map((c) => `<label class="campo"><span>${esc(c)}</span><select data-cartera="${esc(c)}"><option value="">No sé todavía</option>${terms.map((t) => `<option value="${esc(t)}">${esc(fichaTarjeta(t).corto)}</option>`).join('')}</select></label>`).join('')}</div>` : ''}
-    <div class="seg" style="margin-bottom:12px"><button class="${pay ? 'on' : ''}" data-acc="conQue" data-v="pay">1. Apple Pay</button><button class="${pay ? '' : 'on'}" data-acc="conQue" data-v="noti">2. Notificaciones</button></div>
-    ${pay ? `<p class="texto-2 peq" style="margin-top:0">Sirve para <b>todas</b> tus tarjetas de Wallet cuando acercas el teléfono. Se hace una sola vez. Según tu versión de iOS los nombres cambian un poco.</p>
+    ${esIOS() ? '' : '<p class="texto-2 peq">Abre esta pantalla en tu iPhone para instalarlo.</p>'}
+    <div class="seg" style="margin-bottom:6px"><button class="${nuevo ? 'on' : ''}" data-acc="conIos" data-v="27">iOS 27 o más nuevo</button><button class="${nuevo ? '' : 'on'}" data-acc="conIos" data-v="26">iOS 26 o anterior</button></div>
+    <p class="texto-3 peq" style="margin:0 2px 6px">¿No sabes cuál? En el iPhone: Ajustes → General → Información.</p>
     <ol class="pasos">
-      ${paso('Abre Atajos → Automatización → +', 'Elige <b>Transacción</b> (en iOS nuevos: <b>Wallet</b>).')}
-      ${paso('Marca todas tus tarjetas', 'Elige <b>Ejecutar inmediatamente</b>, o apaga <b>Confirmar antes de ejecutar</b>.')}
-      ${paso('Agrega la acción «Obtener contenido de URL»', `En la URL pega esto:${copia(enlaceTel('apple_pay'), 'Tu enlace de Apple Pay')}`)}
-      ${paso('Abre las opciones de la acción (la flecha)', 'Método: <b>POST</b>. Cuerpo de la solicitud: <b>JSON</b>.')}
-      ${paso('Agrega 3 campos de tipo Texto', `Como valor elige <b>Entrada del atajo</b>, tócala y escoge el dato:<table>${campo('monto', 'Importe')}${campo('comercio', 'Comercio')}${campo('tarjeta', 'Tarjeta o pase')}</table>`)}
-      ${paso('Toca ▶ para probar', 'Acepta el permiso para conectarse. Arriba debe decir «prueba recibida». Tu siguiente pago entra solo.')}
-    </ol>`
-    : `<p class="texto-2 peq" style="margin-top:0">Necesita <b>iOS 27 o más nuevo</b>. Sirve para lo que Apple Pay al acercar no ve: compras <b>en línea</b> y con la tarjeta física. Haz una automatización por cada app.</p>
-    <ol class="pasos">
-      ${paso('Atajos → Automatización → + → Notificación', 'Elige la app del banco. En <b>Agregar filtro</b> pon: <b>Mensaje</b> contiene <b>$</b>. Así casi ningún código de seguridad sale de tu teléfono; si llega alguno, se tira sin guardarse.')}
-      ${paso('Que corra sola', 'Apaga <b>Confirmar antes de ejecutar</b> y permite que se ejecute con el teléfono bloqueado.')}
-      ${paso('Agrega «Obtener contenido de URL»', `Pega el enlace de esa app:${['bbva', 'banamex', 'santander', 'wallet'].map((v) => copia(enlaceTel(v), VIAS[v])).join('')}`)}
-      ${paso('Método POST, cuerpo JSON, un solo campo de Texto', `<table>${campo('texto', 'Notificación (Entrada del atajo)')}</table>`)}
-      ${paso('Repite con las otras apps', 'Puedes duplicar el atajo: sólo cambian la app y el enlace.')}
+      ${paso('Instala el atajo', 'Este botón copia tu enlace personal y descarga el atajo ya armado. Si no se abre solo, toca la flecha de descargas ↓ de Safari y luego <b>Mis Finanzas</b>.', instalar('Mis Finanzas', 'Instalar atajo'))}
+      ${paso('Pega y agrega', 'Atajos te pide tu enlace: ya está copiado, sólo pégalo. Luego toca <b>Agregar atajo</b>.', dibujo('Pega tu enlace', '<b>Pegar</b>'))}
+      ${nuevo
+    ? paso('Enciéndelo', 'Apple lo instala apagado. En Atajos entra a <b>Automatización</b>, abre la de Wallet y enciende el interruptor. Si aparece «Confirmar antes de ejecutar», apágalo.', dibujo('Al acercar una tarjeta de Wallet', PALANCA))
+    : paso('Dile cuándo correr', 'En Atajos: <b>Automatización</b> → <b>+</b> → <b>Transacción</b> (o <b>Wallet</b>). Deja marcadas todas tus tarjetas, elige <b>Ejecutar inmediatamente</b>, toca Siguiente y escoge <b>Mis Finanzas</b>.', dibujo('Ejecutar inmediatamente', '<b>✓</b>'))}
+      ${paso('Pruébalo', 'En la pestaña <b>Atajos</b> toca «Mis Finanzas» y acepta el permiso. Arriba dirá <b>Conectado</b>.')}
     </ol>
-    <p class="texto-3 peq">Las notificaciones del banco deben estar encendidas y mostrar el monto. Esta función del iPhone es nueva y a veces se salta alguna; por eso conviene tener también Apple Pay.</p>`}
-    <div class="tarjeta" style="margin:14px 0"><b>¿Y si llega por varios lados?</b><p class="texto-2 peq" style="margin:4px 0 0">Se cuenta una vez. Mismo monto, misma tarjeta y casi la misma hora es el mismo pago, aunque lo avisen Apple Pay, la notificación y el correo.</p></div>
-    <details><summary class="texto-2 peq" style="cursor:pointer;padding:6px 2px">Cambiar mi enlace</summary><p class="texto-3 peq">Tu enlace es personal y sólo permite agregar pagos, no verlos. Si alguien más lo tuvo, crea otro; tendrás que pegarlo de nuevo en tus atajos.</p><button class="btn ancho" data-acc="renovarEnlace">Crear un enlace nuevo</button></details>`;
+    <div class="tarjeta" style="margin:6px 0 14px"><b>Ya no tienes que hacer nada más</b><p class="texto-2 peq" style="margin:4px 0 0">Cada pago entra solo: la app reconoce la tarjeta, le pone categoría y, si el banco también avisa, lo cuenta una sola vez.</p></div>
+    ${nuevo ? `<details class="tarjeta" style="margin-bottom:14px"><summary style="cursor:pointer"><b>Opcional: compras en línea</b></summary>
+      <p class="texto-2 peq">Apple no avisa al atajo cuando pagas dentro de una app o página. Este segundo atajo lee las notificaciones de BBVA, Banamex y Santander para cubrirlas. Se instala igual: pega el enlace y enciende sus tres automatizaciones.</p>
+      ${instalar('Mis Finanzas avisos', 'Instalar atajo de avisos', '')}
+      <p class="texto-3 peq">Si no tienes alguna de esas apps, deja la suya apagada. Los mensajes que dicen «código» se quedan en tu teléfono. Es una función nueva del iPhone y puede saltarse alguna notificación.</p></details>` : ''}
+    <details><summary class="texto-2 peq" style="cursor:pointer;padding:6px 2px">Tengo un problema</summary>
+      <p class="texto-2 peq"><b>No se abre la descarga:</b> abre esta página en Safari e inténtalo ahí.<br><b>Se borró lo copiado:</b></p>
+      <button class="btn ancho" data-acc="copiarEnlaceTel">Copiar mi enlace otra vez</button>
+      <p class="texto-3 peq" style="margin-top:12px">Tu enlace es personal y sólo permite agregar pagos, no verlos. Si alguien más lo tuvo, crea otro y vuelve a instalar el atajo.</p>
+      <button class="btn ancho" data-acc="renovarEnlace">Crear un enlace nuevo</button></details>`;
 }
 
 const ACC_CONECTAR = {
-  conectarTel: () => { E.con = null; hojaConectar('pay'); },
-  conQue: (d) => hojaConectar(d.v),
-  copiarTxt: async (d, b) => {
-    try { await navigator.clipboard.writeText(d.v); const s = b.querySelector('span'); s.textContent = 'Copiado'; setTimeout(() => { s.textContent = 'Copiar'; }, 1600); }
-    catch { avisar('No se pudo copiar'); }
-  },
+  conectarTel: () => { E.con = null; hojaConectar(); },
+  conIos: (d) => hojaConectar(d.v),
+  copiarEnlaceTel: async () => { try { await navigator.clipboard.writeText(enlaceTel()); avisar('Enlace copiado'); } catch { avisar('No se pudo copiar'); } },
   renovarEnlace: async () => {
     if (!confirm('El enlace anterior dejará de funcionar. ¿Crear uno nuevo?')) return;
     const { error } = await sb.rpc('crear_enlace', { renovar: true });
     if (error) { avisar('No se pudo cambiar'); return; }
-    E.con = null; await hojaConectar(); avisar('Enlace nuevo: pégalo en tus atajos');
+    E.con = null; await hojaConectar(); avisar('Enlace nuevo: vuelve a instalar el atajo');
   },
 };
-document.addEventListener('change', (e) => {
-  const c = e.target.dataset && e.target.dataset.cartera;
-  if (!c) return;
-  E.aj.wallet = { ...(E.aj.wallet || {}) };
-  if (e.target.value) E.aj.wallet[c] = e.target.value; else delete E.aj.wallet[c];
-  guardarAjustes(); preparar(); repintar(); avisar('Guardado');
+/* Se copia dentro del mismo toque que abre la descarga: si se espera, el iPhone no deja copiar. */
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-instala]') || !E.con) return;
+  navigator.clipboard.writeText(enlaceTel()).then(() => avisar('Enlace copiado: pégalo en Atajos'), () => avisar('No se copió: usa «Tengo un problema»'));
 });

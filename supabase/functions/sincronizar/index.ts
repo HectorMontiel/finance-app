@@ -3,7 +3,7 @@
 // - Con la cabecera x-cron: recorre a todos los usuarios con Gmail conectado (lo nuevo de cada uno).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { CORS, type Mov, ORDEN, aTexto, categorizarRegla, claveDe, consultasGmail, descifrarTexto, esDuplicado, esGasolina, json, parsear, sinEntender } from "../_comun/finanzas.ts";
-import { CONSULTAS_OTROS, leerOtro, otroBanco, sinPagosDeTarjeta } from "../_comun/bancos.ts";
+import { CONSULTAS_OTROS, leerOtro, otroBanco, sinPagosDeTarjeta, tarjetasDe } from "../_comun/bancos.ts";
 
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const sb = createClient(URL_SB, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -240,6 +240,11 @@ async function otrosBancos(uid: string, at: string, vistos: Set<string>): Promis
   const correos = await traer(at, ids.filter((i) => !vistos.has(i)).slice(0, 120));
   if (!correos.length) return 0;
   const leidos = correos.map((c) => { const b = otroBanco(c.de); return b ? leerOtro(b, c.texto, c.id, c.asunto, c.llegada) : { movs: [] }; });
+  const tarjetas = Object.assign({}, ...correos.map((c) => { const b = otroBanco(c.de); return b ? tarjetasDe(b, c.texto) : {}; }));
+  if (Object.keys(tarjetas).length) {
+    const { data: p } = await sb.from("perfiles").select("tarjetas_banco").eq("user_id", uid).maybeSingle();
+    await sb.from("perfiles").update({ tarjetas_banco: { ...(p?.tarjetas_banco || {}), ...tarjetas } }).eq("user_id", uid);
+  }
   const movs = sinPagosDeTarjeta(leidos);
   const n = await guardarMovs(uid, movs);
   for (const p of leidos.map((x) => x.pagoTarjeta)) { // el retiro llegó en una pasada y el pago de la tarjeta en otra

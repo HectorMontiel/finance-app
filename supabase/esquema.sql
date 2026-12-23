@@ -169,6 +169,9 @@ grant select on public.avisos to authenticated;
 drop policy if exists "avisos propios" on public.avisos;
 create policy "avisos propios" on public.avisos for select to authenticated using (user_id = (select auth.uid()));
 
+-- Tarjetas de otros bancos que mencionan sus correos: {"3579": {"banco":"bbva","tipo":"credito","n":"Azul"}}
+alter table public.perfiles add column if not exists tarjetas_banco jsonb not null default '{}'::jsonb;
+
 /* Guarda un movimiento o lo une con el mismo pago que ya llegó por otra vía.
    Vías (extra.fuentes): W Apple Pay al pagar, V notificación de Wallet, N notificación del banco, C correo.
    Cada vía avisa una vez por pago: dos avisos de la MISMA vía son dos pagos; de vías distintas, con el
@@ -184,7 +187,7 @@ declare
   xbanco text := coalesce(ex->>'banco', case when fuente = 'C' then 'santander' end);
   xf date := (x->>'f')::date;
   xh text := nullif(x->>'h', '');
-  resuelta text; nex jsonb; ntj text;
+  resuelta text; supuesta text; nex jsonb; ntj text;
 begin
   perform pg_advisory_xact_lock(hashtextextended(uid::text, 13));
   if fuente = 'C' and exists (select 1 from public.movimientos where user_id = uid and (id = x->>'id' or extra->>'correo' = x->>'id')) then
@@ -193,13 +196,28 @@ begin
 
   -- Wallet da el nombre de la tarjeta, no su terminación: lo que tú dijiste o lo ya aprendido.
   if cartera is not null and (xtj is null or xtj !~ '^\d{3,4}$') then
-    select p.ajustes->'wallet'->>cartera into resuelta from public.perfiles p where p.user_id = uid;
-    if resuelta is null then
-      select min(m.tj) into resuelta from public.movimientos m
-        where m.user_id = uid and m.extra->>'cartera' = cartera and m.tj ~ '^\d{3,4}$'
-        having count(distinct m.tj) = 1;
+    select min(m.tj) into resuelta from public.movimientos m
+      where m.user_id = uid and m.extra->>'cartera' = cartera and m.tj ~ '^\d{3,4}$' and not m.extra ? 'sup'
+      having count(distinct m.tj) = 1;
+    xtj := coalesce(resuelta, substring(cartera from '(\d{4})\s*$'));
+    -- Aún no se sabe: se supone por el banco y lo que más usas. «sup» marca que es suposición:
+    -- nunca impide unir avisos y se corrige sola cuando el banco dice la terminación.
+    if xtj is null and xbanco = 'santander' and cartera !~* 'd[eé]bito|n[oó]mina' then
+      select t.tj into supuesta from (
+        select m.tj, count(*)::numeric / sum(count(*)) over () parte from public.movimientos m
+        where m.user_id = uid and m.tipo = 'compra' and m.tj ~ '^\d{4}$' and m.f > current_date - 180 and coalesce(m.extra->>'banco', 'santander') = 'santander'
+        group by m.tj) t where t.parte >= 0.8;
+    elsif xtj is null and xbanco is not null then
+      select min(t.key) into supuesta from public.perfiles p, jsonb_each(p.tarjetas_banco) t
+        where p.user_id = uid and t.value->>'banco' = xbanco
+          and (t.value->>'tipo' = 'debito') = (cartera ~* 'd[eé]bito|n[oó]mina|cuenta') having count(*) = 1;
     end if;
-    xtj := coalesce(resuelta, xtj, left(cartera, 24));
+  end if;
+
+  -- La notificación no siempre dice el banco, pero la terminación sí lo delata.
+  if xbanco is null and xtj ~ '^\d{3,4}$' then
+    select min(t.value->>'banco') into xbanco from public.perfiles p, jsonb_each(p.tarjetas_banco) t where p.user_id = uid and right(t.key, 3) = right(xtj, 3);
+    if xbanco is not null then ex := ex || jsonb_build_object('banco', xbanco); end if;
   end if;
 
   -- El atajo a veces se dispara dos veces por el mismo pago
@@ -207,7 +225,7 @@ begin
     select * into q from public.movimientos m where m.user_id = uid and m.tipo = x->>'tipo' and m.m = (x->>'m')::numeric
       and position(fuente in coalesce(m.extra->>'fuentes', 'C')) > 0 and (m.clave = x->>'clave' or fuente <> 'W')
       and (m.extra->>('t' || fuente))::numeric > extract(epoch from now()) - 90
-      and (m.tj is not distinct from xtj or m.tj !~ '^\d{3,4}$' or xtj is null or xtj !~ '^\d{3,4}$')
+      and (m.tj is not distinct from xtj or m.tj !~ '^\d{3,4}$' or m.extra ? 'sup' or xtj is null)
       order by m.creado desc limit 1;
     if found then return jsonb_build_object('estado', 'repetido', 'id', q.id); end if;
   end if;
@@ -217,7 +235,7 @@ begin
     and position(fuente in coalesce(m.extra->>'fuentes', 'C')) = 0
     and case when m.h is null or xh is null then m.f = xf
         else abs(extract(epoch from (m.f + m.h::time) - (xf + xh::time))) <= case when m.clave = x->>'clave' then 10800 else 900 end end
-    and (xtj is null or m.tj is null or xtj !~ '^\d{3,4}$' or m.tj !~ '^\d{3,4}$' or right(m.tj, 3) = right(xtj, 3))
+    and (xtj is null or m.tj is null or m.tj !~ '^\d{3,4}$' or coalesce(m.extra ? 'sup', false) or right(m.tj, 3) = right(xtj, 3))
     and (xbanco is null or coalesce(m.extra->>'banco', case when position('C' in coalesce(m.extra->>'fuentes', 'C')) > 0 then 'santander' end, xbanco) = xbanco)
   order by coalesce(right(m.tj, 3) = right(xtj, 3), false) desc, (m.clave = x->>'clave') desc,
     abs(coalesce(extract(epoch from (m.f + m.h::time) - (xf + xh::time)), 0))
@@ -226,6 +244,8 @@ begin
   if not found then
     ex := ex || jsonb_build_object('fuentes', fuente);
     if fuente <> 'C' then ex := ex || jsonb_build_object('t' || fuente, extract(epoch from now())::bigint::text); end if;
+    if xtj is null and supuesta is not null then ex := ex || '{"sup":"1"}'::jsonb; end if;
+    xtj := coalesce(xtj, supuesta, left(cartera, 24));
     insert into public.movimientos (user_id, id, f, h, m, tipo, c, tj, clave, cat_auto, fmt, extra)
     values (uid, x->>'id', xf, xh, (x->>'m')::numeric, x->>'tipo', x->>'c', xtj, x->>'clave', x->>'cat_auto', x->>'fmt', ex)
     on conflict (user_id, id) do nothing;
@@ -233,8 +253,9 @@ begin
   end if;
 
   -- Es el mismo pago. Manda el dato más completo: correo > notificación del banco > Wallet.
-  ntj := case when xtj ~ '^\d{3,4}$' and (q.tj is null or q.tj !~ '^\d{4}$') then xtj else coalesce(q.tj, xtj) end;
   nex := coalesce(q.extra, '{}'::jsonb);
+  if xtj ~ '^\d{3,4}$' and (q.tj is null or q.tj !~ '^\d{4}$' or nex ? 'sup') then ntj := xtj; nex := nex - 'sup';
+  else ntj := coalesce(q.tj, xtj, supuesta, left(cartera, 24)); end if;
   if fuente = 'C' then
     nex := (nex - 'revisar' - 'montos' - 'texto') || (case when nex ? 'revisar' then ex else ex - 'revisar' - 'montos' - 'texto' end) || jsonb_build_object('correo', x->>'id');
     update public.movimientos set f = xf, h = coalesce(xh, q.h), c = x->>'c', clave = x->>'clave', cat_auto = x->>'cat_auto', fmt = x->>'fmt' where user_id = uid and id = q.id;
@@ -250,9 +271,9 @@ begin
 
   -- Ya se sabe qué tarjeta es ese nombre de Wallet: se corrigen los pagos anteriores.
   cartera := nex->>'cartera';
-  if cartera is not null and ntj ~ '^\d{3,4}$' and
-     (select count(distinct m.tj) from public.movimientos m where m.user_id = uid and m.extra->>'cartera' = cartera and m.tj ~ '^\d{3,4}$') = 1 then
-    update public.movimientos set tj = ntj where user_id = uid and extra->>'cartera' = cartera and tj !~ '^\d{3,4}$';
+  if cartera is not null and ntj ~ '^\d{3,4}$' and not nex ? 'sup' and
+     (select count(distinct m.tj) from public.movimientos m where m.user_id = uid and m.extra->>'cartera' = cartera and m.tj ~ '^\d{3,4}$' and not m.extra ? 'sup') = 1 then
+    update public.movimientos set tj = ntj, extra = extra - 'sup' where user_id = uid and extra->>'cartera' = cartera and (tj !~ '^\d{3,4}$' or extra ? 'sup');
   end if;
   return jsonb_build_object('estado', 'junto', 'id', q.id);
 end $$;

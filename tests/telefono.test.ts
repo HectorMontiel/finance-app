@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 const { leerTelefono, dinero } = await import("../supabase/functions/_comun/telefono.ts");
-const { leerOtro, otroBanco, sinPagosDeTarjeta } = await import("../supabase/functions/_comun/bancos.ts");
+const { leerOtro, otroBanco, sinPagosDeTarjeta, tarjetasDe } = await import("../supabase/functions/_comun/bancos.ts");
 const AHORA = new Date("2026-12-23T20:05:00Z"); // 14:05 en México
 const leer = (c: any, via = "banco") => leerTelefono(c, via, AHORA, "a1") as any;
 
@@ -73,4 +73,17 @@ test("BBVA: retiro con comisión, y remitentes falsos", () => {
   assert.deepEqual(r.map((x) => [x.tipo, x.m, x.tj, x.h]), [["retiro", 600, "3579", "20:57"], ["compra", 48.72, "3579", "20:57"]]);
   assert.equal(otroBanco("BBVA <clientes@bbva.mx.falso.com>"), null);
   assert.equal(otroBanco("Banamex <notificaciones@banamex.com>"), "banamex");
+});
+test("reconoce las tarjetas que mencionan los correos", () => {
+  assert.deepEqual(tarjetasDe("banamex", "Depósito a cuenta o tarjeta PERSONA JOY BANAMEX**791 Detalle de la operación"), { "791": { banco: "banamex", tipo: "credito", n: "Joy" } });
+  assert.deepEqual(tarjetasDe("bbva", "Tu tarjeta TARJETA AZUL BB terminación 3579 ha sido activada"), { "3579": { banco: "bbva", tipo: "credito", n: "Azul" } });
+  assert.deepEqual(tarjetasDe("banamex", "JOY BANAMEX **731 Detalle de la operación Operación Activación de tarjeta Digital"), {});
+  assert.deepEqual(tarjetasDe("banamex", "MICUENTA ***994 Te enviamos la versión"), {});
+  assert.deepEqual(Object.keys(tarjetasDe("banamex", "Producto MICUENTA AHORRO ** 710 Tarjeta Protege")), ["710"]);
+  assert.deepEqual(tarjetasDe("bbva", "Aprovecha tu tarjeta"), {});
+});
+test("el atajo de avisos manda el texto repetido y con saltos", () => {
+  const t = "Compra aprobada por $120.00 en OXXO VERONA con tu tarjeta *3579";
+  for (const x of [`${t}\n${t}`, `${t}\n`, `\n${t}`]) { const r = leer({ texto: x }); assert.deepEqual([r.mov.m, r.mov.c, r.mov.tj, r.mov.extra.revisar], [120, "OXXO VERONA", "3579", undefined]); }
+  assert.equal(leer({ texto: "\n" }).estado, "prueba");
 });

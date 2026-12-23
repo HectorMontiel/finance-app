@@ -32,6 +32,16 @@ begin
   if not found then raise exception 'FALLA mezcla: %', (select to_jsonb(m) from public.movimientos m where user_id = u and id = 't1'); end if;
   perform 1 from public.movimientos where user_id = u and id = 't13' and tj = '7531';
   if not found then raise exception 'FALLA: no aprendió qué tarjeta es «Like U»'; end if;
+  -- La tarjeta se deduce sola y, si el banco dice otra, se corrige
+  update public.perfiles set tarjetas_banco = '{"3579":{"banco":"bbva","tipo":"credito"},"710":{"banco":"banamex","tipo":"debito"}}' where user_id = u;
+  perform public.guardar_movimiento(u, '{"id":"s1","f":"2026-12-26","h":"10:00","m":11,"tipo":"compra","c":"A","clave":"C:A","fmt":"W","extra":{"cartera":"BBVA Crédito","banco":"bbva"}}', 'W');
+  perform public.guardar_movimiento(u, '{"id":"s2","f":"2026-12-26","h":"11:00","m":12,"tipo":"compra","c":"B","clave":"C:B","fmt":"W","extra":{"cartera":"Banamex Oro","banco":"banamex"}}', 'W');
+  select string_agg(tj || coalesce(extra->>'sup', '-'), ',' order by id) into k from public.movimientos where user_id = u and id in ('s1', 's2');
+  if k <> '19631,Banamex Oro-' then raise exception 'FALLA deducción: %', k; end if;
+  if public.guardar_movimiento(u, '{"id":"s3","f":"2026-12-26","h":"10:01","m":11,"tipo":"compra","c":"A","tj":"7777","clave":"C:A","fmt":"N","extra":{"banco":"bbva"}}', 'N')->>'estado' <> 'junto' then raise exception 'FALLA: la suposición impidió unir'; end if;
+  perform public.guardar_movimiento(u, '{"id":"s4","f":"2026-12-27","h":"10:00","m":13,"tipo":"compra","c":"A","clave":"C:A","fmt":"W","extra":{"cartera":"BBVA Crédito","banco":"bbva"}}', 'W');
+  select string_agg(tj || coalesce(extra->>'sup', '-'), ',' order by id) into k from public.movimientos where user_id = u and id in ('s1', 's4');
+  if k <> '7777-,7777-' then raise exception 'FALLA corrección: %', k; end if;
   -- El mismo atajo disparado dos veces seguidas, y el mismo correo leído otra vez
   r := '{"f":"2026-12-24","h":"18:00","m":99,"tipo":"compra","c":"CINE","clave":"C:CINE","fmt":"W","extra":{"cartera":"Like U"}}';
   if public.guardar_movimiento(u, r || '{"id":"r1"}', 'W')->>'estado' <> 'nuevo' or public.guardar_movimiento(u, r || '{"id":"r2"}', 'W')->>'estado' <> 'repetido' then raise exception 'FALLA doble disparo'; end if;

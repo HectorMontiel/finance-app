@@ -318,9 +318,7 @@ const ESENCIAL = { super: true, transporte: true, salud: true, servicios: true, 
 const terminacion = (c) => (String(c).split('·')[1] || '').trim();
 function preparar() {
   const aj = E.aj;
-  // Wallet sólo dice el nombre de la tarjeta: si ya dijiste cuál es, se usa su terminación.
-  const dt = (m) => (m.extra && m.extra.cartera && !/^\d{3,4}$/.test(m.tj || '') && (aj.wallet || {})[m.extra.cartera] ? { ...m, tj: aj.wallet[m.extra.cartera] } : m);
-  const base = (E.datos.movs || []).map(dt).concat((aj.manuales || []).map((m) => ({ ...m, manual: true })));
+  const base = (E.datos.movs || []).concat((aj.manuales || []).map((m) => ({ ...m, manual: true })));
   // Dinero entre tus cuentas: una cuenta a la que mandas Y de la que recibes es tuya (o se compensa).
   const recibes = new Set(base.filter((m) => m.tipo === 'deposito').map((m) => terminacion(m.c)).filter(Boolean));
   const mandas = new Set(base.filter((m) => m.tipo === 'transferencia').map((m) => terminacion(m.c)).filter(Boolean));
