@@ -220,18 +220,19 @@ function pintarPest() {
   document.querySelectorAll('#hoja .seg [data-acc="edPest"]').forEach((b) => b.classList.toggle('on', b.dataset.v === t));
   const p = $('#edPanel');
   if (t === 'color') p.innerHTML = `<div class="colores">${Object.entries(COLORES).map(([k, n]) => `<button class="${claseColor(k)} ${k === F.color ? 'on' : ''}" data-acc="edPon" data-k="color" data-v="${k}" aria-label="${n}" aria-pressed="${k === F.color}"></button>`).join('')}
-      <label class="libre ${esMio(F.color) ? 'on' : ''}" aria-label="Elegir cualquier color"><input type="color" id="edLibre" value="${esMio(F.color) ? F.color : '#7a3cff'}">${ic('i-mas')}</label></div>
+      <button class="libre ${esMio(F.color) ? 'on' : ''}" data-acc="edMio" aria-label="Mezclar tu color" aria-pressed="${esMio(F.color)}">${ic('i-mas')}</button></div>
+      ${esMio(F.color) ? mezclador(F.color) : ''}
       <button class="btn ancho" style="margin-top:16px" data-acc="edAzar">${ic('i-chispa')}Sorpréndeme</button>`;
   else if (t === 'dis') p.innerHTML = `<div class="muestrario">${Object.entries(DISENOS).map(([k, n]) => (k === 'foto' ? `<label class="${F.dis === 'foto' ? 'on' : ''}">${fotoDe(tj) ? muestra({ dis: 'foto' }) : `<span class="pon-foto">${ic('i-mas')}</span>`}<span>${n}</span><input type="file" id="edFoto" accept="image/*" hidden></label>` : `<button class="${k === F.dis ? 'on' : ''}" data-acc="edPon" data-k="dis" data-v="${k}">${muestra({ dis: k })}<span>${n}</span></button>`)).join('')}</div><p class="texto-3 peq centro">Tu foto se queda en este teléfono.</p>`;
   else if (t === 'aca') p.innerHTML = `<div class="muestrario dos-c">${Object.entries(ACABADOS).map(([k, [n, s]]) => `<button class="${k === F.aca ? 'on' : ''}" data-acc="edPon" data-k="aca" data-v="${k}">${muestra({ aca: k })}<span>${n}</span><small>${s}</small></button>`).join('')}</div>`;
   else if (t === 'ver') p.innerHTML = `<div class="tarjeta plana lisa">${Object.entries(MUESTRA).map(([k, n]) => `<button class="fila" data-acc="edPon" data-k="ver" data-v="${k}" aria-pressed="${k === F.ver}"><span class="cuerpo"><span class="t1">${n}</span></span>${k === F.ver ? ic('i-check', 'class="marca"') : ''}</button>`).join('')}</div>${cicloTarjeta(tj) || F.externa ? '' : '<p class="texto-3 peq">Para ver los días del corte, pon primero tu día de corte en «Datos».</p>'}`;
   else p.innerHTML = datosTarjeta(F);
 }
-function repintarPrevia() {
+function repintarPrevia(salto = true) {
   const F = fichaTarjeta(E.edTj.tj), c = $('#edPrevia');
   if (!c) return;
   c.innerHTML = plastico(F);
-  if (!quieto()) c.firstElementChild.animate([{ transform: 'scale(.96) rotate(-1deg)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.3,1.5,.5,1)' });
+  if (salto && !quieto()) c.firstElementChild.animate([{ transform: 'scale(.96) rotate(-1deg)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.3,1.5,.5,1)' });
 }
 function datosTarjeta(F) {
   const tj = F.tj, c = (E.aj.cortes || {})[tj] || {};
@@ -281,9 +282,25 @@ async function ponerFoto(archivo) {
     cfgDe(E.edTj.tj).dis = 'foto'; repintarPrevia(); pintarPest();
   } catch { avisar('No se pudo usar esa imagen. Prueba con otra.'); }
 }
-document.addEventListener('input', (e) => { if (e.target.id === 'edLibre' && E.edTj) { cfgDe(E.edTj.tj).color = e.target.value; repintarPrevia(); } });
+/* Reguladores propios: el selector del iPhone se cerraba al mover un control. Aquí sólo cambia la tarjeta de arriba. */
+const aHex = (h, s, l) => { const a = (s / 100) * Math.min(l / 100, 1 - l / 100), f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }; return `#${f(0)}${f(8)}${f(4)}`; };
+function aHsl(c) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255), M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m, l = (M + m) / 2;
+  const h = !d ? 0 : M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [Math.round(h * 60), Math.round(d ? (100 * d) / (1 - Math.abs(2 * l - 1)) : 0), Math.round(l * 100)];
+}
+function mezclador(color) {
+  const v = E.edTj.hsl && aHex(...E.edTj.hsl) === color ? E.edTj.hsl : (E.edTj.hsl = aHsl(color));
+  return `<div class="mezcla" id="mezcla" style="--h:${v[0]};--s:${v[1]}%;--l:${v[2]}%">${[['Color', 0, 359, 'h'], ['Intensidad', 0, 100, 's'], ['Claridad', 8, 92, 'l']].map(([n, a, b, k], i) => `<label><span>${n}</span><input type="range" class="r-${k}" data-hsl="${i}" min="${a}" max="${b}" value="${v[i]}"></label>`).join('')}</div>`;
+}
+document.addEventListener('input', (e) => {
+  const i = e.target.dataset && e.target.dataset.hsl;
+  if (i == null || !E.edTj) return;
+  const v = E.edTj.hsl; v[+i] = +e.target.value;
+  $('#mezcla').style.cssText = `--h:${v[0]};--s:${v[1]}%;--l:${v[2]}%`;
+  cfgDe(E.edTj.tj).color = aHex(...v); repintarPrevia(false);
+});
 document.addEventListener('change', (e) => {
-  if (e.target.id === 'edLibre' && E.edTj) pintarPest();
   if (e.target.id === 'edFoto' && e.target.files[0]) ponerFoto(e.target.files[0]);
 });
 
@@ -293,6 +310,7 @@ const ACC_CARTERA = {
   guardarTarjeta,
   edPest: (d) => { E.edTj.t = d.v; pintarPest(); },
   edPon: (d) => { cfgDe(E.edTj.tj)[d.k] = d.v; vibrar(8); repintarPrevia(); pintarPest(); },
+  edMio: () => { const F = fichaTarjeta(E.edTj.tj); if (!esMio(F.color)) cfgDe(E.edTj.tj).color = aHex(...(E.edTj.hsl || [258, 85, 55])); vibrar(8); repintarPrevia(); pintarPest(); },
   edAzar: () => { Object.assign(cfgDe(E.edTj.tj), { color: alAzar(Object.keys(COLORES)), dis: alAzar(Object.keys(DISENOS).filter((k) => k !== 'foto')), aca: alAzar(Object.keys(ACABADOS)) }); vibrar(12); repintarPrevia(); pintarPest(); },
   voltearTj: () => { const p = document.querySelector('#carrusel .lugar.on .plastico'); if (p) p.classList.toggle('volteada'); },
   ordenarTj: entrarOrden,

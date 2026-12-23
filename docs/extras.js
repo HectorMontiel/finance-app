@@ -40,7 +40,7 @@ function cerrarCandado() {
   if (!datosCandado() || $('#candado')) return;
   const d = document.createElement('div');
   d.id = 'candado'; d.className = 'candado'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Mis Finanzas está con candado');
-  d.innerHTML = `<div><img class="logo" src="icono.svg?v=22" alt=""><h1>Hola${miNombre() ? `, ${esc(miNombre().split(' ')[0])}` : ''}</h1><button class="btn primario ancho" data-acc="abrirCandado">${ic('i-candado')}Abrir con ${LLAVE}</button><p id="cdError" class="texto-2 peq" role="alert"></p><button class="btn ancho liso" data-acc="cerrarSesion">Cerrar sesión</button></div>`;
+  d.innerHTML = `<div><img class="logo" src="icono.svg?v=23" alt=""><h1>Hola${miNombre() ? `, ${esc(miNombre().split(' ')[0])}` : ''}</h1><button class="btn primario ancho" data-acc="abrirCandado">${ic('i-candado')}Abrir con ${LLAVE}</button><p id="cdError" class="texto-2 peq" role="alert"></p><button class="btn ancho liso" data-acc="cerrarSesion">Cerrar sesión</button></div>`;
   document.documentElement.classList.add('con-candado'); document.body.append(d);
 }
 async function abrirCandado() {
@@ -67,36 +67,47 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ── Categorías propias ─────────────────────────────────────────────────── */
-let catsBase = null, catsPuestas = '';
+let catsBase = null, catsPuestas = '', deFabrica = null;
 const deBase = () => (catsBase = catsBase || Object.keys(CATS)), COLORES_CAT = ['#e34948', '#eb6834', '#d99400', '#6b8e23', '#1baf7a', '#0e9bb5', '#2a78d6', '#6250d6', '#e0679a', '#a0662b'];
+const FIJAS = ['otros', 'propias', 'ingreso']; // la app las necesita tal cual
 /* Se suman a las de siempre con su color y el dibujo que elegiste; así toda la app las trata igual. */
 function ponerCats() {
-  const base = deBase(), s0 = JSON.stringify(E.aj.cats || []);
+  const base = deBase(), s0 = JSON.stringify([E.aj.cats || [], E.aj.catsN || {}]);
   if (s0 === catsPuestas) return;
   catsPuestas = s0;
+  const dib = (k) => document.getElementById('c-' + k);
+  if (!deFabrica) deFabrica = Object.fromEntries(base.map((k) => [k, { ...CATS[k], svg: dib(k) ? dib(k).innerHTML : '' }]));
+  for (const k of base) {
+    const o = FIJAS.includes(k) ? {} : (E.aj.catsN || {})[k] || {}, f = deFabrica[k];
+    CATS[k].n = o.n ? String(o.n).slice(0, 24) : f.n; CATS[k].c = esMio(o.c) ? o.c : f.c;
+    if (dib(k)) dib(k).innerHTML = (deFabrica[o.ic] || f).svg;
+  }
   for (const k of Object.keys(CATS)) if (!base.includes(k)) { delete CATS[k]; const i = CATS_GASTO.indexOf(k); if (i >= 0) CATS_GASTO.splice(i, 1); const s = document.getElementById('c-' + k); if (s) s.remove(); }
   for (const x of E.aj.cats || []) {
     if (!/^x[a-z0-9]{4,20}$/.test(x.id) || !esMio(x.c) || !deBase().includes(x.ic)) continue;
     CATS[x.id] = { n: String(x.n).slice(0, 24), c: x.c };
     CATS_GASTO.splice(CATS_GASTO.indexOf('otros'), 0, x.id);
-    const s = document.getElementById('c-' + x.ic).cloneNode(true); s.id = 'c-' + x.id;
+    const s = document.getElementById('c-' + x.ic).cloneNode(true); s.id = 'c-' + x.id; s.innerHTML = deFabrica[x.ic].svg;
     document.getElementById('c-' + x.ic).after(s);
   }
 }
 function hojaCat(id, para) {
-  const x = (E.aj.cats || []).find((y) => y.id === id) || { n: '', c: COLORES_CAT[(E.aj.cats || []).length % 10], ic: 'compras' };
+  const deSiempre = !!id && deBase().includes(id), o = (E.aj.catsN || {})[id] || {};
+  const x = deSiempre ? { n: CATS[id].n, c: CATS[id].c, ic: o.ic || id } : (E.aj.cats || []).find((y) => y.id === id) || { n: '', c: COLORES_CAT[(E.aj.cats || []).length % 10], ic: 'compras' };
   E.edCt = { id, c: x.c, ic: x.ic, para };
-  abrirHoja(`${cabHoja(id ? 'Tu categoría' : 'Nueva categoría')}
+  abrirHoja(`${cabHoja(id ? 'Editar categoría' : 'Nueva categoría')}
     <label class="campo"><span>Nombre</span><input id="ctN" value="${esc(x.n)}" placeholder="Ej. mascota, hijos, negocio" maxlength="24" autocomplete="off"></label>
-    <h4>Dibujo</h4><div class="iconos-ct" id="ctIc">${deBase().filter((k) => !['otros', 'propias'].includes(k)).map((k) => `<button data-acc="ctPon" data-k="ic" data-v="${k}" class="${k === x.ic ? 'on' : ''}" aria-label="${esc(CATS[k].n)}">${ic('c-' + k)}</button>`).join('')}</div>
-    <h4>Color</h4><div class="colores" id="ctC">${COLORES_CAT.map((c) => `<button data-acc="ctPon" data-k="c" data-v="${c}" class="${c === x.c ? 'on' : ''}" style="--p:${c}" aria-label="Color ${c}"></button>`).join('')}</div>
+    <h4>Dibujo</h4><div class="iconos-ct" id="ctIc">${deBase().filter((k) => !['otros', 'propias'].includes(k)).map((k) => `<button data-acc="ctPon" data-k="ic" data-v="${k}" class="${k === x.ic ? 'on' : ''}" aria-label="${esc(CATS[k].n)}"><svg viewBox="0 0 24 24" aria-hidden="true">${deFabrica[k].svg}</svg></button>`).join('')}</div>
+    <h4>Color</h4><div class="colores" id="ctC">${[...(COLORES_CAT.includes(x.c) ? [] : [x.c]), ...COLORES_CAT].map((c) => `<button data-acc="ctPon" data-k="c" data-v="${c}" class="${c === x.c ? 'on' : ''}" style="--p:${c}" aria-label="Color ${c}"></button>`).join('')}</div>
     <button class="btn primario ancho" style="margin-top:20px" data-acc="guardarCat">Guardar</button>
-    ${id ? '<button class="btn ancho liso peligro" data-acc="borrarCat">Quitar</button>' : ''}`);
+    ${deSiempre ? (Object.keys(o).length ? '<button class="btn ancho liso" data-acc="catOriginal">Volver a la original</button>' : '') : id ? '<button class="btn ancho liso peligro" data-acc="borrarCat">Quitar</button>' : ''}`);
 }
 function hojaCats() {
-  const L = E.aj.cats || [];
-  abrirHoja(`${cabHoja('Tus categorías')}${L.length ? `<div class="tarjeta plana lisa">${L.map((x) => `<button class="fila" data-acc="editarCat" data-id="${esc(x.id)}"><span class="cat-ic" style="--c:${esc(x.c)}">${ic('c-' + x.id)}</span><span class="cuerpo"><span class="t1">${esc(x.n)}</span><span class="t2">${E.movs.filter((m) => m.cat === x.id).length} movimientos</span></span>${ic('i-der')}</button>`).join('')}</div>` : '<p class="texto-2">Crea las que te falten: mascota, hijos, negocio… Al ponérsela a un comercio, sus próximos gastos entran solos ahí.</p>'}
-    <button class="btn primario ancho" style="margin-top:14px" data-acc="nuevaCat">${ic('i-mas')}Nueva categoría</button>`);
+  const L = CATS_GASTO.filter((k) => !FIJAS.includes(k)), n = {};
+  for (const m of E.movs) n[m.cat] = (n[m.cat] || 0) + 1;
+  abrirHoja(`${cabHoja('Categorías')}<p class="texto-2" style="margin-top:0">Toca una para cambiarle el nombre, el color o el dibujo.</p>
+    <button class="btn primario ancho" style="margin-bottom:14px" data-acc="nuevaCat">${ic('i-mas')}Nueva categoría</button>
+    <div class="tarjeta plana lisa">${L.map((k) => `<button class="fila" data-acc="editarCat" data-id="${esc(k)}"><span class="cat-ic" style="--c:${esc(CATS[k].c)}">${ic('c-' + k)}</span><span class="cuerpo"><span class="t1">${esc(CATS[k].n)}</span><span class="t2">${n[k] || 0} ${n[k] === 1 ? 'movimiento' : 'movimientos'}</span></span>${ic('i-der')}</button>`).join('')}</div>`);
 }
 
 /* ── Préstamos: dices cuánto debes hoy y lo demás se cuenta solo ────────── */
@@ -186,10 +197,11 @@ const ACC_EXTRAS = {
     if (!n) { $('#ctN').focus(); return; }
     if (Object.entries(CATS).some(([k, x]) => k !== id && x.n.toLowerCase() === n.toLowerCase())) { avisar('Ya tienes una con ese nombre'); return; }
     const nid = id || 'x' + idNuevo();
-    E.aj.cats = id ? E.aj.cats.map((x) => (x.id === id ? { id, n, c, ic: dib } : x)) : [...(E.aj.cats || []), { id: nid, n, c, ic: dib }];
+    if (id && deBase().includes(id)) { const f = deFabrica[id], o = {}; if (n !== f.n) o.n = n; if (c !== f.c) o.c = c; if (dib !== id) o.ic = dib; E.aj.catsN = { ...(E.aj.catsN || {}), [id]: o }; if (!Object.keys(o).length) delete E.aj.catsN[id]; } else E.aj.cats = id ? E.aj.cats.map((x) => (x.id === id ? { id, n, c, ic: dib } : x)) : [...(E.aj.cats || []), { id: nid, n, c, ic: dib }];
     guardarAjustes(); preparar();
     if (para) ACC.ponerCat({ id: para, cat: nid }); else { hojaCats(); repintar(); }
   },
+  catOriginal: () => { delete E.aj.catsN[E.edCt.id]; guardarAjustes(); preparar(); hojaCats(); repintar(); },
   // Lo que estaba en ella vuelve a la categoría que le había tocado sola.
   borrarCat: () => { const { id } = E.edCt; conDeshacer('Categoría quitada', () => { E.aj.cats = E.aj.cats.filter((x) => x.id !== id); delete E.aj.presupuestos[id]; for (const o of [E.aj.reglas]) for (const k of Object.keys(o)) if (o[k] === id) delete o[k]; for (const c of Object.values(E.aj.cambios)) if (c.cat === id) delete c.cat; for (const m of E.aj.manuales) if (m.cat === id) m.cat = 'otros'; }); },
   nuevaDeuda: () => hojaDeuda(),

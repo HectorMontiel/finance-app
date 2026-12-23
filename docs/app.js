@@ -253,7 +253,7 @@ function esperarPase(estado) {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
   $('#app').innerHTML = `<div class="bloqueo">
-    <img class="logo" src="icono.svg?v=22" alt="">
+    <img class="logo" src="icono.svg?v=23" alt="">
     <h1>Termina en Google</h1>
     <ol class="pasos">
       <li><span>Elige tu cuenta en la ventana que se abrió.</span></li>
@@ -299,7 +299,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function pantallaConfirmaPase(pase) {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=22" alt="" style="margin:0 auto 18px">
+  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=23" alt="" style="margin:0 auto 18px">
     <h1>¿Ves este número en tu app?</h1><b class="num-pase grande">${numeroPase(pase)}</b>
     <p>Debe ser igual al de <b>Mis Finanzas</b> en este mismo teléfono. Si alguien te mandó un enlace para llegar aquí, toca No.</p>
     <button class="btn primario ancho" data-acc="confirmarPase">Sí, es el mismo</button>
@@ -310,7 +310,7 @@ function pantallaVuelveALaApp() {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
   $('#app').innerHTML = `<div class="bloqueo centro">
-    <img class="logo" src="icono.svg?v=22" alt="" style="margin:0 auto 18px">
+    <img class="logo" src="icono.svg?v=23" alt="" style="margin:0 auto 18px">
     <h1>Listo, ya puedes volver</h1>
     <p>Cierra esta ventana con la <b>X</b> de arriba y regresa a <b>Mis Finanzas</b>: entrará sola.</p>
     <button class="btn primario ancho" data-acc="cerrarVentana">Cerrar esta ventana</button>
@@ -538,7 +538,34 @@ const botonesArriba = () => `<div class="acciones-cab">
     <button class="icono-btn ${E.sincronizando ? 'girando' : ''}" data-acc="sincronizar" aria-label="Actualizar">${ic('i-actualizar')}</button>
     <button class="yo" data-ir="ajustes" aria-label="Tu cuenta y ajustes">${esc((miNombre() || (cuentaSinCorreo() ? '' : E.usuario.email) || 'Y')[0].toUpperCase())}</button></div>`;
 
+/* Una línea con tus tarjetas: tocar una deja en «Hoy» sólo lo de ella. */
+function tarjetasHoy() {
+  const T = misTarjetas().filter((F) => !F.externa), k = mesDe(iso(hoy()));
+  if (E.movs.some((m) => m.tj === 'EFECTIVO' && mesDe(m.f) === k)) T.push(fichaTarjeta('EFECTIVO'));
+  return T;
+}
+function filtroTarjetas() {
+  const T = tarjetasHoy();
+  if (T.length < 2) return '';
+  const veces = {}; for (const F of T) veces[F.nombre] = (veces[F.nombre] || 0) + 1;
+  return `<div class="chips tj-f" role="group" aria-label="Ver una tarjeta"><button class="chip ${E.hoyTj ? '' : 'on'}" data-acc="hoyTj" data-tj="">Todas</button>${T.map((F) => `<button class="chip ${E.hoyTj === F.tj ? 'on' : ''}" data-acc="hoyTj" data-tj="${esc(F.tj)}" aria-pressed="${E.hoyTj === F.tj}">${miniP(F)}${esc(F.tj === 'EFECTIVO' ? 'Efectivo' : veces[F.nombre] > 1 ? `${F.nombre} ·${F.tj}` : F.nombre)}</button>`).join('')}</div>`;
+}
+function hoyDeTarjeta() {
+  const tj = E.hoyTj, F = fichaTarjeta(tj), hoyS = iso(hoy()), k = mesDe(hoyS), ka = mesMas(k, -1), fin = iso(sumaDias(fecha(ka + '-01'), hoy().getDate()));
+  const de = (a, b) => gastos(a, b).filter((m) => m.tj === tj), mes = de(k + '-01', mesMas(k, 1) + '-01'), g = suma(mes), ant = suma(de(ka + '-01', fin > k + '-01' ? k + '-01' : fin)), dif = g - ant;
+  const total = suma(gastos(k + '-01', mesMas(k, 1) + '-01')), dia = suma(mes.filter((m) => m.f === hoyS)), cb = cbDelMes(tj, k), cats = agrupar(mes, 'cat'), ult = E.movs.filter((m) => m.tj === tj).slice(0, 6), R = [k + '-01', mesMas(k, 1) + '-01'];
+  const suyo = (h) => h.replace(/data-acc="verCategoria"/g, `data-acc="movsTarjeta" data-tj="${esc(tj)}"`);
+  return `<section class="tarjeta de-tj"><div class="et">Este mes con ${esc(tj === 'EFECTIVO' ? 'efectivo' : F.nombre)}</div><div class="cifra-t num" data-cuenta>${fmt(g)}</div>
+      <div class="de-tj-p"><span><b class="num">${fmt(dia)}</b> hoy</span><span><b>${total ? Math.round((100 * g) / total) : 0} %</b> de tu gasto</span>${ant ? `<span class="${dif > 0 ? 'sube' : 'baja'}">${ic(dif > 0 ? 'i-sube' : 'i-baja')}${fmt(Math.abs(dif))} vs ${MESES[fecha(ka + '-01').getMonth()]}</span>` : ''}${cb ? `<span class="baja"><b class="num">+${fmt2(cb)}</b> cashback</span>` : ''}</div></section>
+    ${tj === 'EFECTIVO' ? '' : bloqueCorte(F)}
+    <div class="rejilla"><div><div class="seccion"><h2>Últimos movimientos</h2><button class="enlace" data-acc="movsTarjeta" data-tj="${esc(tj)}" data-todo="1">Ver todos</button></div>
+      <div class="tarjeta plana">${ult.map(filaMov).join('') || vacio('i-lista', 'Sin movimientos', 'con esta tarjeta')}</div></div>
+    <div><div class="seccion"><h2>En qué se va</h2></div><div class="tarjeta plana">${suyo(listaCategorias(cats, 'mes', R))}</div>
+      ${tj === 'EFECTIVO' ? '' : `<button class="btn ancho" style="margin-top:14px" data-acc="abrirTarjeta" data-tj="${esc(tj)}">Ver la tarjeta</button>`}</div></div>`;
+}
 function vistaInicio() {
+  if (E.hoyTj && !tarjetasHoy().some((F) => F.tj === E.hoyTj)) E.hoyTj = null;
+  if (E.hoyTj) return `<header class="encabezado"><div><h1>Hoy</h1><div class="sub">${esc(cap(fDiaLargo(iso(hoy()))))}</div></div>${botonesArriba()}</header>${tarjetaProgreso()}${filtroTarjetas()}${hoyDeTarjeta()}`;
   const p = periodo(), hoyS = iso(hoy()), mesK = mesDe(hoyS);
   const gMes = suma(gastos(mesK + '-01', mesMas(mesK, 1) + '-01'));
   // Mismo tramo del mes pasado (del 1 al mismo día)
@@ -553,7 +580,7 @@ function vistaInicio() {
   const viene = cargosPrevistos(hoyS, iso(sumaDias(hoy(), 15))).slice(0, 3);
   return `
   <header class="encabezado"><div><h1>Hoy</h1><div class="sub">${esc(cap(fDiaLargo(hoyS)))}</div></div>${botonesArriba()}</header>
-  ${tarjetaProgreso()}
+  ${tarjetaProgreso()}${filtroTarjetas()}
   ${+E.aj.pago_monto ? heroe() : ''}
   <div class="atajos">
     <button data-acc="alcanza">${ic('i-chispa')}¿Me alcanza?</button>
@@ -577,6 +604,7 @@ function vistaInicio() {
       <div class="seccion"><h2>En qué se va</h2>
         <div class="seg" style="width:190px"><button class="${usarMes ? '' : 'on'}" data-acc="periodoInicio" data-v="pago">Este pago</button><button class="${usarMes ? 'on' : ''}" data-acc="periodoInicio" data-v="mes">Este mes</button></div></div>
       <div class="tarjeta plana" data-desde="${rango[0]}" data-hasta="${rango[1]}">${porCat.length > 1 ? dona(porCat.map((g) => ({ v: g.total, k: g.k, t: 'cat', n: (CATS[g.k] || CATS.otros).n, c: (CATS[g.k] || CATS.otros).c })), { centro: fmt(suma(porCat.map((g) => ({ m: g.total })))), pie: usarMes ? 'este mes' : 'este pago', acc: 'exEntrar' }) : ''}${listaCategorias(porCat, usarMes ? 'mes' : 'pago', rango)}</div>
+      <button class="enlace mas-p" data-acc="misCats">Crear o renombrar categorías</button>
       ${(E.grupos || []).length ? seccionGrupos() : ''}
       ${tarjetaGasolina()}
       ${seccionTarjetas()}
@@ -1623,7 +1651,7 @@ function vistaAjustes() {
   <div class="seccion"><h2>Categorías y tarjetas</h2></div>
   <div class="tarjeta plana lista-aj">
     ${item('irTarjetas', 'i-tarjeta', 'Tus tarjetas y cuentas', `${E.tarjetasVistas.length}`)}
-    ${item('misCats', 'i-paleta', 'Tus categorías', `${(aj.cats || []).length || 'Crear'}`)}
+    ${item('misCats', 'i-paleta', 'Categorías', 'Crear o renombrar')}
     ${item('editarReglas', 'i-regla', 'Tus correcciones', `${nReglas}`)}
     ${item('revisar', 'i-chispa', 'Revisar lo que clasificó la IA', `${gruposPorRevisar().length}`)}
     ${E.ocultos.length ? item('mostrarOcultos', 'i-regla', 'Volver a contar los que quitaste', `${E.ocultos.length}`) : ''}
@@ -1689,7 +1717,7 @@ const cabHoja = (t) => `<div class="cab"><h3>${esc(t)}</h3><button class="icono-
 
 function rejillaCats(lista, actual, acc, extra = '') {
   return `<div class="cats">${lista.map((c) => `<button class="${c === actual ? 'on' : ''}" style="--c:${CATS[c].c}" data-acc="${acc}" data-cat="${c}" ${extra}>
-    <span class="cat-ic" style="--c:${CATS[c].c}">${ic('c-' + c)}</span>${esc(CATS[c].n)}</button>`).join('')}${acc === 'ponerCat' && lista === CATS_GASTO ? `<button data-acc="nuevaCat" ${extra}><span class="cat-ic" style="--c:var(--texto-3)">${ic('i-mas')}</span>Nueva</button>` : ''}</div>`;
+    <span class="cat-ic" style="--c:${CATS[c].c}">${ic('c-' + c)}</span>${esc(CATS[c].n)}</button>`).join('')}${acc === 'ponerCat' && lista === CATS_GASTO ? `<button data-acc="nuevaCat" ${extra}><span class="cat-ic" style="--c:var(--texto-3)">${ic('i-mas')}</span>Nueva</button><button data-acc="misCats"><span class="cat-ic" style="--c:var(--texto-3)">${ic('i-paleta')}</span>Renombrar</button>` : ''}</div>`;
 }
 
 /* Detalle de un movimiento */
@@ -2082,7 +2110,7 @@ function pantallaBloqueo(error) {
   $('#app').classList.add('sin-barra');
   const inv = leer('mf_invita');
   $('#app').innerHTML = `<div class="bloqueo portada">
-    <div class="marca"><img src="icono.svg?v=22" alt="">Mis Finanzas</div>
+    <div class="marca"><img src="icono.svg?v=23" alt="">Mis Finanzas</div>
     <h1>${inv ? 'Te invitaron a dividir gastos' : 'Sabe cuánto te queda antes de que lo gastes'}</h1>
     <p>${inv ? 'Entra para ver el grupo. Tus propios movimientos no los ve nadie más.' : 'Tus pagos se anotan solos y se resta lo que falta por cobrarse antes de tu próximo pago.'}</p>
     <div class="franja muestra" aria-hidden="true">${[34, 12, 58, 22, 40, 8, 74, 30, 18].map((v, i) => `<span class="d ${i === 8 ? 'hoy' : ''}"><i style="height:${v}%"></i></span>`).join('')}${[1, 2, 3, 4, 5].map((i) => `<span class="d fut">${i === 3 ? '<u></u>' : ''}<i style="height:32%"></i></span>`).join('')}<span class="cobro"><i>${ic('i-cartera')}</i></span></div>
@@ -2121,7 +2149,7 @@ function terminarBienvenida() { E.bv = 0; E.aj.bienvenida = 1; guardarAjustes();
 const ICONO_G = '<svg viewBox="0 0 48 48" style="width:20px;height:20px;stroke:none"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 function pintarCargando(texto) {
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=22" alt="" style="margin:0 auto 18px"><p>${esc(texto)}</p></div>`;
+  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=23" alt="" style="margin:0 auto 18px"><p>${esc(texto)}</p></div>`;
 }
 function pantallaError(e) {
   $('#app').innerHTML = `<div class="bloqueo">${vacio('i-alerta', 'No se pudieron cargar tus datos', e.message || 'Revisa tu conexión.')}
@@ -2184,6 +2212,11 @@ const ACC = {
   detalle: (d) => { E.hojaTodos = true; hojaDetalle(d.id); },
   alternarTodos: (d, b) => { E.hojaTodos = !(E.hojaTodos !== false); b.querySelector('.sw').classList.toggle('on', E.hojaTodos); },
   ponerCat: (d) => ponerCategoria(d.id, d.cat),
+  hoyTj: (d) => {
+    E.hoyTj = d.tj || null; E.tjMes = null; vibrar(8);
+    const x = (document.querySelector('.tj-f') || {}).scrollLeft || 0; ir('inicio', true);
+    const f = document.querySelector('.tj-f'); if (f) { f.scrollLeft = x; const on = f.querySelector('.on'); if (on) on.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }
+  },
   verCategoria: (d, b) => { if (d.cat !== 'ingreso' && d.cat !== 'propias' && d.desde) { const R = [{ t: 'cat', k: d.cat }]; if (d.sub) R.push({ t: 'sub', k: d.sub }); abrirExplorar(R, d.desde, d.hasta || mesMas(mesDe(iso(hoy())), 1) + '-01', b); return; } verLista(d); },
   verComercio: (d) => { cerrarHojaSinGuardar(); Object.assign(E.f, { k: d.k || null, g: d.g || null, sub: null, cat: null, tj: null, q: '', tipo: 'todo', desde: null, hasta: null, todo: true, limite: 120 }); ir('movimientos'); },
   verTarjeta: (d) => { const R = rangoAnalisis(); Object.assign(E.f, { tj: d.tj, cat: null, sub: null, k: null, g: null, q: '', tipo: 'gastos', desde: R.desde, hasta: R.hasta, limite: 120 }); ir('movimientos'); },

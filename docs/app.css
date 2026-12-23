@@ -849,3 +849,15 @@ label.btn { cursor: pointer; } label.btn:has(+ input:focus-visible) { outline: 3
 .pasos-md a { color: var(--acento); font-weight: 600; }
 .copiable { display: flex; align-items: center; gap: 10px; margin: 8px 0; padding: 10px 12px; border-radius: 14px; background: var(--sup-2); } .copiable span { min-width: 0; flex: 1; } .copiable small { display: block; color: var(--texto-3); } .copiable code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .al-dia .acciones-cab [data-acc="sincronizar"] svg { animation: none; } }
+
+/* Mezclar un color */
+.mezcla { display: grid; gap: 14px; margin-top: 20px; } .mezcla label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; color: var(--texto-2); }
+.mezcla input { -webkit-appearance: none; appearance: none; width: 100%; height: 30px; margin: 0; border-radius: 99px; outline-offset: 3px; touch-action: none; cursor: pointer; background: var(--r); box-shadow: inset 0 0 0 1px var(--linea); }
+.mezcla .r-h { --r: linear-gradient(90deg, #f00, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00); } .mezcla .r-s { --r: linear-gradient(90deg, hsl(var(--h), 0%, var(--l)), hsl(var(--h), 100%, var(--l))); } .mezcla .r-l { --r: linear-gradient(90deg, hsl(var(--h), var(--s), 8%), hsl(var(--h), var(--s), 50%), hsl(var(--h), var(--s), 92%)); }
+.mezcla input::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; border-radius: 50%; border: 4px solid #fff; background: hsl(var(--h), var(--s), var(--l)); box-shadow: 0 1px 6px rgba(0, 0, 0, .4); }
+.mezcla input::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; border: 4px solid #fff; background: hsl(var(--h), var(--s), var(--l)); box-shadow: 0 1px 6px rgba(0, 0, 0, .4); }
+
+/* Hoy, por tarjeta */
+.tj-f { margin-bottom: 12px; } .tj-f .chip { flex: none; } .tj-f .mini-p { width: 25px; height: 16px; border-radius: 4px; margin-left: -4px; }
+.de-tj .et { color: var(--texto-2); font-size: 14px; font-weight: 570; } .de-tj .cifra-t { font: 700 40px/1.15 var(--fuente-titulo); letter-spacing: -.03em; margin: 2px 0 8px; }
+.de-tj-p { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; color: var(--texto-2); } .de-tj-p b { color: var(--texto); } .de-tj-p .baja b { color: inherit; } .de-tj-p svg { width: 14px; height: 14px; vertical-align: -2px; } .de-tj + .tarjeta { margin-top: 12px; }
