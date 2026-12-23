@@ -59,7 +59,7 @@ const instalar = (que, txt, clase = 'primario') => {
 function hojaConectarHtml() {
   return `${cabHoja('Conectar Apple Pay')}
     <div id="conEstado">${estadoConexion()}</div>
-    ${E.con.avisos.length ? (E.con.pago ? '' : '<p class="texto-2 peq" style="margin:0 2px 18px">Revisa una sola vez que quedó encendido: Atajos → <b>Automatización</b> → la de Wallet. Si está apagada, tus pagos no llegan.</p>') : `${instalar('', 'Instalar en mi iPhone')}
+    ${E.con.avisos.length ? (E.con.pago ? '' : '<p class="texto-2 peq" style="margin:0 2px 18px">Revisa una sola vez que quedó encendido: app Atajos (o «Shortcuts») → <b>Automatización</b> → la de Wallet. Si está apagada, tus pagos no llegan.</p>') : `${instalar('', 'Instalar en mi iPhone')}
     <p class="texto-2 peq" style="margin:12px 2px 18px">Se abre Safari con el atajo ya armado. Pega cuando te lo pida (tu enlace se copia solo), enciéndelo y listo. Después cada pago entra solo, con su tarjeta y su categoría, y sin repetirse.</p>`}
     <details class="tarjeta" style="margin-bottom:12px"><summary style="cursor:pointer"><b>Opcional: compras en línea</b></summary>
       <p class="texto-2 peq">Apple no avisa al atajo cuando pagas dentro de una app o página. Con iOS 27 o más nuevo, este segundo atajo lee las notificaciones de BBVA, Banamex y Santander para cubrirlas.</p>

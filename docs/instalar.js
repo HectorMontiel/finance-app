@@ -13,7 +13,7 @@
 
   if (!ios) { $('titulo').textContent = 'Ábrelo en tu iPhone'; $('intro').textContent = 'El atajo se instala desde el iPhone: abre ahí Mis Finanzas y toca «Instalar en mi iPhone».'; return; }
   $('titulo').textContent = nuevo ? 'Instala, enciende y prueba' : 'Instala, conecta y prueba';
-  $('pasos').innerHTML = paso('Instala', 'Toca <b>Descargar</b> y luego el archivo en la flecha ↓ de Safari. Atajos te pide tu enlace: <b>pégalo</b> y toca <b>Agregar atajo</b>.', boton(archivo, 'Descargar atajo', 'primario'))
+  $('pasos').innerHTML = paso('Instala', 'Toca <b>Descargar</b> y luego el archivo en la flecha ↓ de Safari. La app Atajos (o «Shortcuts») te pide tu enlace: <b>pégalo</b> y toca <b>Agregar atajo</b>.', boton(archivo, 'Descargar atajo', 'primario'))
     + (nuevo
       ? paso('Enciéndelo', `En Atajos toca <b>Automatización</b>, abre ${avisos ? 'la de cada banco que uses' : 'la de Wallet'} y enciende el interruptor.`, dibujo(avisos ? 'Notificación de tu banco' : 'Wallet', '<i class="palanca"></i>') + boton('shortcuts://', 'Abrir Atajos'))
       : paso('Conéctalo a tus pagos', 'En Atajos toca <b>Automatización</b> → <b>+</b> → <b>Transacción</b>. Deja todas tus tarjetas, elige <b>Ejecutar inmediatamente</b>, toca Siguiente y escoge <b>Mis Finanzas</b>.', dibujo('Ejecutar inmediatamente', '<b>✓</b>') + boton('shortcuts://', 'Abrir Atajos')))

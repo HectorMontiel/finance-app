@@ -303,3 +303,148 @@ language sql security definer set search_path = '' as $$
 $$;
 revoke all on function public.guardar_movimiento(uuid, jsonb, text), public.quitar_rechazado(uuid, numeric, text), public.revisar_sin_confirmar(uuid) from public, anon, authenticated;
 grant execute on function public.guardar_movimiento(uuid, jsonb, text), public.quitar_rechazado(uuid, numeric, text), public.revisar_sin_confirmar(uuid) to service_role;
+
+/* ═══ v17: lista para muchos usuarios y gastos compartidos ═══════════════ */
+-- Cada quien baja del diccionario sólo los comercios donde ha comprado (rápido y discreto).
+create index if not exists movimientos_user_clave on public.movimientos (user_id, clave);
+drop policy if exists "diccionario legible" on public.diccionario;
+drop policy if exists "diccionario de mis comercios" on public.diccionario;
+create policy "diccionario de mis comercios" on public.diccionario for select to authenticated
+  using (clave in (select m.clave from public.movimientos m where m.user_id = (select auth.uid())));
+revoke all on public.diccionario, public.movimientos from authenticated;
+grant select on public.diccionario, public.movimientos to authenticated;
+revoke insert, delete, truncate, references, trigger on public.perfiles from authenticated;
+
+-- Compartir gastos (pareja, casa, viaje). Cada integrante tiene su propio id: si borra su cuenta,
+-- las cuentas de los demás no cambian y su nombre desaparece.
+create table if not exists public.grupos (
+  id uuid primary key default gen_random_uuid(),
+  nombre text not null check (length(nombre) between 1 and 40),
+  codigo text not null unique default substr(replace(gen_random_uuid()::text, '-', ''), 1, 12),
+  creado timestamptz not null default now()
+);
+create table if not exists public.grupo_miembros (
+  id uuid primary key default gen_random_uuid(),
+  grupo_id uuid not null references public.grupos on delete cascade,
+  user_id uuid references auth.users on delete set null,
+  nombre text not null check (length(nombre) between 1 and 24),
+  unique (grupo_id, user_id)
+);
+create index if not exists grupo_miembros_user on public.grupo_miembros (user_id);
+create table if not exists public.grupo_gastos (
+  id uuid primary key default gen_random_uuid(),
+  grupo_id uuid not null references public.grupos on delete cascade,
+  tipo text not null check (tipo in ('gasto', 'pago')),
+  pagado_por uuid not null references public.grupo_miembros on delete cascade,
+  autor uuid references auth.users on delete set null,
+  f date not null,
+  monto numeric(12,2) not null check (monto > 0),
+  concepto text not null check (length(concepto) between 1 and 60),
+  partes jsonb not null,               -- {id de integrante: lo que le toca}; suma = monto
+  mov_id text,                         -- movimiento de quien pagó
+  creado timestamptz not null default now()
+);
+create index if not exists grupo_gastos_grupo on public.grupo_gastos (grupo_id, f desc);
+create unique index if not exists grupo_gastos_mov on public.grupo_gastos (autor, mov_id) where mov_id is not null;
+
+create or replace function public.mis_grupos() returns setof uuid language sql stable security definer set search_path = '' as $$
+  select grupo_id from public.grupo_miembros where user_id = auth.uid() $$;
+revoke all on function public.mis_grupos() from public, anon;
+grant execute on function public.mis_grupos() to authenticated;
+
+alter table public.grupos enable row level security;
+alter table public.grupo_miembros enable row level security;
+alter table public.grupo_gastos enable row level security;
+revoke all on public.grupos, public.grupo_miembros, public.grupo_gastos from anon, authenticated;
+grant select on public.grupos, public.grupo_miembros, public.grupo_gastos to authenticated;
+drop policy if exists "mis grupos" on public.grupos;
+create policy "mis grupos" on public.grupos for select to authenticated using (id in (select public.mis_grupos()));
+drop policy if exists "integrantes de mis grupos" on public.grupo_miembros;
+create policy "integrantes de mis grupos" on public.grupo_miembros for select to authenticated using (grupo_id in (select public.mis_grupos()));
+drop policy if exists "gastos de mis grupos" on public.grupo_gastos;
+create policy "gastos de mis grupos" on public.grupo_gastos for select to authenticated using (grupo_id in (select public.mis_grupos()));
+
+create or replace function public.olvidar_integrante() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if old.user_id is not null and new.user_id is null then new.nombre := 'Ya no está'; end if;
+  return new;
+end $$;
+revoke all on function public.olvidar_integrante() from public, anon, authenticated;
+drop trigger if exists olvidar_integrante on public.grupo_miembros;
+create trigger olvidar_integrante before update on public.grupo_miembros for each row execute function public.olvidar_integrante();
+
+create or replace function public.grupo_crear(nombre text, yo text, otros text[] default '{}') returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare g uuid; o text;
+begin
+  if auth.uid() is null then raise exception 'Inicia sesión'; end if;
+  if (select count(*) from public.mis_grupos()) >= 20 then raise exception 'Ya tienes 20 grupos'; end if;
+  if coalesce(array_length(otros, 1), 0) > 15 then raise exception 'Máximo 16 personas'; end if;
+  insert into public.grupos (nombre) values (trim(grupo_crear.nombre)) returning id into g;
+  insert into public.grupo_miembros (grupo_id, user_id, nombre) values (g, auth.uid(), trim(yo));
+  foreach o in array otros loop
+    if length(trim(o)) > 0 then insert into public.grupo_miembros (grupo_id, nombre) values (g, trim(o)); end if;
+  end loop;
+  return g;
+end $$;
+
+-- Con el enlace de invitación se ve sólo el nombre del grupo y los lugares libres.
+create or replace function public.grupo_ver(cod text) returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('nombre', g.nombre, 'dentro', exists (select 1 from public.grupo_miembros m where m.grupo_id = g.id and m.user_id = auth.uid()),
+    'libres', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'nombre', m.nombre)) from public.grupo_miembros m where m.grupo_id = g.id and m.user_id is null and m.nombre <> 'Ya no está'), '[]'))
+  from public.grupos g where g.codigo = cod and auth.uid() is not null $$;
+
+create or replace function public.grupo_unirse(cod text, yo text, lugar uuid default null) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare g uuid;
+begin
+  if auth.uid() is null then raise exception 'Inicia sesión'; end if;
+  select id into g from public.grupos where codigo = cod for update;
+  if g is null then raise exception 'Esa invitación ya no existe'; end if;
+  if exists (select 1 from public.grupo_miembros m where m.grupo_id = g and m.user_id = auth.uid()) then return g; end if;
+  if (select count(*) from public.mis_grupos()) >= 20 then raise exception 'Ya tienes 20 grupos'; end if;
+  if lugar is not null then
+    update public.grupo_miembros m set user_id = auth.uid() where m.id = lugar and m.grupo_id = g and m.user_id is null and m.nombre <> 'Ya no está';
+    if not found then raise exception 'Ese lugar ya lo tomó alguien'; end if;
+  else
+    if (select count(*) from public.grupo_miembros m where m.grupo_id = g) >= 16 then raise exception 'El grupo está lleno'; end if;
+    insert into public.grupo_miembros (grupo_id, user_id, nombre) values (g, auth.uid(), trim(yo));
+  end if;
+  return g;
+end $$;
+
+create or replace function public.grupo_anotar(grupo uuid, tipo text, pagador uuid, f date, monto numeric, concepto text, partes jsonb, mov text default null) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare r uuid; s numeric := 0; k text; v text;
+begin
+  if grupo not in (select public.mis_grupos()) then raise exception 'No estás en ese grupo'; end if;
+  if not exists (select 1 from public.grupo_miembros m where m.id = pagador and m.grupo_id = grupo) then raise exception 'Falta quién pagó'; end if;
+  if jsonb_typeof(partes) <> 'object' then raise exception 'Partes inválidas'; end if;
+  for k, v in select * from jsonb_each_text(partes) loop
+    if v::numeric < 0 or not exists (select 1 from public.grupo_miembros m where m.id::text = k and m.grupo_id = grupo) then raise exception 'Partes inválidas'; end if;
+    s := s + v::numeric;
+  end loop;
+  if abs(s - monto) > 0.01 then raise exception 'Las partes no suman el total'; end if;
+  if (select count(*) from public.grupo_gastos x where x.grupo_id = grupo) >= 5000 then raise exception 'El grupo llegó a su límite'; end if;
+  if mov is not null and not exists (select 1 from public.grupo_miembros m where m.id = pagador and m.user_id = auth.uid()) then raise exception 'Ese movimiento no es tuyo'; end if;
+  insert into public.grupo_gastos (grupo_id, tipo, pagado_por, autor, f, monto, concepto, partes, mov_id)
+    values (grupo, grupo_anotar.tipo, pagador, auth.uid(), grupo_anotar.f, grupo_anotar.monto, trim(grupo_anotar.concepto), grupo_anotar.partes, mov) returning id into r;
+  return r;
+end $$;
+
+create or replace function public.grupo_quitar(gasto uuid) returns void language sql security definer set search_path = '' as $$
+  delete from public.grupo_gastos where id = gasto and grupo_id in (select public.mis_grupos()) $$;
+
+-- Salir: tu lugar queda sin cuenta para no mover las cuentas de los demás; si era el último, se borra todo.
+create or replace function public.grupo_salir(grupo uuid) returns void language plpgsql security definer set search_path = '' as $$
+begin
+  update public.grupo_miembros m set user_id = null where m.grupo_id = grupo and m.user_id = auth.uid();
+  if not found then raise exception 'No estás en ese grupo'; end if;
+  delete from public.grupos g where g.id = grupo and not exists (select 1 from public.grupo_miembros m where m.grupo_id = g.id and m.user_id is not null);
+end $$;
+do $$ declare fn text; begin
+  foreach fn in array array['grupo_crear(text,text,text[])','grupo_ver(text)','grupo_unirse(text,text,uuid)','grupo_anotar(uuid,text,uuid,date,numeric,text,jsonb,text)','grupo_quitar(uuid)','grupo_salir(uuid)'] loop
+    execute 'revoke all on function public.' || fn || ' from public, anon';
+    execute 'grant execute on function public.' || fn || ' to authenticated';
+  end loop;
+end $$;

@@ -1,0 +1,60 @@
+/* Mis Finanzas — ejemplo sin cuenta: datos inventados que viven sólo en esta pantalla. Nada se guarda ni se envía. */
+'use strict';
+
+function azar(semilla) { let s = semilla; return () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; }; }
+function crearDemo() {
+  const r = azar(20261), h = hoy(), M = [], D = {}, entre = (a, b) => a + (b - a) * r(), de = (a) => a[Math.floor(r() * a.length)];
+  // nombre, categoría, qué es, mínimo, máximo, cada cuántos días (aprox.), necesario
+  const LUGARES = [['Súper La Colonia', 'super', 'supermercado', 420, 1150, 7, true], ['Tienda de la esquina', 'super', 'conveniencia', 35, 140, 3, true], ['Tacos El Güero', 'comida', 'taquería o antojitos', 90, 240, 5, false],
+    ['Café Norte', 'comida', 'café', 65, 130, 4, false], ['Fonda Lupita', 'comida', 'restaurante', 110, 190, 5, false], ['La Terraza', 'comida', 'restaurante', 420, 860, 17, false], ['Gasolinera Centro', 'transporte', 'gasolina', 600, 800, 13, true],
+    ['Viajes en app', 'transporte', 'apps de viaje', 70, 190, 7, false], ['Farmacia San Juan', 'salud', 'farmacia', 110, 460, 24, true], ['Cine Plaza', 'entretenimiento', 'cine', 160, 330, 26, false], ['Tienda en línea', 'compras', 'tienda en línea', 190, 780, 22, false]];
+  const FIJOS = [['Música Plus', 'suscripciones', 'música', 139, 6], ['Series TV', 'suscripciones', 'streaming', 219, 18], ['Gimnasio Fuerza', 'suscripciones', 'gimnasio', 549, 3], ['Internet Hogar', 'servicios', 'teléfono e internet', 499, 11], ['Plan celular', 'servicios', 'teléfono e internet', 299, 27]];
+  let id = 0;
+  const pon = (n, cat, sub, monto, f, tj, ese, tipo = 'compra', hr) => {
+    const clave = `${tipo === 'deposito' ? 'E' : 'C'}:${n.toUpperCase()}`, m = redondo(monto), x = { id: `d${++id}`, f, h: hr || `${pad(8 + Math.floor(r() * 14))}:${pad(Math.floor(r() * 60))}`, m, tipo, c: n.toUpperCase(), tj, clave, cat_auto: cat, extra: { fuentes: tj === '7788' ? 'W' : 'C' } };
+    const tasa = tj === '4021' ? ({ comida: 5, salud: 6 }[cat] || (n === 'Internet Hogar' || n === 'Plan celular' ? 4 : cat === 'super' && sub === 'supermercado' ? 1 : 0)) : 0;
+    if (tasa) x.extra.cb = redondo((m * tasa) / 100);
+    D[clave] = { clave, cat, sub, esencial: ese, nombre: n, confianza: 0.96, ia: true, creado: '2026-01-01' };
+    M.push(x);
+  };
+  for (let i = 400; i >= 0; i--) {
+    const d = sumaDias(h, -i), f = iso(d), finde = [0, 5, 6].includes(d.getDay());
+    for (const [n, c, s, a, b, cada, ese] of LUGARES) if (r() < (finde && c === 'comida' ? 1.4 : 1) / cada) pon(n, c, s, entre(a, b), f, de(['4021', '4021', '7788']), ese);
+    for (const [n, c, s, v, dia] of FIJOS) if (d.getDate() === dia) pon(n, c, s, v, f, '4021', c === 'servicios');
+    if (d.getDate() === 15 || sumaDias(d, 1).getDate() === 1) pon('Nómina Empresa', 'ingreso', '', 14500, f, '4021', null, 'deposito', '07:10');
+  }
+  const compra = iso(sumaDias(h, -48));
+  pon('Muebles y Más', 'compras', 'hogar y ferretería', 8994, compra, '7788', false);
+  const msi = `d${id}`, corte = Math.min(28, h.getDate() > 20 ? 8 : 24);
+  E.usuario = { id: 'demo', email: 'ejemplo@misfinanzas', user_metadata: { full_name: 'Alex Ejemplo' } };
+  E.perfil = { gmail_conectado: true, historial_completo: true, ultima_sync: new Date(Date.now() - 9 * 60000).toISOString(), tarjetas_banco: { 7788: { banco: 'bbva', tipo: 'credito', n: 'Azul' } },
+    ajustes: { pago_monto: 14500, meta_ahorro: 10, revisado_en: Date.now(), cambios: { [msi]: { msi: 6 } }, plasticos: { 4021: { prod: 'likeu', color: 'rojo' } }, cortes: { 4021: { corte, pago: 20 } }, bienvenida: 1 } };
+  for (let i = 1; i <= 12; i++) { const f = mesMas(mesDe(iso(h)), -i) + '-01'; pon('Renta', 'servicios', 'renta y hogar', 4200, f, '7788', true); }
+  if (h.getDate() > 1) pon('Renta', 'servicios', 'renta y hogar', 4200, mesDe(iso(h)) + '-01', '7788', true);
+  M.reverse();
+  E.dicc = D; E.datos = { movs: M, generado: E.perfil.ultima_sync };
+  E.telUltimo = E.perfil.ultima_sync; E.telListo = true;
+  cargarAjustes(E.perfil.ajustes);
+  E.aj.metas = [{ id: 'a1', n: 'Viaje a la playa', monto: 6000, partes: 8, desde: pagosEntre(iso(sumaDias(h, -45)), iso(h))[0] }];
+  const g = (pagado_por, concepto, monto, dias, tipo = 'gasto') => ({ id: `x${dias}`, grupo_id: 'g1', tipo, pagado_por, autor: pagado_por === 'yo' ? 'demo' : null, f: iso(sumaDias(h, -dias)), monto, concepto, partes: tipo === 'pago' ? { yo: monto } : { yo: monto / 2, dani: monto / 2 }, mov_id: null });
+  E.grupos = [{ id: 'g1', nombre: 'Casa', codigo: '000000000000', miembros: [{ id: 'yo', user_id: 'demo', nombre: 'Alex' }, { id: 'dani', user_id: null, nombre: 'Dani' }],
+    gastos: [g('yo', 'Súper de la semana', 1180, 2), g('dani', 'Luz', 640, 6), g('yo', 'Gas', 520, 11)] }];
+  preparar();
+}
+/* Las mismas llamadas que la base real, pero en memoria. */
+function rpcDemo(fn, a) {
+  const G = E.grupos, ok = (data) => ({ data, error: null });
+  if (fn === 'grupo_crear') { const id = 'g' + Date.now(); G.push({ id, nombre: a.nombre, codigo: '000000000000', gastos: [], miembros: [{ id: id + 'y', user_id: 'demo', nombre: a.yo }, ...a.otros.map((n, i) => ({ id: id + i, user_id: null, nombre: n }))] }); return ok(id); }
+  if (fn === 'grupo_anotar') { const id = 'n' + Date.now(); G.find((g) => g.id === a.grupo).gastos.push({ id, tipo: a.tipo, pagado_por: a.pagador, autor: 'demo', f: a.f, monto: a.monto, concepto: a.concepto, partes: a.partes, mov_id: a.mov }); for (const g of G) g.gastos.sort((x, y) => y.f.localeCompare(x.f)); return ok(id); }
+  if (fn === 'grupo_quitar') { for (const g of G) g.gastos = g.gastos.filter((x) => x.id !== a.gasto); return ok(true); }
+  if (fn === 'grupo_salir') { E.grupos = G.filter((g) => g.id !== a.grupo); return ok(true); }
+  return { data: null, error: { message: 'Eso funciona al crear tu cuenta' } };
+}
+function entrarDemo() {
+  E.demo = true;
+  sb = { rpc: async (fn, a) => rpcDemo(fn, a), auth: { signOut: async () => {}, getSession: async () => ({ data: { session: null } }) } };
+  crearDemo();
+  document.documentElement.classList.add('es-demo');
+  if (!$('#demo')) { const d = document.createElement('div'); d.id = 'demo'; d.className = 'demo'; d.innerHTML = '<span>Ejemplo con datos inventados</span><button data-acc="salirDemo">Usar con mis datos</button>'; document.body.append(d); }
+  $('#barra').hidden = false; ir('inicio');
+}

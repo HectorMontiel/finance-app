@@ -374,15 +374,18 @@ Deno.serve(async (req) => {
       if (cuerpo.accion === "repaso") return json({ repaso: await repasoNocturno() });
       const t0 = Date.now();
       const { data: us } = await sb.from("perfiles").select("user_id").eq("gmail_conectado", true).order("ultima_sync", { ascending: true, nullsFirst: true });
-      const hechos: unknown[] = [];
-      for (const u of us || []) {
-        if (Date.now() - t0 > 100_000) break;
-        try {
-          const r = await sincronizarUsuario(u.user_id, 60);
-          if (!r.error && r.nuevos) await clasificarUsuario(u.user_id); // sin IA: queda para la noche
-          hechos.push(r);
-        } catch (e) { hechos.push({ error: String(e) }); }
-      }
+      const hechos: unknown[] = [], cola = [...(us || [])];
+      // De cuatro en cuatro y empezando por quien lleva más tiempo sin leerse: si no caben todos, siguen en la próxima.
+      await Promise.all(Array.from({ length: 4 }, async () => {
+        while (cola.length && Date.now() - t0 < 100_000) {
+          const u = cola.shift()!;
+          try {
+            const r = await sincronizarUsuario(u.user_id, 60);
+            if (!r.error && r.nuevos) await clasificarUsuario(u.user_id); // sin IA: queda para la noche
+            hechos.push(r);
+          } catch (e) { hechos.push({ error: String(e) }); }
+        }
+      }));
       // Una vez por noche (3 a. m. de México): lo que la IA no pudo ver.
       const repaso = new Date().getUTCHours() === 9 ? await repasoNocturno() : 0;
       return json({ usuarios: hechos.length, repaso });

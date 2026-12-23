@@ -1,6 +1,6 @@
 // Mis Finanzas — funciona sin red con lo último que bajó.
-const V = 'mf-16';
-const BASE = ['./', 'index.html', 'app.css?v=16', 'tarjetas.js?v=16', 'conectar.js?v=16', 'app.js?v=16', 'vendor/supabase.js?v=16', 'icono.svg', 'icono-180.png', 'manifest.webmanifest', 'instalar.html', 'instalar.js?v=16'];
+const V = 'mf-17';
+const BASE = ['./', 'index.html', 'app.css?v=17', 'tarjetas.js?v=17', 'conectar.js?v=17', 'plan.js?v=17', 'grupos.js?v=17', 'demo.js?v=17', 'fuentes/funnel.woff2', 'app.js?v=17', 'vendor/supabase.js?v=17', 'icono.svg?v=17', 'icono-180.png?v=17', 'manifest.webmanifest', 'instalar.html', 'instalar.js?v=17'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(V).then((c) => c.addAll(BASE.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));

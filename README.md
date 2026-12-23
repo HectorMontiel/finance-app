@@ -3,7 +3,11 @@
 App para ver en qué se va el dinero sin capturar nada. Cada persona entra con su cuenta de
 Google, da permiso de sólo lectura a su Gmail y la app lee los avisos de Santander, Banamex y BBVA (compras,
 transferencias, depósitos y retiros). Una IA (Gemini) clasifica cada comercio nuevo y lo guarda
-en un diccionario que comparten todos los usuarios.
+en un diccionario común (cada quien sólo puede leer sus propios comercios).
+
+Lo que la distingue: resta lo que falta por cobrarse antes del próximo pago («Hoy» y «Plan»), responde
+«¿Me alcanza?» de contado o a meses sin intereses, reparte las compras a meses, divide gastos con otras
+personas (`grupos.js`) y tiene un ejemplo sin cuenta en `?demo` (`demo.js`, datos inventados).
 
 ## Cómo funciona
 

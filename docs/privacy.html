@@ -5,16 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Política de Privacidad — Mis Finanzas</title>
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 800px; margin: 40px auto; padding: 0 20px; color: #1a1a2e; line-height: 1.7; }
-  h1 { color: #4f46e5; }
-  h2 { color: #312e81; margin-top: 2em; }
-  a { color: #4f46e5; }
-  .updated { color: #6b7280; font-size: 0.9em; }
+  @font-face { font-family: "Funnel Display"; src: url(fuentes/funnel.woff2) format("woff2"); font-weight: 300 800; }
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 680px; margin: 0 auto; padding: 36px 20px 60px; color: light-dark(#15172b, #f1f2f9); background: light-dark(#eff1f6, #0d0f1c); }
+  h1, h2 { font-family: "Funnel Display", sans-serif; line-height: 1.15; letter-spacing: -.02em; } h1 { font-size: 34px; } h2 { font-size: 21px; margin-top: 2em; }
+  a { color: light-dark(#cf0069, #ff62ab); } .updated { opacity: .7; font-size: .9em; }
 </style>
 </head>
 <body>
 
-<h1>💳 Política de Privacidad — Mis Finanzas</h1>
+<h1>Política de Privacidad — Mis Finanzas</h1>
 <p class="updated">Última actualización: 23 de diciembre de 2026</p>
 
 <h2>1. Información que recopilamos</h2>
@@ -32,12 +32,15 @@
   <li>No vendemos ni compartimos tu información. La única excepción es técnica: para clasificar automáticamente un comercio nuevo, enviamos <b>sólo el nombre del comercio</b> (por ejemplo «OXXO CENTRO») a Google Gemini. Nunca enviamos montos, fechas, tu nombre ni tu correo.</li>
   <li>Si un aviso del banco viene con un diseño que no conocemos, guardamos un fragmento de ese aviso junto al movimiento para que tú confirmes el monto. Sólo tú lo ves.</li>
   <li>El asesor de tarjetas manda a un modelo de IA sólo la pregunta que escribes y los porcentajes de tus tarjetas (por producto, sin números). Nunca manda tus movimientos, lo que gastas ni tu nombre.</li>
-  <li>El diccionario de comercios → categoría es compartido entre usuarios, pero no indica quién compró dónde.</li>
+  <li>La categoría de cada comercio se aprende una vez y sirve para todos, pero cada persona sólo puede consultar los comercios donde ella misma ha comprado.</li>
   <li>Los tokens de acceso a Gmail se almacenan cifrados con AES-256-GCM y solo se usan para el proceso automatizado de lectura de correos.</li>
 </ul>
 
+<h2>Gastos compartidos</h2>
+<p>Si creas un grupo o te unes a uno, sus integrantes ven el nombre que pusiste y los gastos que alguien agregue <strong>a ese grupo</strong> (concepto, monto, fecha, quién pagó y cómo se dividió). Nunca ven tus demás movimientos, tu correo ni tus tarjetas. Quien tenga el enlace de invitación puede entrar al grupo. Al salir o borrar tu cuenta, tu nombre se quita; los montos se quedan para no alterar las cuentas de los demás.</p>
+
 <h2>3. Acceso a Gmail</h2>
-<p>La aplicación solicita permiso de <strong>solo lectura</strong> a tu Gmail (<code>gmail.readonly</code>). Esto significa:</p>
+<p>Conectar Gmail es opcional: también puedes usar Apple Pay o anotar a mano. Si lo conectas, la aplicación solicita permiso de <strong>solo lectura</strong> a tu Gmail (<code>gmail.readonly</code>). Esto significa:</p>
 <ul>
   <li>Solo leemos correos de notificaciones bancarias de Santander, Banamex y BBVA.</li>
   <li>Nunca enviamos, modificamos ni eliminamos correos.</li>
