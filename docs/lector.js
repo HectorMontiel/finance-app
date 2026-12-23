@@ -162,7 +162,7 @@ function leerCuenta(R, per, op, P) {
 function comoFilas(M, tj) {
   const filas = []; for (const r of M) {
     let c = limpiaC(r.c) || limpiaC(r.x.join(' ')); if (/^(?:pago|spei|transf|traspaso|deposito|retiro|cargo|compra|abono|envio)\b/i.test(c) && r.x.length && c.length < 34) c = limpiaC(`${c} ${r.x.slice(0, 2).join(' ')}`);
-    const t = sinAc(c), dep = r.k === 'abono'; filas.push({ f: r.f, h: '', m: r.m, tipo: dep ? 'deposito' : /retiro.*(?:cajero|atm|efectivo)|disposicion|^retiro/.test(t) ? 'retiro' : /transfer|spei|traspaso|cuenta de tercero/.test(t) ? 'transferencia' : 'compra', c: c || (dep ? 'DEPÓSITO' : 'CARGO'), tj });
+    const t = sinAc(c), dep = r.k === 'abono'; filas.push({ f: r.f, h: '', m: r.m, tipo: dep ? 'deposito' : /retiro.*(?:cajero|atm|efectivo)|disposicion|^retiro/.test(t) ? 'retiro' : /transfer|spei|traspaso|orden de pago|pago interbancario|cuenta de tercero/.test(t) ? 'transferencia' : 'compra', c: c || (dep ? 'DEPÓSITO' : 'CARGO'), tj });
   } return filas;
 }
 /* Todas las maneras de leer una cuenta; se queda la que cuadra. */

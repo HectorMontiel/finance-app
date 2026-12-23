@@ -6,7 +6,7 @@ import { EMISORES, TIENDAS } from "./dominios.ts";
 import { leerCualquiera } from "./cualquiera.ts";
 import { leerLinea } from "./lineas.ts";
 
-export interface FichaTj { banco: string; tipo: string; n: string; num?: string; visto?: string; al?: string; corte?: number; dias?: number; vence?: string; pagar?: number; pagado?: { f: string; m: number }; ad?: boolean }
+export interface FichaTj { banco: string; tipo: string; n: string; num?: string; visto?: string; al?: string; corte?: number; dias?: number; vence?: string; pagar?: number; pagado?: { f: string; m: number }; pagos?: { f: string; m: number }[]; ad?: boolean }
 export interface AvisoTj extends Omit<FichaTj, "n"> { visto: string; mov?: Mov; quiza?: boolean; ajena?: boolean }
 
 // Santander, Banamex y BBVA avisan cada movimiento: sus tarjetas salen de ahí.
@@ -25,7 +25,14 @@ function fechaCerca(d: string, m: string, a: string | undefined, ref: string): s
   return (a ? [f(+a)] : [f(y - 1), f(y), f(y + 1)]).filter((x) => !isNaN(Date.parse(x))).sort((p, q) => Math.abs(dias(ref, p)) - Math.abs(dias(ref, q)))[0] || "";
 }
 
-/** `yo` es tu primer nombre: lo que te mandas a ti mismo no es gasto ni ingreso. */
+/** ¿Es tu nombre? Si se conoce tu apellido, también debe coincidir: hay más de un Luis. */
+export function esYo(quien: string, yo: string): boolean {
+  const p = (s: string) => llano(s).split(/[^a-z]+/).filter((x) => x.length > 2), Q = p(quien), Y = p(yo); if (!Y.length || !Q.length) return false;
+  if (Y.length < 2) return Q.includes(Y[0]);
+  const pila = Y.slice(0, Y.length > 3 ? 2 : 1); return pila.some((x) => Q.includes(x)) && (Q.length < 2 || Y.slice(pila.length).some((x) => Q.includes(x)));
+}
+
+/** `yo` es tu nombre: lo que te mandas a ti mismo se guarda marcado (extra.yo) y la app no lo suma. */
 export function leerAvisoTj(de: string, asunto: string, texto: string, llegada: string, id = "", yo = ""): AvisoTj | null {
   const banco = prestaDe(de); if (!banco || CON_LECTOR.includes(banco) || /@(?:[\w-]+\.)*(?:marketing|promo\w*|hello|mkt|comunicaci\w+|legal)\.|<?(?:mkt|promo\w*|comunicaciones|newsletter)@/i.test(de)) return null;
   const a = llano(asunto), t = llano(texto).slice(0, 4000), hoy = llegada.slice(0, 10), hora = llegada.slice(11, 16);
@@ -51,8 +58,8 @@ export function leerAvisoTj(de: string, asunto: string, texto: string, llegada: 
   }
   // Nu: lo que entra y sale de tu cuenta
   if (banco === "nu" && /recibiste una transferencia|transferencia fue exitosa/.test(a)) {
-    const sale = /exitosa/.test(a), m = t.match(new RegExp(`monto:? ?${$M}`)), quien = (sale ? t.match(/\bnombre: ?(.{2,50}?) entidad:/) : t.match(/hola,? [^:]{2,40}: ?(.{2,60}?) hizo una transferencia/))?.[1] || "", v = m ? num(m[1]) : 0, mio = !yo || quien.split(" ").includes(llano(yo).split(" ")[0]);
-    return { ...base, tipo: "debito", ...(v > 0 && quien && !mio && id ? { mov: mov({ m: v, tipo: sale ? "transferencia" : "deposito", c: quien.toUpperCase().slice(0, 60) }) } : {}) };
+    const sale = /exitosa/.test(a), m = t.match(new RegExp(`monto:? ?${$M}`)), quien = (sale ? t.match(/\bnombre: ?(.{2,50}?) entidad:/) : t.match(/hola,? [^:]{2,40}: ?(.{2,60}?) hizo una transferencia/))?.[1] || "", v = m ? num(m[1]) : 0, mio = !!yo && esYo(quien, yo);
+    return { ...base, tipo: "debito", ...(v > 0 && quien && id ? { mov: mov({ m: v, tipo: sale ? "transferencia" : "deposito", c: quien.toUpperCase().slice(0, 60), extra: { banco, ...(mio ? { yo: "1" } : {}) } }) } : {}) };
   }
   // Mercado Pago avisa cada compra; sólo cuenta la que fue con SU tarjeta (las de otro banco ya las avisa ese banco)
   if (banco === "mercadopago" && /^pago aprobado/.test(a)) {
@@ -64,8 +71,8 @@ export function leerAvisoTj(de: string, asunto: string, texto: string, llegada: 
   // Los demás bancos: cada compra, retiro, depósito o transferencia
   if (banco === "nu" || TIENDAS.includes(banco)) return null;
   const x = leerCualquiera(asunto, texto, llegada); if (!x) return null;
-  const tipo = SOLO_CREDITO.includes(banco) ? "credito" : SOLO_CUENTA.includes(banco) ? "debito" : x.clase || "credito", quiza = tipo !== "debito" && !SOLO_CREDITO.includes(banco) && !x.clase, mio = !!yo && x.c.toLowerCase().split(" ").includes(llano(yo).split(" ")[0]) && x.tipo !== "compra";
-  return { ...base, ajena: true, tipo, ...(quiza ? { quiza } : {}), ...(x.num ? { num: x.num } : {}), ...(x.pagoTj || mio || !id ? {} : { mov: mov({ f: x.f, h: x.h, m: x.m, tipo: x.tipo, c: x.c, extra: { banco, ...(x.duda.length ? { revisar: x.duda.join(","), texto: t.slice(0, 420) } : {}) } }) }) };
+  const tipo = SOLO_CREDITO.includes(banco) ? "credito" : SOLO_CUENTA.includes(banco) ? "debito" : x.clase || "credito", quiza = tipo !== "debito" && !SOLO_CREDITO.includes(banco) && !x.clase, mio = !!yo && x.tipo !== "compra" && x.tipo !== "retiro" && esYo(x.c, yo);
+  return { ...base, ajena: true, tipo, ...(quiza ? { quiza } : {}), ...(x.num ? { num: x.num } : {}), ...(x.pagoTj || !id ? {} : { mov: mov({ f: x.f, h: x.h, m: x.m, tipo: x.tipo, c: x.c, extra: { banco, ...(mio ? { yo: "1" } : {}), ...(x.dest ? { dest: x.dest } : {}), ...(x.duda.length ? { revisar: x.duda.join(","), texto: t.slice(0, 420) } : {}) } }) }) };
 }
 
 /** Fuera los avisos de un banco sobre una tarjeta que ya es de otro. `otros`: terminaciones que ya avisa Santander, BBVA o Banamex. */
@@ -83,6 +90,8 @@ export function ponerAvisos(fichas: Record<string, FichaTj>, avisos: AvisoTj[]):
     if (!ya && Object.keys(F).length >= 30) continue;
     F[k] = { n: d.tipo === "credito" ? "Crédito" : "Débito", ...(nuevo ? { ...ya, ...d } : { ...d, ...ya }) } as FichaTj;
     if (F[k].num === k) delete F[k].num;
+    // Todos los pagos que confirmó, no sólo el último: así se sabe qué envíos fueron para pagarla.
+    if (x.pagado) { const p = x.pagado; F[k].pagos = [...(ya?.pagos || []).filter((q) => q.f !== p.f || q.m !== p.m), p].sort((q, r) => q.f.localeCompare(r.f)).slice(-80); }
     // Un estado de cuenta nuevo sin fecha o sin monto no hereda los del mes pasado.
     if (nuevo && x.corte) { if (!x.vence) delete F[k].vence; if (x.pagar == null) delete F[k].pagar; }
     if (mov) mov.tj = k;

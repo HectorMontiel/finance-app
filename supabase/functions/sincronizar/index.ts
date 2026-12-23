@@ -25,7 +25,7 @@ const SUBS: Record<string, string[]> = {
   entretenimiento: ["cine", "eventos y conciertos", "videojuegos", "actividades y paseos"],
   apuestas: ["apuestas deportivas", "casino"],
   salud: ["farmacia", "médico", "dentista", "laboratorio", "óptica"],
-  servicios: ["luz, agua o gas", "teléfono e internet", "renta y hogar", "seguros", "escuela", "gobierno", "cuidado personal", "lavandería"],
+  servicios: ["luz, agua o gas", "teléfono e internet", "renta y hogar", "seguros", "escuela", "gobierno", "cuidado personal", "lavandería", "comisiones e intereses"],
   creditos: ["crédito de auto", "crédito de casa", "préstamo personal", "crédito de nómina", "crédito de tienda", "crédito educativo", "crédito"],
   compras: ["ropa y calzado", "electrónica", "hogar y ferretería", "tienda en línea", "departamental", "regalos y flores", "mascotas", "belleza"],
   viajes: ["hospedaje", "vuelos", "agencia o tour"],
@@ -90,10 +90,12 @@ async function reservarLlamada(comercios: number): Promise<boolean> {
   return true;
 }
 
+/** Lo que cobra el propio banco: no hace falta preguntarle a la IA. */
+const DEL_BANCO = /^AJUSTE DE (?:INTERES|IMPUESTO)|\bINTERES(?:ES)? (?:E IVA|ORDINARI|MORATORI|DEL? PER)|^COMISI[OÓ]N(?! (?:FED|EST|DE AGUA|MUN))|\bANUALIDAD\b|^IVA (?:DE )?(?:INTERES|COMISI)/i;
 /** Sin IA: el comercio entra al diccionario con la regla y la IA lo ve en la pasada nocturna. */
 async function guardarComoRegla(pendientes: { clave: string; ejemplo: string; pista: string }[]) {
   if (!pendientes.length) return;
-  await sb.from("diccionario").upsert(pendientes.map((p) => ({ clave: p.clave, cat: p.pista, ...(subCredito(p.ejemplo) ? { cat: "creditos" } : {}), sub: esGasolina(p.ejemplo) ? "gasolina" : subCredito(p.ejemplo) || null, fuente: "regla", ia: esGasolina(p.ejemplo) || !!subCredito(p.ejemplo), ejemplo: p.ejemplo, esencial: subCredito(p.ejemplo) ? true : ESENCIAL_POR_DEFECTO[p.pista] ?? null })), { onConflict: "clave", ignoreDuplicates: true });
+  await sb.from("diccionario").upsert(pendientes.map((p) => ({ clave: p.clave, cat: p.pista, ...(subCredito(p.ejemplo) ? { cat: "creditos" } : {}), sub: esGasolina(p.ejemplo) ? "gasolina" : subCredito(p.ejemplo) || (DEL_BANCO.test(p.ejemplo) ? "comisiones e intereses" : null), fuente: "regla", ia: esGasolina(p.ejemplo) || !!subCredito(p.ejemplo) || DEL_BANCO.test(p.ejemplo), ejemplo: p.ejemplo, esencial: subCredito(p.ejemplo) ? true : ESENCIAL_POR_DEFECTO[p.pista] ?? null })), { onConflict: "clave", ignoreDuplicates: true });
 }
 
 /** Manda a la IA, en tandas de 80, lo que aún no ha visto, sin pasar el tope del día. Devuelve cuántas clasificó. */
@@ -107,6 +109,7 @@ async function pasarPorIA(pendientes: { clave: string; ejemplo: string; pista: s
     const filas = lote.map((p) => {
       let c = r?.[p.clave];
       if (c && esGasolina(p.ejemplo)) c = { ...c, cat: "transporte", sub: "gasolina", esencial: true, confianza: 1 }; // la regla manda
+      if (c && DEL_BANCO.test(p.ejemplo)) c = { ...c, cat: "servicios", sub: "comisiones e intereses", esencial: true, confianza: 1 };
       if (c && subCredito(p.ejemplo)) c = { ...c, cat: "creditos", sub: subCredito(p.ejemplo), esencial: true, confianza: 1 };
       return c
         ? { clave: p.clave, cat: c.cat, sub: c.sub ?? null, esencial: c.esencial ?? null, nombre: c.nombre ?? null, confianza: c.confianza ?? null, fuente: "ia", ia: true, ejemplo: p.ejemplo }
@@ -200,10 +203,11 @@ async function creditosDeCorreo(uid: string, F: Fuente, vistos: Set<string>) {
 
 /** Tarjetas de los demás bancos por sus avisos: corte, pago, terminación. Se crean solas. */
 async function tarjetasDeCorreo(uid: string, F: Fuente, vistos: Set<string>): Promise<number> {
-  const marca = (i: string) => "tarjeta2:" + i, listo = marca("listo:" + F.pre), todo = vistos.has(listo), ids = (await F.tarjetas(todo ? 30 : 400)).filter((i) => !vistos.has(marca(i))).slice(0, 120);
+  const marca = (i: string) => "tarjeta3:" + i, listo = marca("listo:" + F.pre), todo = vistos.has(listo), ids = (await F.tarjetas(todo ? 30 : 400)).filter((i) => !vistos.has(marca(i))).slice(0, 120);
   if (!ids.length) { if (!todo) await sb.from("correos").upsert({ user_id: uid, msg_id: listo, estado: "ignorado" }, { onConflict: "user_id,msg_id" }); return 0; }
   const { data: p } = await sb.from("perfiles").select("nombre,tarjetas_banco").eq("user_id", uid).maybeSingle();
-  const correos = await F.traer(ids), leidos = correos.map((c) => leerAvisoTj(c.de, c.asunto, c.texto, c.llegada, c.id, p?.nombre || "")).filter(Boolean) as AvisoTj[], otros: string[] = [];
+  const { data: au } = await sb.auth.admin.getUserById(uid), yo = String(au?.user?.user_metadata?.full_name || au?.user?.user_metadata?.name || p?.nombre || "");
+  const correos = await F.traer(ids), leidos = correos.map((c) => leerAvisoTj(c.de, c.asunto, c.texto, c.llegada, c.id, yo)).filter(Boolean) as AvisoTj[], otros: string[] = [];
   for (const n of new Set(leidos.filter((x) => x.ajena && x.num).map((x) => x.num!))) { const { data } = await sb.from("movimientos").select("id").eq("user_id", uid).eq("tj", n).or("fmt.is.null,fmt.neq.O").limit(1); if (data?.length) otros.push(n); }
   const avisos = sinAjenas(p?.tarjetas_banco || {}, leidos, otros);
   if (avisos.length) { const { error } = await sb.from("perfiles").update({ tarjetas_banco: ponerAvisos(p?.tarjetas_banco || {}, avisos) }).eq("user_id", uid); if (error) throw new Error(error.message); }

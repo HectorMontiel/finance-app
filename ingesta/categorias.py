@@ -13,6 +13,10 @@ CATEGORIAS = [
 ]
 
 _REGLAS: list[tuple[str, str]] = [
+    # Lo que cobra el propio banco (la CFE también empieza con «COMISION»)
+    (r"^AJUSTE\s+DE\s+(?:INTERES|IMPUESTO)|\bINTERES(?:ES)?\s+(?:E\s+IVA|ORDINARI|MORATORI|DEL?\s+PER)|^COMISI[OÓ]N(?!\s+(?:FED|EST|DE\s+AGUA|MUN))|\bANUALIDAD\b|^IVA\s+(?:DE\s+)?(?:INTERES|COMISI)",
+     "servicios"),
+
     # Apuestas (antes de todo: NMX*NOVIBET no debe caer en otra cosa)
     (r"NOVIBET|OPERADORAENTREUER|PLAYDOIT|CALIENTE|CODERE|BETCRIS|BET365|STRENDUS|WINPOT|BETWAY|1XBET|CASINO|YAJUEGO|JUEGAENLINEA",
      "apuestas"),

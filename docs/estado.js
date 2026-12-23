@@ -238,7 +238,7 @@ function leerEstado(R0, archivo = '') {
       // «Tu compra pasó a meses»: el banco la abona completa y la vuelve a cobrar por partes. La compra ya está en la tabla de meses.
       if (credito && !m.msi && /(?:\b(?:a|para) (?:\d+ )?meses|n?msi\b|diferid|trasp\.? a prom|financ\w*\.? compras)/.test(t) && (m.v > 0 || /^alta |trasp/.test(t))) { if (m.v > 0) conv.push(m.v); continue; }
       if (!m.msi && meses.length && /^\d{1,2} de \d{1,2} |\d\s*\/\s*\d{1,2}$/.test(t) && meses.some((q) => clv(q.c) === clv(m.c))) continue;
-      const tipo = m.v > 0 ? 'deposito' : /retiro.*(?:cajero|atm|efectivo)|disposicion|^retiro/.test(t) ? 'retiro' : !credito && /transfer|spei|traspaso|cuenta de tercero/.test(t) ? 'transferencia' : 'compra';
+      const tipo = m.v > 0 ? 'deposito' : /retiro.*(?:cajero|atm|efectivo)|disposicion|^retiro/.test(t) ? 'retiro' : !credito && /transfer|spei|traspaso|orden de pago|pago interbancario|cuenta de tercero/.test(t) ? 'transferencia' : 'compra';
       filas.push({ f: m.f, h: '', m: Math.abs(m.v), tipo, c: m.c || (tipo === 'deposito' ? 'DEPÓSITO' : ''), tj: m.tj || '', ...(m.msi ? { msi: m.msi } : {}) });
     }
     for (const v of conv) if (meses.some((q) => igual(-q.v, v))) { const i = filas.findIndex((x) => !x.msi && x.tipo === 'compra' && igual(x.m, v)); if (i >= 0) filas.splice(i, 1); }

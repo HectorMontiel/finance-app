@@ -21,7 +21,7 @@ test('pagos, compras y transferencias', async () => {
   const c = L('Mercado Pago <info@mercadopago.com>', 'Pago aprobado en CAFE LUNA', 'Le compraste a CAFE LUNA Tu pago fue aprobado Pagaste $ 100 Tarjeta Mercado Pago Crédito **** 1234 1 mes de $ 100', y, 'z', 'Ana'); assert.deepEqual([c.num, c.mov.m, c.mov.c, c.mov.tipo], ['1234', 100, 'CAFE LUNA', 'compra']);
   assert.equal(L('Mercado Pago <info@mercadopago.com>', 'Pago aprobado en CAFE LUNA', 'Pagaste $ 100 Visa terminada en 9999', y, 'z', 'Ana'), null);
   const s = (q) => L(NU, 'Tu transferencia fue exitosa', `Detalles Monto: $2,007.96 Fecha: 15/SEP/2026 Hora: 19:52 Folio: X Nombre: ${q} Entidad: SANTANDER CLABE: ••••1234`, y, 'z', 'Ana López');
-  assert.deepEqual([s('Taller Ruiz').mov.m, s('Taller Ruiz').mov.tipo, s('Taller Ruiz').mov.c], [2007.96, 'transferencia', 'TALLER RUIZ']); assert.equal(s('Ana Lopez').mov, undefined);
+  assert.deepEqual([s('Taller Ruiz').mov.m, s('Taller Ruiz').mov.tipo, s('Taller Ruiz').mov.c], [2007.96, 'transferencia', 'TALLER RUIZ']); assert.equal(s('Ana Lopez').mov.extra.yo, '1'); assert.equal(s('Ana Torres').mov.extra.yo, undefined, 'otra Ana sí es gasto'); assert.equal(s('Taller Ruiz').mov.extra.yo, undefined);
   assert.equal(L(NU, '¡Recibiste una transferencia!', 'Hola, Ana: LUIS SOTO hizo una transferencia a tu Cuenta Nu por: Monto: $500.00 Fecha', y, 'z', 'Ana').mov.tipo, 'deposito');
 });
 test('una sola tarjeta por banco: la terminación se le suma, no crea otra', async () => {
@@ -31,4 +31,8 @@ test('una sola tarjeta por banco: la terminación se le suma, no crea otra', asy
   const G = P(F, [{ banco: 'nu', tipo: 'credito', visto: '2026-11-11', al: '2026-11-11', corte: 9, pagar: 50 }]); assert.equal(G.NU.corte, 11, 'uno viejo no pisa');
   assert.ok(!('pagar' in P(F, [{ banco: 'nu', tipo: 'credito', visto: '2027-01-11', al: '2027-01-11', corte: 11 }]).NU));
   const c = L('Mercado Pago <info@mercadopago.com>', 'Pago aprobado en X', 'Pagaste $ 10 Tarjeta Mercado Pago Crédito **** 1234', y, 'z', 'Ana'); assert.deepEqual(Object.keys(P({}, [c])), ['1234']); assert.equal(c.mov.tj, '1234');
+});
+test('se guardan todos los pagos que confirmó el banco, sin repetir', async () => {
+  const { ponerAvisos: P } = await mod(), a = (f, m) => ({ banco: 'nu', tipo: 'credito', visto: f, pagado: { f, m } });
+  const F = P(P({}, [a('2026-12-22', 339), a('2026-11-20', 500)]), [a('2026-12-22', 339)]); assert.deepEqual(F.NU.pagos, [{ f: '2026-11-20', m: 500 }, { f: '2026-12-22', m: 339 }]); assert.equal(F.NU.pagado.m, 339);
 });

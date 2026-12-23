@@ -32,7 +32,6 @@ test('publicidad, rechazos, bloqueos y pagos propios no son gasto', async () => 
     ['a@scotiabank.com.mx', '3 meses sin intereses', 'Compra en LIVERPOOL desde $3,000.00 y paga a meses con tu tarjeta de crédito Scotiabank'],
     ['a@banorte.com', 'Banorte', 'Operación: Pago de Tarjeta de Crédito Otros Bancos Fecha de Operación: 10/Dic/2026 Cuenta Origen: Cuenta - ******4321 Tarjeta Destino: ****9999 Importe: $2,754.00 MN'],
     ['a@banorte.com', 'Banorte', 'La siguiente operación ha sido registrada Operación: Bloqueo de Tarjeta Digital de Débito Cuenta ****4321 $300.00'],
-    ['a@bancoazteca.com.mx', 'Transferencia', 'Hiciste una transferencia por $900.00 desde tu cuenta terminación 5566. Beneficiario: ANA LOPEZ Fecha: 10/12/2026'],
     ['a@liverpool.com.mx', 'Tu compra', 'Gracias por tu compra. Realizaste una compra por $999.00 en Liverpool con tarjeta terminación 1111'],
     ['a@inbursa-avisos.com', 'Compra', 'Realizaste una compra por $1,250.00 en LIBRERIA con tu tarjeta de crédito terminación 1212'],
     ['a@bb.com.mx', 'Pago en línea', 'Le notificamos que usted ha girado instrucciones para realizar el siguiente pago: Pago en linea Fecha de operacion: 2026-12-10 Servicio: GOBIERNO Concepto: Pago Importe: $587.00 Moneda: MXN Forma de pago: Tarjeta credito'],
@@ -53,4 +52,27 @@ test('todos los emisores tienen nombre en la app', async () => {
   const { EMISORES } = await import('../supabase/functions/_comun/dominios.ts'), s = require('fs').readFileSync(__dirname + '/../docs/tarjetas.js', 'utf8'), N = new Function(s.match(/const BANCOS_N = \{[\s\S]*?\};/)[0] + 'return BANCOS_N')();
   assert.deepEqual(Object.keys(EMISORES).filter((k) => !N[k]), []);
   const D = Object.values(EMISORES).flat(); assert.equal(new Set(D).size, D.length);
+});
+test('mandar dinero no es comprar, lo llame como lo llame el banco', async () => {
+  const { leerCualquiera: Q } = await import('../supabase/functions/_comun/cualquiera.ts');
+  const op = (o, x = '') => { const r = Q('Banorte', `La siguiente operación ha sido registrada: Operación: ${o} Fecha de Operación: 10/Dic/2026 Hora de Operación: 14:19:00 horas Cuenta Origen: ************4321 ${x}Importe: $6,000.00 MN Fecha de Aplicación: 2026-12-10`, y); return r && [r.tipo, r.c, r.dest || '', r.pagoTj ? 'pago' : '']; };
+  for (const [o, x, e] of [
+    ['COMPRA ORDEN DE PAGO SPEI', '', ['transferencia', 'TRANSFERENCIA', '', '']],
+    ['CARGO ORDEN DE PAGO SPEI', '', ['transferencia', 'TRANSFERENCIA', '', '']],
+    ['ORDEN DE PAGO SPEI', '', ['transferencia', 'TRANSFERENCIA', '', '']],
+    ['ABONO ORDEN DE PAGO SPEI', '', ['deposito', 'DEPÓSITO', '', '']],
+    ['ORDEN DE PAGO SPEI RECIBIDA', '', ['deposito', 'DEPÓSITO', '', '']],
+    ['TRASPASO ENTRE CUENTAS PROPIAS', '', ['transferencia', 'ENTRE MIS CUENTAS', '', '']],
+    ['PAGO POR TRANSFERENCIA', 'CLABE Destino: ****9876 ', ['transferencia', 'CUENTA ·9876', '9876', '']],
+    ['TRANSFERENCIA SPEI', 'Banco destino: NU MEXICO CLABE destino: ****9876 ', ['transferencia', 'NU MEXICO ·9876', '9876', '']],
+    ['CARGO POR PAGO CONCENTRACION', '', ['compra', 'PAGO DE SERVICIOS', '', '']],
+    ['COMPRA EN SPEISHOP CENTRO', '', ['compra', 'SPEISHOP CENTRO', '', '']],
+    ['PAGO DE TARJETA DE CREDITO', '', null],
+    ['DEVOLUCION DE COMPRA', 'Comercio: ZAPATERIA MODELO ', ['deposito', 'DEVOLUCION ZAPATERIA MODELO', '', '']],
+    ['RETIRO EN CAJERO', '', ['retiro', 'RETIRO EN CAJERO', '', '']],
+  ]) assert.deepEqual(op(o, x), e, o);
+  const f = (t, a = 'Aviso') => { const r = Q(a, t, y); return r && [r.tipo, r.m]; };
+  assert.deepEqual(f('Se realizó un cargo por SPEI de $1,500.00 M.N. a su cuenta terminación 1212 el 10/12/2026'), ['transferencia', 1500]);
+  assert.deepEqual(f('Se realizó una transferencia SPEI recibida por $1,500.00 M.N. en su cuenta terminación 1212 el 10/12/2026'), ['deposito', 1500]);
+  assert.deepEqual(f('Se realizó una compra por $1,500.00 en TACOS con tu tarjeta terminación 1212. Consulta nuestra política de devolucion', 'Compra'), null);
 });

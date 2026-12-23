@@ -130,7 +130,7 @@ function aMovimientos({ datos, col }, alReves) {
   for (const x of sueltos) {
     const v = (x.seguro || !voltear ? x.v : -x.v) * (alReves ? -1 : 1);
     if (v > 0 && PAGO_TARJETA.test(x.c)) { pagos++; continue; } // pagar tu tarjeta no es un ingreso
-    const tipo = v > 0 ? 'deposito' : /retiro.*(cajero|atm|efectivo)|disposicion|^retiro$/.test(sinAc(x.c)) || /^retiro/.test(x.t) && col.tipo != null && col.cargo == null ? 'retiro' : /transfer|spei/.test(`${sinAc(x.c)} ${x.t}`) ? 'transferencia' : 'compra';
+    const tipo = v > 0 ? 'deposito' : /retiro.*(cajero|atm|efectivo)|disposicion|^retiro$/.test(sinAc(x.c)) || /^retiro/.test(x.t) && col.tipo != null && col.cargo == null ? 'retiro' : /transfer|spei|traspaso|orden de pago|pago interbancario/.test(`${sinAc(x.c)} ${x.t}`) ? 'transferencia' : 'compra';
     filas.push({ f: x.f, h: x.h, m: Math.abs(v), tipo, c: x.c || (tipo === 'deposito' ? 'DEPÓSITO' : ''), tj: x.tj });
   }
   return { ...sinAMano(filas), fuera, pagos };
