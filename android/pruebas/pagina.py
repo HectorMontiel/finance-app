@@ -27,4 +27,12 @@ def leer():
     fallas.clear(); pide("Page.reload"); fin = time.time() + 15
     while time.time() < fin and len(texto()) < 40: time.sleep(1)
     print("texto antes:", repr(antes[:60]), "| al recargar:", repr(texto()[:60]))
-    return antes, fallas
+    # Todas las pantallas del ejemplo, y el estudio de la tarjeta.
+    pide("Page.navigate", url="https://hectormontiel.github.io/finance-app/?demo"); time.sleep(8)
+    r = pide("Runtime.evaluate", awaitPromise=True, returnByValue=True, expression="""(async () => { const z = (s) => new Promise((r) => setTimeout(r, s)), o = [];
+      for (const v of Object.keys(VISTAS)) { try { ir(v); await z(700); o.push(v + ' ' + document.querySelector('#app').innerText.length); } catch (e) { o.push('FALLA ' + v + ' ' + e.stack); } }
+      for (const [k] of PESTANAS) { try { hojaTarjeta('4021', k); await z(300); } catch (e) { o.push('FALLA tarjeta ' + k + ' ' + e.stack); } }
+      try { cerrarHoja(); hacerAgenda(); } catch (e) { o.push('FALLA agenda ' + e.stack); }
+      await z(500); ir('tarjetas'); await z(1500); return o; })()""")
+    o = r.get("result", {}).get("value") or [f"FALLA {json.dumps(r)[:400]}"]
+    print("pantallas:", o); return antes, fallas + [x for x in o if x.startswith("FALLA") or x.endswith(" 0")]

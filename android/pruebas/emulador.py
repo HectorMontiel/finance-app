@@ -56,7 +56,7 @@ sh(f"am start -W -n {PKG}/app.misfinanzas.Conectar -a android.intent.action.VIEW
 ve("acepta su propio enlace y pide el permiso", "Un permiso y listo" in pantalla()); foto("2-permiso")
 sh(f"cmd notification allow_listener {PKG}/app.misfinanzas.Lector")
 sh("input keyevent HOME"); sh(f"am start -W -n {PKG}/app.misfinanzas.Conectar"); time.sleep(3)
-ve("con el permiso queda lista", "Tus pagos se anotan solos" in pantalla()); foto("3-listo")
+ve("con el permiso queda lista", espera(lambda: "Tus pagos se anotan solos" in pantalla())); foto("3-listo")
 ve("manda sola la prueba de conexión", espera(lambda: any(x["texto"] == "Prueba" for x in llego)))
 sh("input keyevent HOME")
 
@@ -86,7 +86,7 @@ sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /dat
 sh(f"am start -W -n {PKG}/app.misfinanzas.Entrada --es abrir gasto"); time.sleep(20); foto("5-app")
 try:
     import pagina; texto, fallas = pagina.leer()
-    ve("la página se ve", "Mis Finanzas" in texto); print("errores de la página:", fallas[:8]); foto("6-recargada")
+    ve("la página se ve", "Mis Finanzas" in texto); ve("sin errores en la página", not fallas); print("errores de la página:", fallas[:8]); foto("6-pantallas")
 except Exception as e: ve(f"la página se ve ({e!r})", False)
 ve("la app se queda abierta", PKG in pantalla() or "chrome" in sh("dumpsys activity activities | grep ResumedActivity"))
 print("actividad:", [x for x in sh("dumpsys activity activities").splitlines() if "ResumedActivity" in x][:2])
