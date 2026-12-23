@@ -1,8 +1,9 @@
-// Lee los correos nuevos de Santander de cada usuario, los guarda y clasifica.
+// Lee los correos nuevos de Santander, Banamex y BBVA de cada usuario, los guarda y clasifica.
 // - Con la sesión del usuario: procesa una tanda suya y dice cuántos faltan (la app repite hasta 0).
 // - Con la cabecera x-cron: recorre a todos los usuarios con Gmail conectado (lo nuevo de cada uno).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { CORS, type Mov, ORDEN, aTexto, categorizarRegla, claveDe, consultasGmail, descifrarTexto, esDuplicado, esGasolina, json, parsear, sinEntender } from "../_comun/finanzas.ts";
+import { CONSULTAS_OTROS, leerOtro, otroBanco, sinPagosDeTarjeta } from "../_comun/bancos.ts";
 
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const sb = createClient(URL_SB, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -210,6 +211,47 @@ async function todosLosVistos(uid: string): Promise<Set<string>> {
   return s;
 }
 
+/**
+ * Guarda los movimientos de correos. Desde que la persona conectó su iPhone, cada uno pasa por
+ * guardar_movimiento, que lo une con el pago que ya avisó el teléfono en vez de repetirlo.
+ */
+async function guardarMovs(uid: string, movs: Mov[]): Promise<number> {
+  if (!movs.length) return 0;
+  const { data: e } = await sb.from("enlaces").select("creado").eq("user_id", uid).maybeSingle();
+  const desde = e ? new Date(Date.parse(e.creado) - 48 * 36e5).toISOString().slice(0, 10) : "9999";
+  const filas = movs.filter((m) => m.f < desde).map((m) => ({ user_id: uid, id: m.id, f: m.f, h: m.h || null, m: m.m, tipo: m.tipo, c: m.c, tj: m.tj || null, clave: m.clave!, cat_auto: m.cat_auto || null, fmt: m.fmt || null, extra: m.extra || null }));
+  if (filas.length) {
+    const { error } = await sb.from("movimientos").upsert(filas, { onConflict: "user_id,id", ignoreDuplicates: true });
+    if (error) throw new Error(error.message);
+  }
+  let n = filas.length;
+  for (const m of movs.filter((x) => x.f >= desde).sort((a, b) => (a.f + (a.h || "")).localeCompare(b.f + (b.h || "")))) {
+    const { data, error } = await sb.rpc("guardar_movimiento", { uid, x: m, fuente: "C" });
+    if (error) throw new Error(error.message);
+    if (data?.estado === "nuevo") n++;
+  }
+  return n;
+}
+
+/** Banamex y BBVA. Si algo falla aquí, Santander ya quedó guardado. */
+async function otrosBancos(uid: string, at: string, vistos: Set<string>): Promise<number> {
+  const ids: string[] = [];
+  for (const q of CONSULTAS_OTROS) ids.push(...await listarIds(at, q));
+  const correos = await traer(at, ids.filter((i) => !vistos.has(i)).slice(0, 120));
+  if (!correos.length) return 0;
+  const leidos = correos.map((c) => { const b = otroBanco(c.de); return b ? leerOtro(b, c.texto, c.id, c.asunto, c.llegada) : { movs: [] }; });
+  const movs = sinPagosDeTarjeta(leidos);
+  const n = await guardarMovs(uid, movs);
+  for (const p of leidos.map((x) => x.pagoTarjeta)) { // el retiro llegó en una pasada y el pago de la tarjeta en otra
+    if (!p) continue;
+    const dia = (d: number) => new Date(Date.parse(p.f) + d * 864e5).toISOString().slice(0, 10);
+    await sb.from("movimientos").delete().eq("user_id", uid).eq("fmt", "O").eq("c", "RETIRO BANAMEX").eq("m", p.m).gte("f", dia(-1)).lte("f", dia(1));
+  }
+  const con = new Set(movs.map((m) => m.id));
+  await sb.from("correos").upsert(correos.map((c) => ({ user_id: uid, msg_id: c.id, estado: con.has(c.id) ? "ok" : "ignorado" })), { onConflict: "user_id,msg_id" });
+  return n;
+}
+
 async function sincronizarUsuario(uid: string, lote: number) {
   const at = await accesoGmail(uid);
   if (!at) return { error: "reconectar", pendientes: 0, nuevos: 0 };
@@ -249,7 +291,8 @@ async function sincronizarUsuario(uid: string, lote: number) {
   const previos: Mov[] = [];
   for (let i = 0; i < fechas.length; i += 50) {
     const { data } = await sb.from("movimientos").select("id,f,h,m,tj,fmt,tipo,c,extra").eq("user_id", uid).in("f", fechas.slice(i, i + 50)).limit(1000);
-    for (const d of data || []) previos.push({ ...d, m: Number(d.m) } as Mov);
+    // Lo que sólo ha dicho el teléfono (W, V, N) se une después, en guardar_movimiento.
+    for (const d of data || []) if (!["W", "V", "N", "O"].includes(d.fmt)) previos.push({ ...d, m: Number(d.m) } as Mov);
   }
   movs.sort((a, b) => (ORDEN[a.fmt || "A"] ?? 9) - (ORDEN[b.fmt || "A"] ?? 9));
   const guardar: Mov[] = [];
@@ -268,21 +311,21 @@ async function sincronizarUsuario(uid: string, lote: number) {
     estados.push({ user_id: uid, msg_id: m.id, estado: "ok" });
   }
 
-  if (guardar.length) {
-    const filas = guardar.map((m) => ({ user_id: uid, id: m.id, f: m.f, h: m.h || null, m: m.m, tipo: m.tipo, c: m.c, tj: m.tj || null, clave: m.clave!, cat_auto: m.cat_auto || null, fmt: m.fmt || null, extra: m.extra || null }));
-    const { error } = await sb.from("movimientos").upsert(filas, { onConflict: "user_id,id", ignoreDuplicates: true });
-    if (error) throw new Error(error.message);
-  }
+  let nuevosMovs = await guardarMovs(uid, guardar);
   if (estados.length) await sb.from("correos").upsert(estados, { onConflict: "user_id,msg_id" });
 
   const pendientes = Math.max(0, nuevos.length - correos.length);
+  if (!pendientes) {
+    try { nuevosMovs += await otrosBancos(uid, at, vistos); } catch (e) { console.error("otros bancos", String(e)); }
+    await sb.rpc("revisar_sin_confirmar", { uid });
+  }
   // Avisos de dinero que siguen sin entenderse: la app los enseña con su enlace a Gmail.
   const { data: faltan } = await sb.from("correos").select("msg_id").eq("user_id", uid).eq("estado", "no").limit(40);
   const sinLeer = faltan?.length || 0;
   const cambios: Record<string, unknown> = { ultima_sync: new Date().toISOString(), sync_pendientes: pendientes, sync_estado: sinLeer ? `sin_leer:${sinLeer}:${faltan!.slice(0, 10).map((x) => x.msg_id).join(",")}` : "ok", gmail_conectado: true };
   if (dias === null && pendientes === 0) cambios.historial_completo = true;
   await sb.from("perfiles").update(cambios).eq("user_id", uid);
-  return { nuevos: guardar.length, pendientes, revisados: correos.length, total_correos: ids.length };
+  return { nuevos: nuevosMovs, pendientes, revisados: correos.length, total_correos: ids.length };
 }
 
 /**

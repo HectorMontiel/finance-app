@@ -1,7 +1,7 @@
 # Mis Finanzas
 
 App para ver en qué se va el dinero sin capturar nada. Cada persona entra con su cuenta de
-Google, da permiso de sólo lectura a su Gmail y la app lee los avisos de Santander (compras,
+Google, da permiso de sólo lectura a su Gmail y la app lee los avisos de Santander, Banamex y BBVA (compras,
 transferencias, depósitos y retiros). Una IA (Gemini) clasifica cada comercio nuevo y lo guarda
 en un diccionario que comparten todos los usuarios.
 
@@ -46,3 +46,12 @@ python -m venv .venv && .venv/Scripts/pip install -r ingesta/requirements.txt py
 .venv/Scripts/python -m http.server 8650 --bind 127.0.0.1 --directory docs
 python supabase/supa.py desplegar sincronizar
 ```
+
+## Pagos desde el iPhone
+
+La función `avisos` recibe lo que mandan los atajos del iPhone (Apple Pay y notificaciones) con el
+enlace personal de cada quien, que sólo permite agregar. `guardar_movimiento` (en `esquema.sql`) une
+los avisos de un mismo pago que llegan por varias vías. Pruebas:
+
+    node --test tests/telefono.test.ts
+    python supabase/supa.py sql tests/duplicados.sql    # termina en «todo bien» y se deshace

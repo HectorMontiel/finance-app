@@ -2,7 +2,7 @@
    (docs/datos/finanzas.enc, AES-256-GCM) y se abren aquí con tu código. */
 'use strict';
 
-const VERSION = '3.0';
+const VERSION = '3.1';
 
 /* ── Categorías ─────────────────────────────────────────────────────────── */
 const CATS = {
@@ -268,13 +268,16 @@ function pantallaVuelveALaApp() {
 }
 
 async function cargarTodo() {
-  const [perf, movs, dicc] = await Promise.all([
+  const [perf, movs, dicc, tel] = await Promise.all([
     sb.from('perfiles').select('*').eq('user_id', E.usuario.id).maybeSingle(),
     todas('movimientos', 'id,f,h,m,tipo,c,tj,clave,cat_auto,extra'),
     todas('diccionario', 'clave,cat,sub,esencial,nombre,confianza,ia,creado'),
+    sb.from('enlaces').select('ultimo').maybeSingle(),
   ]);
   if (perf.error) throw new Error(perf.error.message);
   E.perfil = perf.data || { gmail_conectado: false, ajustes: {} };
+  E.telUltimo = (tel.data && tel.data.ultimo) || null;
+  E.telListo = !!E.telUltimo;
   E.dicc = Object.fromEntries(dicc.map((d) => [d.clave, d]));
   E.datos = { movs: movs.map((r) => ({ ...r, m: Number(r.m) })), generado: E.perfil.ultima_sync };
   cargarAjustes(E.perfil.ajustes || {});
@@ -315,7 +318,9 @@ const ESENCIAL = { super: true, transporte: true, salud: true, servicios: true, 
 const terminacion = (c) => (String(c).split('·')[1] || '').trim();
 function preparar() {
   const aj = E.aj;
-  const base = (E.datos.movs || []).concat((aj.manuales || []).map((m) => ({ ...m, manual: true })));
+  // Wallet sólo dice el nombre de la tarjeta: si ya dijiste cuál es, se usa su terminación.
+  const dt = (m) => (m.extra && m.extra.cartera && !/^\d{3,4}$/.test(m.tj || '') && (aj.wallet || {})[m.extra.cartera] ? { ...m, tj: aj.wallet[m.extra.cartera] } : m);
+  const base = (E.datos.movs || []).map(dt).concat((aj.manuales || []).map((m) => ({ ...m, manual: true })));
   // Dinero entre tus cuentas: una cuenta a la que mandas Y de la que recibes es tuya (o se compensa).
   const recibes = new Set(base.filter((m) => m.tipo === 'deposito').map((m) => terminacion(m.c)).filter(Boolean));
   const mandas = new Set(base.filter((m) => m.tipo === 'transferencia').map((m) => terminacion(m.c)).filter(Boolean));
@@ -347,7 +352,7 @@ function preparar() {
 const esGasto = (m) => m.tipo !== 'deposito' && m.cat !== 'propias';
 const esIngreso = (m) => m.tipo === 'deposito' && m.cat !== 'propias';
 const gastos = (desde, hasta) => E.movs.filter((m) => esGasto(m) && (!desde || m.f >= desde) && (!hasta || m.f < hasta));
-const nombreTarjeta = (tj) => (tj ? (E.aj.tarjetas[tj] || (tj === 'EFECTIVO' ? 'Efectivo' : `•••• ${tj}`)) : '');
+const nombreTarjeta = (tj) => (tj ? (E.aj.tarjetas[tj] || (tj === 'EFECTIVO' ? 'Efectivo' : /^\d+$/.test(tj) ? `•••• ${tj}` : tj)) : '');
 
 /* ── Periodo de pago ────────────────────────────────────────────────────── */
 function periodo() {
@@ -496,13 +501,16 @@ function vistaInicio() {
   ${tarjetaProgreso()}
   ${!E.perfil.gmail_conectado ? `<button class="llamado" data-acc="conectarGmail" style="margin:0 0 12px">
       <span class="ic">${ic('i-candado')}</span>
-      <span><b>Conecta tu Gmail</b><span>Para leer los avisos de Santander y llenar todo solo</span></span>${ic('i-der')}</button>` : ''}
+      <span><b>Conecta tu Gmail</b><span>Para leer los avisos de tus bancos y llenar todo solo</span></span>${ic('i-der')}</button>` : ''}
+  ${!E.telListo && !leer('mf_no_tel') ? `<div class="llamado" style="margin:0 0 12px"><span class="ic">${ic('i-tarjeta')}</span>
+      <button data-acc="conectarTel" style="all:unset;flex:1;cursor:pointer"><b>Conecta Apple Pay</b><span>Tus pagos con BBVA, Banamex y Santander entran al momento</span></button>
+      <button class="icono-btn" data-acc="noTel" aria-label="Ahora no">${ic('i-x')}</button></div>` : ''}
   ${!(+E.aj.pago_monto) ? `<button class="llamado" data-acc="editarPago" style="margin:0 0 12px">
       <span class="ic">${ic('i-cartera')}</span>
       <span><b>¿Cuánto te pagan y cada cuándo?</b><span>Con eso te digo cuánto puedes gastar al día</span></span>${ic('i-der')}</button>` : ''}
   ${porConf ? `<button class="llamado" data-acc="porConfirmar" style="margin:0 0 12px">
       <span class="ic" style="background:var(--aviso)">${ic('i-alerta')}</span>
-      <span><b>${porConf} ${porConf === 1 ? 'movimiento' : 'movimientos'} por confirmar</b><span>El correo venía distinto; confirma el monto con un toque</span></span>${ic('i-der')}</button>` : ''}
+      <span><b>${porConf} ${porConf === 1 ? 'movimiento' : 'movimientos'} por confirmar</b><span>Confírmalos con un toque</span></span>${ic('i-der')}</button>` : ''}
   ${sinLeerIds().n ? `<button class="llamado" data-acc="irAlertas" style="margin:0 0 12px">
       <span class="ic" style="background:var(--critico)">${ic('i-alerta')}</span>
       <span><b>${sinLeerIds().n} ${sinLeerIds().n === 1 ? 'aviso' : 'avisos'} de Santander sin entender</b><span>Ábrelos en Gmail y agrega el gasto a mano</span></span>${ic('i-der')}</button>` : ''}
@@ -1596,6 +1604,9 @@ function vistaAjustes() {
   </div>
   <p class="texto-3 peq" style="margin:8px 4px 0">La IA clasifica sola cada comercio nuevo. Las tarjetas aparecen solas con su primer correo; aquí sólo les pones nombre.</p>
   </div><div>
+  <div class="seccion"><h2>Tu iPhone</h2></div>
+  <div class="tarjeta plana lista-aj">${item('conectarTel', 'i-tarjeta', 'Apple Pay y notificaciones', E.telListo ? 'Conectado' : 'Conectar')}</div>
+  <p class="texto-3 peq" style="margin:8px 4px 0">Registra al momento lo que pagas con cualquier tarjeta, aunque el banco no mande correo.</p>
   <div class="seccion"><h2>Tu Gmail</h2></div>
   <div class="tarjeta plana lista-aj">
     <div class="item">${ic('i-actualizar')}<span class="cuerpo">${esc(E.usuario.email || '')}<div class="texto-3 peq">${E.perfil.gmail_conectado ? `${E.datos.movs.length.toLocaleString('es-MX')} movimientos${primero ? ` desde ${esc(fMes(mesDe(primero)))}` : ''} · ${E.datos.generado ? esc(haceCuanto(E.datos.generado)) : 'sin leer aún'}` : 'Gmail sin conectar'}</div></span></div>
@@ -1662,6 +1673,7 @@ function hojaDetalle(id) {
       <div class="d">${esc(fDiaLargo(m.f))}${m.h ? ` · ${m.h}` : ''}${m.tj ? ` · ${esc(nombreTarjeta(m.tj))}` : ''}</div>
       ${m.extra && m.extra.concepto ? `<div class="d">Concepto: ${esc(m.extra.concepto)}</div>` : ''}
       <div class="origen">${etiquetaOrigen(m)}</div>
+      ${fuentesDe(m) ? `<div class="d peq">Lo avisó: ${esc(fuentesDe(m))}${m.extra && String(m.extra.fuentes || '').length > 1 ? ' · contado una vez' : ''}</div>` : ''}
     </div>
     ${cbDe(m) ? `<p class="centro" style="margin:-6px 0 14px"><span class="pildora bien">${ic('i-chispa')}Cashback estimado: ${fmt2(cbDe(m))}</span></p>` : ''}
     ${bloqueConfirmar(m)}
@@ -1691,15 +1703,22 @@ function campoMonto(m) {
     <button class="btn ancho" data-acc="noEsMio" data-id="${esc(m.id)}">No contar este movimiento</button>`;
 }
 function bloqueConfirmar(m) {
-  if (!m.revisar) return m.m !== m.original ? `<p class="texto-3 peq centro">El correo decía ${fmt2(m.original)}; tú lo corregiste.</p>` : '';
+  if (!m.revisar) return m.m !== m.original ? `<p class="texto-3 peq centro">El aviso decía ${fmt2(m.original)}; tú lo corregiste.</p>` : '';
+  const motivo = m.extra.revisar === 'cobro' ? 'Apple Pay lo registró, pero el banco no lo ha avisado. Puede que el pago no haya pasado: revísalo en la app de tu banco.'
+    : m.extra.revisar === 'tipo' ? 'El banco no dijo en qué fue. Si sólo moviste dinero entre tus cuentas, márcalo como que no cuenta.'
+      : /^comercio$/.test(m.extra.revisar) ? 'El aviso no decía el comercio. Confirma el monto y, si quieres, ponle nombre abajo.'
+        : 'El aviso venía con un diseño que no conocíamos. Toca lo que pagaste de verdad.';
+  const correo = idCorreo(m);
   const ops = [...new Set([m.original, ...String(m.extra.montos || '').split('|').map(Number)])].filter((x) => x > 0);
   return `<div class="tarjeta" style="margin:4px 0 14px;box-shadow:inset 0 0 0 1.5px var(--aviso)">
     <b>${ic('i-alerta', 'style="width:16px;height:16px;vertical-align:-3px"')} ¿Es correcto este movimiento?</b>
-    <p class="texto-2 peq" style="margin:6px 0 10px">Santander mandó un aviso con un diseño que no conocíamos. Toca lo que pagaste de verdad.</p>
+    <p class="texto-2 peq" style="margin:6px 0 10px">${esc(motivo)}</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${ops.map((x) => `<button class="btn ${x === m.original ? 'primario' : ''}" data-acc="confirmarMonto" data-id="${esc(m.id)}" data-m="${x}">${fmt2(x)}</button>`).join('')}</div>
     <details><summary class="texto-2 peq" style="cursor:pointer">Otro monto o no contarlo</summary>${campoMonto(m)}</details>
-    <details style="margin-top:6px"><summary class="texto-2 peq" style="cursor:pointer">Ver lo que decía el correo</summary><p class="texto-3 peq">${esc(m.extra.texto || '')}</p>${enlaceCorreo(m.id)}</details></div>`;
+    ${m.extra.texto || correo ? `<details style="margin-top:6px"><summary class="texto-2 peq" style="cursor:pointer">Ver lo que decía el aviso</summary><p class="texto-3 peq">${esc(m.extra.texto || '')}</p>${correo ? enlaceCorreo(correo) : ''}</details>` : ''}</div>`;
 }
+/* Los pagos del teléfono («a…») sólo tienen correo si después llegó uno. */
+const idCorreo = (m) => (m.extra && m.extra.correo) || (/^a[0-9a-f]{32}$/.test(m.id) || m.manual ? '' : m.id.replace(/^([0-9a-f]{16})c$/, '$1'));
 const enlaceCorreo = (id) => `<a class="enlace peq" target="_blank" rel="noopener" href="https://mail.google.com/mail/?authuser=${encodeURIComponent(E.usuario?.email || '')}#all/${encodeURIComponent(id)}">Abrir en Gmail</a>`;
 function cambiarMonto(id, valor) {
   const m = E.movs.find((x) => x.id === id);
@@ -1953,7 +1972,7 @@ function tarjetaProgreso() {
   if (!p) return '';
   const pct = p.total ? Math.min(100, (p.hechos / p.total) * 100) : 4;
   return `<section class="tarjeta" id="progreso" style="margin-bottom:12px">
-    <div class="etiqueta texto-2" style="font-weight:600;display:flex;gap:8px;align-items:center">${ic('i-actualizar', 'class="gira"')}${p.fase === 'ia' ? `La IA está clasificando los comercios nuevos…${p.ia ? ` (${p.ia})` : ''}` : 'Leyendo tus correos de Santander…'}</div>
+    <div class="etiqueta texto-2" style="font-weight:600;display:flex;gap:8px;align-items:center">${ic('i-actualizar', 'class="gira"')}${p.fase === 'ia' ? `La IA está clasificando los comercios nuevos…${p.ia ? ` (${p.ia})` : ''}` : 'Leyendo los avisos de tus bancos…'}</div>
     <div class="medidor"><i style="width:${pct.toFixed(1)}%"></i></div>
     <div class="medidor-pie"><span>${p.total ? `${p.hechos.toLocaleString('es-MX')} de ${p.total.toLocaleString('es-MX')}` : 'Buscando correos'}</span><span>la IA clasifica cada comercio</span></div>
   </section>`;
@@ -1965,7 +1984,7 @@ function pintarProgreso() {
 
 function hojaConectarGmail() {
   abrirHoja(`${cabHoja('Conecta tu Gmail')}
-    <p class="texto-2" style="margin-top:0">Mis Finanzas lee <b>sólo</b> los avisos de Santander (compras, transferencias, depósitos y retiros). Nunca envía ni borra correos.</p>
+    <p class="texto-2" style="margin-top:0">Mis Finanzas lee <b>sólo</b> los avisos de Santander, Banamex y BBVA (compras, transferencias, depósitos y retiros). Nunca envía ni borra correos.</p>
     <p class="texto-3 peq">Se hace <b>una sola vez</b>. Google mostrará «no ha verificado esta aplicación» porque es una app personal: toca <b>Configuración avanzada</b> → <b>Ir a…</b> y marca el permiso de Gmail. No se te vuelve a pedir.</p>
     <button class="btn primario ancho" data-acc="conectarGmailYa">Conectar Gmail</button>`);
 }
@@ -2055,9 +2074,11 @@ function exportarCSV() {
 /* ── Acciones (delegación de clics) ─────────────────────────────────────── */
 const ACC = {
   ...ACC_TARJETAS,
+  ...ACC_CONECTAR,
   irTarjetas: () => ir('tarjetas'),
   cerrar: () => cerrarHoja(),
   recargar: () => location.reload(),
+  noTel: () => { guardar('mf_no_tel', '1'); repintar(); avisar('Lo encuentras en Ajustes'); },
   noInstalar: () => { guardar('mf_no_instalar', '1'); repintar(); },
   sincronizar: () => { cerrarHojaSinGuardar(); sincronizarAhora(); },
   periodoInicio: (d) => { E.periodoInicio = d.v; repintar(); },
@@ -2230,8 +2251,18 @@ for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) document.addEve
 // Al volver a la app después de un rato, trae lo nuevo sin hacer nada.
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !E.datos || E.sincronizando) return;
-  if (Date.now() - (E.ultimaCarga || 0) < 10 * 60 * 1000) return;
-  try { const antes = E.datos.generado; await cargarTodo(); E.ultimaCarga = Date.now(); if (E.datos.generado !== antes && ($('#hoja').hidden || $('#hoja').classList.contains('sale'))) repintar(); } catch { /* sin red */ }
+  // Si el teléfono acaba de avisar un pago, se trae ya; lo demás, cada 10 minutos.
+  const quieta = $('#hoja').hidden || $('#hoja').classList.contains('sale');
+  try {
+    if (Date.now() - (E.ultimaCarga || 0) < 10 * 60 * 1000) {
+      if (!E.telListo) return;
+      const { data } = await sb.from('enlaces').select('ultimo').maybeSingle();
+      if (!data || data.ultimo === E.telUltimo) return;
+    }
+    const antes = `${E.datos.generado}|${E.telUltimo}|${E.datos.movs.length}`;
+    await cargarTodo();
+    if (`${E.datos.generado}|${E.telUltimo}|${E.datos.movs.length}` !== antes && quieta) repintar();
+  } catch { /* sin red */ }
 });
 
 E.ultimaCarga = Date.now();

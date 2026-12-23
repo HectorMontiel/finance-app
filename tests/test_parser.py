@@ -175,3 +175,9 @@ def test_el_cashback_no_se_pierde_al_quitar_duplicados():
     base = {"f": "2026-12-22", "h": "20:20", "m": 300.0, "tipo": "compra", "c": "TH", "tj": "7531"}
     r = quitar_duplicados([{**base, "id": "1", "fmt": "A"}, {**base, "id": "2", "fmt": "C", "extra": {"cb": "15.00"}}])
     assert len(r) == 1 and r[0]["extra"]["cb"] == "15.00"
+
+
+def test_remitente_falso_que_empieza_como_el_banco():
+    from ingesta import general
+    assert general._G_BANCO.search("Santander <avisos@operaciones.santander.com.mx>")
+    assert not general._G_BANCO.search("Santander <avisos@santander.com.mx.falso.com>")

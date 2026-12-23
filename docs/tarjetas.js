@@ -13,6 +13,11 @@ const PRODUCTOS = {
   santander: { n: 'Crédito', banco: 'Santander', tipo: 'Crédito', color: 'vino', santander: true, tasas: {}, nota: 'Elige el producto exacto para conocer sus beneficios.' },
   puntos: { n: 'Unique Rewards', banco: 'Santander', tipo: 'Crédito', color: 'noche', santander: true, tasas: {}, nota: 'Acumula puntos, no cashback.' },
   cuenta: { n: 'Cuenta', banco: 'Santander', tipo: 'Cuenta', color: 'plata', santander: true, tasas: {} },
+  joy: { n: 'Joy', banco: 'Banamex', tipo: 'Crédito', color: 'mar', de: 'banamex', tasas: {}, nota: 'Pon aquí los porcentajes que te da tu tarjeta para que el asesor la compare.' },
+  banamex: { n: 'Débito', banco: 'Banamex', tipo: 'Débito', color: 'plata', de: 'banamex', tasas: {}, nota: 'Pon aquí los porcentajes que te da tu tarjeta.' },
+  bbvaazul: { n: 'Azul', banco: 'BBVA', tipo: 'Crédito', color: 'noche', de: 'bbva', tasas: {}, nota: 'Pon aquí los porcentajes que te da tu tarjeta para que el asesor la compare.' },
+  bbva: { n: 'Débito', banco: 'BBVA', tipo: 'Débito', color: 'mar', de: 'bbva', tasas: {}, nota: 'Pon aquí los porcentajes que te da tu tarjeta.' },
+  sinbanco: { n: 'Tarjeta', banco: 'Por identificar', tipo: 'Apple Pay', color: 'grafito', de: '', tasas: {}, nota: 'Dime qué tarjeta es en Ajustes → Apple Pay y notificaciones.' },
   hsbc2now: { n: '2Now', banco: 'HSBC', tipo: 'Crédito', color: 'grafito', tasas: { todo: 2 }, visto: '2026',
     nota: 'Las fuentes no coinciden en el tope mensual: confírmalo con el banco.' },
   rappi: { n: 'RappiCard', banco: 'Rappi', tipo: 'Crédito', color: 'noche', tasas: { todo: 1 }, visto: '2026', nota: '3 % en compras dentro de la app de Rappi.' },
@@ -62,6 +67,12 @@ function productoDe(tj) {
   if (guardado && PRODUCTOS[guardado.prod]) return guardado.prod;
   const ms = E.movs.filter((m) => m.tj === tj);
   if (ms.some((m) => m.fmt === 'U')) return 'puntos';
+  // De otro banco: lo dice el aviso. Los correos de Santander no llevan banco.
+  const banco = (ms.find((m) => m.extra && m.extra.banco) || { extra: {} }).extra.banco;
+  const deSantander = ms.some((m) => !m.manual && (!m.extra || !m.extra.banco) && String((m.extra && m.extra.fuentes) || 'C').includes('C'));
+  if (!deSantander && banco === 'banamex') return /^\d*(309|610|994)$/.test(tj) ? 'banamex' : 'joy';
+  if (!deSantander && banco === 'bbva') return 'bbvaazul';
+  if (!deSantander && !banco && ms.length && !/^\d+$/.test(tj)) return 'sinbanco';
   const compras = ms.filter((m) => m.tipo === 'compra');
   if (compras.length < ms.length / 2) return 'cuenta';
   // Se reconoce por lo que devuelve en farmacias y restaurantes (6/5 % crédito, 3/2 % débito).
@@ -75,7 +86,7 @@ function fichaTarjeta(tj) {
   const prod = mia ? (PRODUCTOS[mia.prod] ? mia.prod : 'otra') : productoDe(tj);
   const p = PRODUCTOS[prod];
   return { tj, prod, p, externa: !!mia, tipo: p.tipo, banco: (mia && mia.banco) || p.banco,
-    nombre: mia ? mia.n : E.aj.tarjetas[tj] || p.n, corto: mia ? mia.n : `${E.aj.tarjetas[tj] || p.n} ·${tj}`,
+    nombre: mia ? mia.n : E.aj.tarjetas[tj] || (/^\d+$/.test(tj) ? p.n : tj), corto: mia ? mia.n : /^\d+$/.test(tj) ? `${E.aj.tarjetas[tj] || p.n} ·${tj}` : E.aj.tarjetas[tj] || tj,
     color: COLORES[cfg.color] ? cfg.color : p.color, tasas: cfg.tasas || p.tasas, tope: p.tope || 0 };
 }
 /* Con movimientos en los últimos 6 meses, la más usada primero; luego las de otros bancos. */
@@ -162,7 +173,7 @@ function plastico(F, { mini = false } = {}) {
         <div class="fila-p"><b class="banco">${esc(F.banco)}</b><span class="prod">${esc(F.nombre)}</span></div>
         <div class="fila-p"><svg class="chip-t" viewBox="0 0 44 34"><rect x="1" y="1" width="42" height="32" rx="7"/><path d="M1 12h13v10H1M43 12H30v10h13M14 6v22M30 6v22M14 6q8-6 16 0M14 28q8 6 16 0"/></svg>
           <svg class="aire" viewBox="0 0 24 24"><path d="M7 8.5a7 7 0 0 1 0 7M11 6a12 12 0 0 1 0 12M15 3.5a17 17 0 0 1 0 17"/></svg></div>
-        <div class="numero num">${F.externa ? '••••  ••••  ••••  ••••' : `••••  ••••  ••••  ${esc(F.tj)}`}</div>
+        <div class="numero num">${F.externa || !/^\d+$/.test(F.tj) ? '••••  ••••  ••••  ••••' : `••••  ••••  ••••  ${esc(F.tj)}`}</div>
         <div class="fila-p abajo-p"><span>${esc(titular())}</span><span>${esc(F.tipo)}</span></div>
       </div>
       ${mini ? '' : `<div class="cara reverso"><i class="banda"></i>
@@ -175,7 +186,7 @@ function plastico(F, { mini = false } = {}) {
 /* ── Pantalla «Tarjetas» ────────────────────────────────────────────────── */
 function vistaTarjetas() {
   const T = misTarjetas();
-  if (!T.length) return `<header class="encabezado"><h1>Tarjetas</h1></header>${vacio('i-tarjeta', 'Aún no hay tarjetas', 'Aparecen solas con el primer aviso de Santander')}`;
+  if (!T.length) return `<header class="encabezado"><h1>Tarjetas</h1></header>${vacio('i-tarjeta', 'Aún no hay tarjetas', 'Aparecen solas con el primer aviso de tu banco o de Apple Pay')}`;
   if (!T.some((x) => x.tj === E.tj)) E.tj = T[0].tj;
   const viejas = tarjetasViejas();
   return `<header class="encabezado"><div><h1>Tarjetas</h1><div class="sub">Toca la tarjeta para voltearla</div></div>
@@ -190,7 +201,7 @@ function vistaTarjetas() {
 function panelTarjeta(tj) {
   const F = fichaTarjeta(tj);
   const editar = `<button class="btn ancho" data-acc="editarTarjeta" data-tj="${esc(tj)}">${ic('i-ajustes')}Diseño, nombre y beneficios</button>`;
-  if (F.externa) return `<div class="tarjeta"><b>${esc(F.nombre)}</b><p class="texto-2 peq" style="margin:6px 0 12px">Es de otro banco: no leo sus correos, así que no puedo sumar lo que gastas. El asesor sí la toma en cuenta.</p>${editar}</div>`;
+  if (F.externa) return `<div class="tarjeta"><b>${esc(F.nombre)}</b><p class="texto-2 peq" style="margin:6px 0 12px">La agregaste a mano, así que no sumo lo que gastas con ella. Conecta Apple Pay y tus pagos aparecerán solos en su propia tarjeta. El asesor ya la toma en cuenta.</p><button class="btn primario ancho" style="margin-bottom:8px" data-acc="conectarTel">Conectar Apple Pay</button>${editar}</div>`;
   const kHoy = mesDe(iso(hoy())), k = E.tjMes && E.tjMes <= kHoy ? E.tjMes : kHoy;
   const ms = E.movs.filter((m) => m.tj === tj && esGasto(m) && mesDe(m.f) === k);
   const cb = cbDelMes(tj, k), g = suma(ms), pasado = sumaCb(E.movs.filter((m) => m.tj === tj && mesDe(m.f) === k)) > cb, hayCb = E.movs.some((m) => m.tj === tj && cbDe(m)) || F.tope > 0;
@@ -263,7 +274,7 @@ function seccionTarjetas() {
 function hojaTarjeta(tj) {
   const F = fichaTarjeta(tj), c = (E.aj.cortes || {})[tj] || {};
   E.edTj = { tj, color: F.color, prod: F.prod };
-  const prods = Object.entries(PRODUCTOS).filter(([, p]) => F.externa || p.santander);
+  const prods = Object.entries(PRODUCTOS).filter(([k, p]) => (F.externa ? p.de !== '' : F.p.santander ? p.santander : !p.santander && p.de !== '') || k === F.prod);
   abrirHoja(`${cabHoja(F.externa ? 'Tarjeta de otro banco' : `Tarjeta ·${tj}`)}
     <div id="edPrevia" class="previa">${plastico(F, { mini: true })}</div>
     <h4>Color</h4><div class="colores">${Object.entries(COLORES).map(([k, n]) => `<button class="p-${k} ${k === F.color ? 'on' : ''}" data-acc="edColor" data-v="${k}" aria-label="${n}"></button>`).join('')}</div>

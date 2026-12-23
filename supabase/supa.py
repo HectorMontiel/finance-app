@@ -65,6 +65,13 @@ def desplegar(nombre, verify_jwt=False):
     partes.append(f"--{b}--\r\n".encode())
     r = pedir(f"/functions/deploy?slug={nombre}", b"".join(partes), "POST", "multipart/form-data; boundary=" + b)
     print("desplegada:", r.get("slug"), "versión", r.get("version"), "estado", r.get("status"), "verify_jwt", r.get("verify_jwt"))
+    # ¿Arranca? Un error al cargar deja la función caída aunque el despliegue diga ACTIVE.
+    try:
+        urllib.request.urlopen(urllib.request.Request(f"https://{REF}.supabase.co/functions/v1/{nombre}", data=b"{}", method="POST", headers={"Content-Type": "application/json", "User-Agent": "mis-finanzas"}), timeout=40)
+    except urllib.error.HTTPError as e:
+        if "WORKER_ERROR" in e.read().decode(errors="replace") or e.code in (503, 546):
+            sys.exit(f"¡{nombre} NO ARRANCA! Vuelve a desplegar la versión anterior.")
+    print("arranca bien")
 
 
 if __name__ == "__main__":

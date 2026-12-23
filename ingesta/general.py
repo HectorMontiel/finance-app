@@ -27,8 +27,8 @@ def asunto_conocido(asunto: str) -> bool:
     return any(x.lower() in a for x in ASUNTOS)
 
 # Remitentes que sólo mandan avisos de operación, y dominio real del banco
-_G_OPERATIVO = re.compile(r"@(?:operaciones|notificaciones)\.santander\.com(?:\.mx)?", re.I)
-_G_BANCO = re.compile(r"@(?:[a-z0-9-]+\.)*santander\.com(?:\.mx)?", re.I)
+_G_OPERATIVO = re.compile(r"@(?:operaciones|notificaciones)\.santander\.com(?:\.mx)?(?![a-z0-9_.-])", re.I)
+_G_BANCO = re.compile(r"@(?:[a-z0-9-]+\.)*santander\.com(?:\.mx)?(?![a-z0-9_.-])", re.I)
 
 # Avisos que hablan de dinero pero no lo movieron
 _G_NO = re.compile(
