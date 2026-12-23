@@ -68,11 +68,11 @@ test('dos meses con la misma compra a meses la cuentan una vez; dos cafés igual
   assert.equal(X.juntarFilas([[m, k, k], [m]]).length, 3);
 });
 test('la tarjeta se reconoce por sus números o porque ya tengo esas compras', () => {
-  X.E.tarjetasVistas = ['731', '7531']; X.E.movs = [1, 2, 3, 4].map((i) => ({ f: `2026-10-0${i}`, m: i * 11.5, tj: '7531' }));
+  X.E.tarjetasVistas = ['731', '4021']; X.E.movs = [1, 2, 3, 4].map((i) => ({ f: `2026-10-0${i}`, m: i * 11.5, tj: '4021' }));
   assert.equal(X.tarjetaDe('4731', []), '731'); assert.equal(X.tarjetaDe('9999', []), '9999');
-  assert.equal(X.tarjetaDe('9999', [1, 2, 3, 4].map((i) => ({ f: `2026-10-0${i + 1}`, m: i * 11.5 }))), '7531');
+  assert.equal(X.tarjetaDe('9999', [1, 2, 3, 4].map((i) => ({ f: `2026-10-0${i + 1}`, m: i * 11.5 }))), '4021');
 });
-test('números que la imagen lee mal', () => { assert.deepEqual(['S85.00', '$1.234.56', '1,234,56', '-$45.50', '7531'].map(X.arreglaNum), ['$85.00', '$1,234.56', '1,234.56', '-$45.50', '7531']); });
+test('números que la imagen lee mal', () => { assert.deepEqual(['S85.00', '$1.234.56', '1,234,56', '-$45.50', '4021'].map(X.arreglaNum), ['$85.00', '$1,234.56', '1,234.56', '-$45.50', '4021']); });
 
 /* Nu, diseño con saldos del periodo: totales, tipo de cambio y letra chica que antes se tomaban por compras. Datos inventados. */
 const NU = R(`Nu México Financiera, S.A. de C.V., S.F.P.

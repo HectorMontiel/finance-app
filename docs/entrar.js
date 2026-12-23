@@ -81,12 +81,13 @@ function hojaLlaveNueva() {
 function pantallaPonerLlave() {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo"><img class="logo" src="icono.svg?v=26" alt="">
+  $('#app').innerHTML = `<div class="bloqueo"><img class="logo" src="icono.svg?v=27" alt="">
     <h1>Protege tu cuenta</h1><p>Guarda tu llave con ${LLAVE}. Con ella vuelves a entrar aquí y en tus otros dispositivos con la misma cuenta de Apple o Google.</p>
     <button class="btn primario ancho" data-acc="llaveGuardar">Guardar mi llave</button>${errorHoja()}
     <button class="btn ancho liso" data-acc="llaveDejar">Cancelar y borrar esta cuenta</button></div>`;
   pedirReto('registration').catch(() => {});
 }
+const puedeEntrar = (x) => (x.tipo === 'microsoft' ? /@(outlook|hotmail|live|msn)\./i.test(x.correo) : /@((icloud|me|mac|ymail|rocketmail|aol|zoho|zohomail|fastmail)\.com|yahoo\.[a-z.]+|gmx\.(com|net|es)|fastmail\.fm|prodigy\.net\.mx)$/i.test(x.correo));
 async function hojaMisLlaves() {
   abrirHoja(`${cabHoja('Formas de entrar')}<div id="lvLista"><p class="texto-3">Cargando…</p></div>`);
   pedirReto('registration').catch(() => {});
@@ -98,6 +99,7 @@ async function hojaMisLlaves() {
     caja.innerHTML = `<div class="tarjeta plana lista-aj">
       ${cuentaSinCorreo() ? `<button class="item" data-acc="vincularGoogle"><span class="g-ic">${ICONO_G}</span><span class="cuerpo">Google<div class="texto-3 peq">Agrega otra forma de recuperar tu cuenta</div></span><span class="valor">Agregar</span></button>`
         : `<div class="item"><span class="g-ic">${ic('i-candado')}</span><span class="cuerpo">Tu correo<div class="texto-3 peq">${esc(E.usuario.email || '')}</div></span></div>`}
+      ${E.buzones.filter((x) => x.correo !== String(E.usuario.email || '').toLowerCase() && puedeEntrar(x)).map((x) => `<button class="item" data-acc="entraCorreo" data-id="${esc(x.id)}" aria-pressed="${!!x.entra}">${ic('i-correo')}<span class="cuerpo">${esc(x.correo)}<div class="texto-3 peq">Entrar también con este correo</div></span><span class="sw ${x.entra ? 'on' : ''}"></span></button>`).join('')}
       ${lista.map((k) => `<div class="item">${ic('i-check')}<span class="cuerpo">${esc(k.friendly_name || 'Llave')}<div class="texto-3 peq">${k.last_used_at ? `Usada ${esc(haceCuanto(k.last_used_at))}` : `Creada ${esc(haceCuanto(k.created_at))}`}</div></span>${unica ? '' : `<button class="icono-btn liso" data-acc="llaveQuitar" data-id="${esc(k.id)}" aria-label="Quitar esta llave">${ic('i-papelera')}</button>`}</div>`).join('')}</div>
       ${hayLlaves() ? `<button class="btn primario ancho" style="margin-top:16px" data-acc="llaveAgregar">Agregar ${LLAVE}</button>` : ''}${errorHoja()}
       ${unica ? '<p class="texto-3 peq" style="margin:14px 0 0">Es tu única forma de entrar. Agrega Google o una llave en otro dispositivo por si lo pierdes.</p>' : ''}`;
@@ -119,9 +121,33 @@ function hojaCodigo(correo) {
     <button class="btn primario ancho" data-acc="codigoEntrar">Entrar</button>${errorHoja()}`);
   setTimeout(() => $('#coCodigo') && $('#coCodigo').focus(), 250);
 }
+/* ── Outlook, iCloud, Yahoo…: el mismo paso abre la cuenta y conecta el correo ── */
+const miGmail = () => { const c = String((E.usuario && E.usuario.email) || ''); return /@(gmail|googlemail)\.com$/i.test(c) ? c : ''; };
+// La dirección de Microsoft se pide desde antes: en el iPhone la ventana sólo abre si responde al toque.
+let msListo = null;
+const prepararMs = () => llamar('entrar', { accion: 'msUrl' }).then((r) => { msListo = r.url ? { ...r, t: Date.now() } : null; return msListo; }).catch(() => null);
+async function entrarConMs() {
+  if (!msListo || Date.now() - msListo.t > 480000) { await prepararMs(); if (!msListo) { avisar('Microsoft no respondió. Intenta otra vez.'); return; } }
+  const { estado, url } = msListo; msListo = null;
+  guardar('mf_ms', estado); guardar('mf_pareo_t', String(Date.now()));
+  if (esApp()) { guardar('mf_pareo', estado); if (window.open(url, '_blank')) return esperarPase(estado); }
+  location.href = url;
+}
+async function abrirPase(r) {
+  const { error } = await sb.auth.verifyOtp({ token_hash: r.token_hash, type: 'magiclink' });
+  if (error) throw error;
+  location.replace(location.pathname);
+}
+function hojaEntrarOtro() {
+  const f = (v, n, d) => `<button class="fila" data-acc="coForma" data-v="${v}" data-entrar="1"><span class="cat-ic" style="--c:var(--dato)">${ic('i-correo')}</span><span class="cuerpo"><span class="t1">${n}</span><span class="t2">${d}</span></span>${ic('i-der')}</button>`;
+  abrirHoja(`${cabHoja('Entrar con tu correo')}<p class="texto-2" style="margin-top:0">Entras y queda conectado: leo <b>sólo</b> los avisos de tus bancos.</p>
+    <div class="tarjeta plana lisa">${Object.entries(CORREOS).map(([k, c]) => f(k, c.n, k === 'otro' ? 'AOL, Zoho, GMX o Fastmail' : c.d)).join('')}</div>
+    <p class="texto-3 peq" style="margin:14px 2px 0">¿El de tu trabajo o tu propio dominio? Entra con Google o con ${LLAVE} y conéctalo adentro.</p>`);
+}
+
 /* El botón de correo sólo aparece si el servidor puede mandarlos. */
 function verFormas() {
-  llamar('entrar', { accion: 'formas' }).then((r) => { const b = $('#btnCorreo'); if (b) b.hidden = !r.correo; }).catch(() => {});
+  llamar('entrar', { accion: 'formas' }).then((r) => { const b = $('#btnCorreo'), m = $('#btnMs'); if (b) b.hidden = !r.correo; if (m) m.hidden = !r.ms; if (r.ms) prepararMs(); }).catch(() => {});
 }
 
 const ACC_ENTRAR = {
@@ -167,7 +193,8 @@ const ACC_ENTRAR = {
   },
   noLlave: () => { guardar('mf_no_llave', '1'); repintar(); avisar('Lo encuentras en tu cuenta'); },
   vincularGoogle: () => entrarConGoogle(false),
-  correo: hojaCorreo,
+  correo: hojaCorreo, entrarOtro: hojaEntrarOtro, entrarMs: () => entrarConMs(),
+  entraCorreo: (d, b) => ocupado(b, async () => { const x = E.buzones.find((y) => y.id === d.id); if (!x) return; await llamar('correo', { accion: 'entra', id: x.id, v: !x.entra }); x.entra = !x.entra; b.setAttribute('aria-pressed', x.entra); b.querySelector('.sw').classList.toggle('on', x.entra); guardarCopia(); avisar(x.entra ? `Ya puedes entrar con ${x.correo}` : 'Ese correo ya no abre tu cuenta'); }),
   codigoPedir: (d, b) => ocupado(b, async () => {
     const correo = $('#coCorreo').value.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) throw new Error('Revisa tu correo.');

@@ -609,3 +609,52 @@ alter table public.respaldo_movimientos enable row level security;
 revoke all on public.respaldo_movimientos from anon, authenticated;
 alter table public.respaldo_movimientos drop constraint if exists respaldo_usuario;
 alter table public.respaldo_movimientos add constraint respaldo_usuario foreign key (user_id) references auth.users(id) on delete cascade;
+
+-- ── v27: entrar con el correo que ya está conectado ─────────────────────────
+alter table public.cuentas_correo add column if not exists entra boolean not null default false;
+grant select (entra) on public.cuentas_correo to authenticated;
+create unique index if not exists cuentas_correo_entra on public.cuentas_correo (correo) where entra;
+-- Intentos de entrar por día. La clave es una huella: no guarda correos ni direcciones.
+create table if not exists public.entradas_uso (k text not null, dia date not null default (now() at time zone 'America/Mexico_City')::date, n int not null default 0, primary key (k, dia));
+alter table public.entradas_uso enable row level security;
+revoke all on public.entradas_uso from anon, authenticated;
+create or replace function public.contar_entrada(kk text) returns int
+language sql security definer set search_path = '' as $$
+  delete from public.entradas_uso where dia < (now() at time zone 'America/Mexico_City')::date - 2;
+  insert into public.entradas_uso as a (k, n) values (left(kk, 60), 1)
+  on conflict (k, dia) do update set n = a.n + 1 returning n;
+$$;
+revoke all on function public.contar_entrada(text) from public, anon, authenticated;
+grant execute on function public.contar_entrada(text) to service_role;
+
+-- ── v27: facturas. Cada quien ve sólo las suyas. ────────────────────────────
+create table if not exists public.facturas (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  estado text not null default 'por' check (estado in ('por', 'pedida', 'lista', 'no')), -- por pedir · pedida · ya llegó · no la quiero
+  mov text check (length(mov) <= 80),
+  tienda text check (length(tienda) <= 40),
+  comercio text check (length(comercio) <= 160),
+  f date, total numeric(14, 2),
+  datos jsonb not null default '{}'::jsonb check (length(datos::text) <= 6000),
+  uuid text check (uuid ~ '^[0-9A-F-]{36}$'), rfc_emisor text check (length(rfc_emisor) <= 13), rfc_receptor text check (length(rfc_receptor) <= 13),
+  xml text check (length(xml) <= 400000), sat text, sat_f timestamptz, origen text check (length(origen) <= 20),
+  creado timestamptz not null default now(), actualizado timestamptz not null default now(),
+  unique (user_id, uuid)
+);
+create index if not exists facturas_usuario on public.facturas (user_id, f desc);
+alter table public.facturas enable row level security;
+revoke all on public.facturas from anon, authenticated;
+grant select, insert, update, delete on public.facturas to authenticated;
+drop policy if exists "facturas propias" on public.facturas;
+create policy "facturas propias" on public.facturas for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create or replace function public.tope_facturas() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if (select count(*) from public.facturas x where x.user_id = new.user_id) >= 4000 then raise exception 'Ya tienes 4,000 facturas guardadas.'; end if;
+  return new;
+end $$;
+revoke all on function public.tope_facturas() from public, anon, authenticated;
+drop trigger if exists tope_facturas on public.facturas;
+create trigger tope_facturas before insert on public.facturas for each row execute function public.tope_facturas();
+-- Hasta cuándo se revisó cada correo en busca de facturas.
+alter table public.perfiles add column if not exists facturas_visto jsonb not null default '{}'::jsonb;

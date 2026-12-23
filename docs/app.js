@@ -159,7 +159,7 @@ async function iniciar() {
   if (location.hash.includes('k=')) history.replaceState(null, '', location.pathname);
 
   const q = new URLSearchParams(location.search);
-  if (/^m[a-f0-9]{32}$/.test(q.get('state') || '')) { const v = { code: q.get('code'), estado: q.get('state') }; history.replaceState(null, '', location.pathname); if (await volverDeMicrosoft(v)) return; }
+  if (/^[mn][a-f0-9]{32}$/.test(q.get('state') || '')) { const v = { code: q.get('code'), estado: q.get('state') }; history.replaceState(null, '', location.pathname); if (await volverDeMicrosoft(v)) return; }
   else if (q.get('code') || q.get('error')) {
     const estado = q.get('state') || '';
     history.replaceState(null, '', location.pathname);
@@ -234,7 +234,7 @@ function entrarConGoogle(conGmail = false) {
   guardar('mf_pareo_t', String(Date.now()));
   const p = new URLSearchParams({
     client_id: GOOGLE_ID, redirect_uri: URL_APP, response_type: 'code', scope: conGmail ? ALCANCES_GMAIL : ALCANCES_ENTRAR,
-    access_type: conGmail ? 'offline' : 'online', prompt: conGmail ? 'consent' : 'select_account', include_granted_scopes: 'true', state: estado,
+    ...(conGmail && miGmail() ? { login_hint: miGmail() } : {}), access_type: conGmail ? 'offline' : 'online', prompt: conGmail ? 'consent' : 'select_account', include_granted_scopes: 'true', state: estado,
   });
   const url = `https://accounts.google.com/o/oauth2/v2/auth?${p}`;
   // En la app instalada, Google se abre aparte y la app espera aquí su pase.
@@ -249,14 +249,14 @@ function entrarConGoogle(conGmail = false) {
 }
 
 /* La app instalada espera a que la ventana de Google deje el pase. */
-const numeroPase = (estado) => 10 + (parseInt(estado.replace(/^v/, '').slice(0, 7), 16) % 90);
+const numeroPase = (estado) => 10 + (parseInt(estado.replace(/^[vn]/, '').slice(0, 7), 16) % 90);
 let esperaT = null;
 function esperarPase(estado) {
   cerrarHojaSinGuardar();
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
   $('#app').innerHTML = `<div class="bloqueo">
-    <img class="logo" src="icono.svg?v=26" alt="">
+    <img class="logo" src="icono.svg?v=27" alt="">
     <h1>Termina en Google</h1>
     <ol class="pasos">
       <li><span>Elige tu cuenta en la ventana que se abrió.</span></li>
@@ -267,6 +267,7 @@ function esperarPase(estado) {
     <button class="btn primario ancho" data-acc="revisarPase">Ya terminé</button>
     <button class="btn ancho" style="margin-top:10px" data-acc="cancelarPase">Cancelar</button>
   </div>`;
+  if (estado[0] === 'n') $('#app').innerHTML = $('#app').innerHTML.replace(/Google/g, 'Microsoft');
   clearInterval(esperaT);
   const inicio = Date.now();
   esperaT = setInterval(() => {
@@ -279,7 +280,7 @@ async function revisarPase(estado = leer('mf_pareo')) {
   if (!estado || revisandoPase) return;
   revisandoPase = true;
   try {
-    const r = await llamar('entrar', { accion: 'recoger', pareo: estado.replace(/^v/, '') });
+    const r = await llamar('entrar', { accion: 'recoger', pareo: estado.replace(/^[vn]/, '') });
     if (r.vinculado) {
       clearInterval(esperaT); guardar('mf_pareo', null);
       await sb.auth.refreshSession();
@@ -302,7 +303,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function pantallaConfirmaPase(pase) {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=26" alt="" style="margin:0 auto 18px">
+  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=27" alt="" style="margin:0 auto 18px">
     <h1>¿Ves este número en tu app?</h1><b class="num-pase grande">${numeroPase(pase)}</b>
     <p>Debe ser igual al de <b>Mis Finanzas</b> en este mismo teléfono. Si alguien te mandó un enlace para llegar aquí, toca No.</p>
     <button class="btn primario ancho" data-acc="confirmarPase">Sí, es el mismo</button>
@@ -313,7 +314,7 @@ function pantallaVuelveALaApp() {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
   $('#app').innerHTML = `<div class="bloqueo centro">
-    <img class="logo" src="icono.svg?v=26" alt="" style="margin:0 auto 18px">
+    <img class="logo" src="icono.svg?v=27" alt="" style="margin:0 auto 18px">
     <h1>Listo, ya puedes volver</h1>
     <p>Cierra esta ventana con la <b>X</b> de arriba y regresa a <b>Mis Finanzas</b>: entrará sola.</p>
     <button class="btn primario ancho" data-acc="cerrarVentana">Cerrar esta ventana</button>
@@ -328,8 +329,8 @@ async function cargarTodo() {
     todas('diccionario', 'clave,cat,sub,esencial,nombre,confianza,ia,creado'),
     sb.from('enlaces').select('ultimo').maybeSingle(),
     sb.from('avisos').select('id').neq('via', 'apple_pay').limit(1),
-    sb.from('cuentas_correo').select('id,tipo,correo,estado,ultima_sync').order('creado'),
-    cargarBeneficios(),
+    sb.from('cuentas_correo').select('id,tipo,correo,estado,ultima_sync,entra').order('creado'),
+    cargarBeneficios(), cargarFacturas().catch(() => {}),
   ]);
   if (bz.data) E.buzones = bz.data;
   if (perf.error) throw new Error(perf.error.message);
@@ -344,6 +345,7 @@ async function cargarTodo() {
 function ponerDatos(D, base, deCopia = false) {
   E.perfil = D.perfil; E.telUltimo = D.tel; E.telListo = !!D.tel; E.lineaLista = D.linea;
   if (D.benef) E.benef = D.benef;
+  if (D.facturas) { E.facturas = D.facturas; tocarFac(); }
   E.dicc = Object.fromEntries(D.dicc.map((d) => [d.clave, d]));
   E.datos = { movs: D.movs, generado: E.perfil.ultima_sync };
   cargarAjustes(E.perfil.ajustes || {}, base, deCopia);
@@ -461,8 +463,8 @@ const ingresoMensual = () => {
 };
 
 /* ── Navegación ─────────────────────────────────────────────────────────── */
-const VISTAS = { inicio: vistaInicio, movimientos: vistaMovimientos, plan: vistaPlan, tarjetas: vistaTarjetas, analisis: vistaAnalisis, ajustes: vistaAjustes, grupos: vistaGrupos, explorar: vistaExplorar };
-const MADRE = { grupos: 'plan', explorar: 'analisis' };
+const VISTAS = { inicio: vistaInicio, movimientos: vistaMovimientos, plan: vistaPlan, tarjetas: vistaTarjetas, analisis: vistaAnalisis, ajustes: vistaAjustes, grupos: vistaGrupos, explorar: vistaExplorar, facturas: vistaFacturas };
+const MADRE = { grupos: 'plan', explorar: 'analisis', facturas: 'inicio' };
 const ORDEN_VISTAS = ['inicio', 'movimientos', 'plan', 'analisis', 'tarjetas'];
 const lugarVista = (v) => (MADRE[v] ? 50 : v === 'ajustes' ? 99 : ORDEN_VISTAS.indexOf(v));
 const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -532,11 +534,14 @@ function pendientes() {
   if (E.telListo && !E.lineaLista && esIOS() && !leer('mf_no_linea')) pon('conectarTel', 'i-tarjeta', 'Faltan tus compras en línea', 'Cambia al atajo nuevo: uno solo detecta todo', '', 'noLinea');
   const roto = E.buzones.find((b) => b.estado === 'reconectar');
   if (roto) pon('conectarGmail', 'i-alerta', 'Vuelve a conectar tu correo', `${esc(roto.correo)} dejó de dar permiso`, 'var(--aviso)');
-  if (!conCorreo() && !leer('mf_no_gmail')) pon('conectarGmail', 'i-candado', 'Conecta tu correo', 'Lee los avisos de tus bancos y trae tu historial', '', 'noGmail');
+  if (!conCorreo() && !leer('mf_no_gmail')) pon(miGmail() ? 'conectarGmailYa' : 'conectarGmail', 'i-correo', miGmail() ? 'Falta leer a tus bancos en tu Gmail' : 'Conecta tu correo', miGmail() ? `Un toque y uso ${esc(miGmail())}` : 'Lee los avisos de tus bancos y trae tu historial', '', 'noGmail');
   const cortas = E.demo || leer('mf_no_hist') ? [] : tarjetasCortas();
   if (cortas.length) { E.cortas = cortas.map((F) => F.tj); pon('traerCortas', 'i-descargar', cortas.length === 1 ? `Completa lo de tu ${esc(cortas[0].nombre)}` : `Completa ${cortas.length} tarjetas`, 'Sube su estado de cuenta y trae lo de antes', '', 'noHist'); }
   if (esIOS() && !esApp() && leer('mf_no_instalar') !== '1') pon('comoInstalar', 'i-descargar', 'Ponla en tu pantalla de inicio', 'Se abre como app y se queda con tu sesión', '', 'noInstalar');
   if (hayLlaves() && !E.demo && !cuentaSinCorreo() && !leer('mf_no_llave')) pon('misLlaves', 'i-candado', `Entra con ${LLAVE}`, 'Sin pasar por Google la próxima vez', '', 'noLlave');
+  const fac = facAuto() ? facPorPedir('si') : [], tk = facAuto() ? facs().filter((f) => f.estado === 'por').length : 0;
+  if (fac.length + tk && leer('mf_no_fac_n') !== String(fac.length + tk)) pon('irFacturas', 'i-factura', fac.length ? `${fac.length} ${fac.length === 1 ? 'compra' : 'compras'} te conviene facturar` : `${tk} ${tk === 1 ? 'ticket' : 'tickets'} por facturar`, fac.length ? 'Pide su factura antes de que se pase' : 'Te llevo a la página de la tienda', 'var(--bien)', 'noFacN');
+  if (!conFiscal() && E.movs.length > 5 && !leer('mf_no_fac')) pon('irFacturas', 'i-factura', '¿Cuáles compras te conviene facturar?', 'Según tu régimen, unas bajan tus impuestos', '', 'noFac');
   if (rev.length) pon('revisar', 'i-chispa', nuevos ? `La IA clasificó ${nuevos} ${nuevos === 1 ? 'comercio nuevo' : 'comercios nuevos'}` : `La IA tiene duda en ${rev.length} ${rev.length === 1 ? 'comercio' : 'comercios'}`, 'Ya tienen categoría. Revísalos si quieres');
   return P;
 }
@@ -584,6 +589,7 @@ function vistaInicio() {
   ${+E.aj.pago_monto ? heroe() : ''}
   <div class="atajos">
     <button data-acc="alcanza">${ic('i-chispa')}¿Me alcanza?</button>
+    <button data-acc="irFacturas">${ic('i-factura')}Facturar</button>
     <button data-acc="asesor">${ic('i-buscar')}Pregúntame</button></div>
   ${bloquePendientes()}
   ${botonSemana()}
@@ -1647,6 +1653,7 @@ function vistaAjustes() {
     ${item('editarPago', 'i-calendario', 'Cada cuándo te pagan', frec)}
     ${item('editarPago', 'i-chispa', 'Meta de ahorro', `${+aj.meta_ahorro || 0} %`)}
     ${item('editarPresupuestos', 'i-grafica', 'Límites por categoría', nPres ? `${nPres} activos` : 'Ninguno')}
+    ${item('irFacturas', 'i-factura', 'Facturas y régimen fiscal', conFiscal() ? esc(regDe(fiscalMio().principal || fiscalMio().reg[0]).n.split(',')[0]) : 'Elegir')}
   </div>
   <div class="seccion"><h2>Categorías y tarjetas</h2></div>
   <div class="tarjeta plana lista-aj">
@@ -1664,7 +1671,7 @@ function vistaAjustes() {
   <div class="seccion"><h2>Tu correo</h2></div>
   <div class="tarjeta plana lista-aj">
     <div class="item">${ic('i-actualizar')}<span class="cuerpo">${cuentaSinCorreo() ? 'Sin correo' : esc(E.usuario.email || '')}<div class="texto-3 peq">${E.perfil.gmail_conectado ? `${E.datos.movs.length.toLocaleString('es-MX')} movimientos${primero ? ` desde ${esc(fMes(mesDe(primero)))}` : ''} · ${E.datos.generado ? esc(haceCuanto(E.datos.generado)) : 'sin leer aún'}` : 'Gmail sin conectar'}</div></span></div>
-    ${E.buzones.map((b) => `<div class="item">${ic('i-candado')}<span class="cuerpo">${esc(b.correo)}<div class="${b.estado === 'ok' ? 'texto-3' : 'sube'} peq">${b.estado === 'ok' ? 'Conectado' : b.estado === 'reconectar' ? 'Perdió el permiso: conéctalo otra vez' : 'No respondió la última vez'}</div></span><button class="enlace" data-acc="quitarCorreo" data-id="${esc(b.id)}">Quitar</button></div>`).join('')}
+    ${E.buzones.map((b) => `<div class="item">${ic('i-correo')}<span class="cuerpo">${esc(b.correo)}<div class="${b.estado === 'ok' ? 'texto-3' : 'sube'} peq">${b.estado === 'ok' ? 'Conectado' : b.estado === 'reconectar' ? 'Perdió el permiso: conéctalo otra vez' : 'No respondió la última vez'}</div></span><button class="enlace" data-acc="quitarCorreo" data-id="${esc(b.id)}">Quitar</button></div>`).join('')}
     ${conCorreo() ? item('sincronizar', 'i-actualizar', 'Actualizar ahora', 'sola cada hora') : ''}${item('conectarGmail', 'i-mas', conCorreo() ? 'Conectar otro correo' : 'Conectar mi correo', '')}
   </div>
   <div class="seccion"><h2>Tus datos</h2></div>
@@ -1745,6 +1752,7 @@ function hojaDetalle(id) {
     ${cbDe(m) ? `<p class="centro" style="margin:-6px 0 14px"><span class="pildora bien">${ic('i-chispa')}Cashback estimado: ${fmt2(cbDe(m))}</span></p>` : ''}
     ${bloqueConfirmar(m)}
     ${m.credito ? bloqueEsCredito(m) : bloqueMsi(m)}
+    ${bloqueFactura(m)}
     ${esGasto(m) ? `<div class="hacer">${m.parte == null && !m.trozo ? `<button data-acc="dividir" data-id="${esc(m.id)}">${ic('i-grupo')}<span>Dividir con alguien</span></button>` : ''}${m.parte == null && !m.msi ? `<button data-acc="partes" data-id="${esc(m.id)}">${ic('i-grafica')}<span>${m.trozo ? 'Cambiar las partes' : 'Separar en partes'}</span></button>` : ''}${!m.trozo && !m.msi && !m.manual ? `<button data-acc="devolucion" data-id="${esc(m.id)}">${ic('i-actualizar')}<span>${m.dev ? 'Cambiar devolución' : 'Me devolvieron'}</span></button>` : ''}</div>` : ''}
     ${m.trozo ? `<h4>En qué se fue</h4><div class="pila alta">${m.trozo.partes.map((t) => `<i style="width:${((t.m / m.trozo.total) * 100).toFixed(1)}%;background:${CATS[t.cat].c}"></i>`).join('')}</div><div class="datos">${m.trozo.partes.map((t) => `<div><span><i class="pt" style="background:${CATS[t.cat].c}"></i>${esc(CATS[t.cat].n)}</span><b class="num">${fmt2(t.m)}</b></div>`).join('')}</div>` : ''}
     ${aFondo(m)}
@@ -2113,17 +2121,18 @@ function pantallaBloqueo(error) {
   $('#app').classList.add('sin-barra');
   const inv = leer('mf_invita');
   $('#app').innerHTML = `<div class="bloqueo portada">
-    <div class="marca"><img src="icono.svg?v=26" alt="">Mis Finanzas</div>
+    <div class="marca"><img src="icono.svg?v=27" alt="">Mis Finanzas</div>
     <h1>${inv ? 'Te invitaron a dividir gastos' : 'Sabe cuánto te queda antes de que lo gastes'}</h1>
     <p>${inv ? 'Entra para ver el grupo. Tus propios movimientos no los ve nadie más.' : 'Tus pagos se anotan solos y se resta lo que falta por cobrarse antes de tu próximo pago.'}</p>
     <div class="franja muestra" aria-hidden="true">${[34, 12, 58, 22, 40, 8, 74, 30, 18].map((v, i) => `<span class="d ${i === 8 ? 'hoy' : ''}"><i style="height:${v}%"></i></span>`).join('')}${[1, 2, 3, 4, 5].map((i) => `<span class="d fut">${i === 3 ? '<u></u>' : ''}<i style="height:32%"></i></span>`).join('')}<span class="cobro"><i>${ic('i-cartera')}</i></span></div>
     <ul class="promesas"><li>${ic('i-candado')}<span>Nunca pide la contraseña de tu banco</span></li><li>${ic('i-check')}<span>Un pago cuenta una sola vez, aunque avise por dos lados</span></li><li>${ic('i-descargar')}<span>Tus datos se descargan y se borran cuando quieras</span></li></ul>
     ${error ? `<p class="sube" role="alert" style="margin:0 0 14px">${esc(error)}</p>` : ''}
     <button class="btn primario ancho" data-acc="entrarGoogle">${ICONO_G}Entrar con Google</button>
+    <div class="dos entradas"><button id="btnMs" class="btn" data-acc="entrarMs" hidden>${ICONO_MS}Outlook</button><button class="btn" data-acc="entrarOtro">${ic('i-correo')}<span>iCloud, Yahoo u otro</span></button></div>
     ${hayLlaves() ? `<button class="btn ancho" style="margin-top:10px" data-acc="formas">${ic('i-candado')}Entrar con ${LLAVE}</button>` : ''}
     <button id="btnCorreo" class="btn ancho" style="margin-top:10px" data-acc="correo" hidden>Entrar con un código por correo</button>
     <button class="btn ancho liso" style="margin-top:4px" data-acc="verDemo">Ver un ejemplo sin cuenta</button>
-    <p class="texto-3 peq centro" style="margin-top:10px">Google sólo comparte tu nombre y correo. <a href="privacy.html" style="color:inherit">Privacidad</a></p>
+    <p class="texto-3 peq centro" style="margin-top:10px">El correo con el que entras es el que lee los avisos de tus bancos. Después puedes sumar más. <a href="privacy.html" style="color:inherit">Privacidad</a></p>
   </div>`;
   verFormas();
 }
@@ -2141,7 +2150,8 @@ function pantallaBienvenida(paso) {
       <button class="btn primario ancho" data-acc="bvSigue">Continuar</button><button class="btn ancho liso" data-acc="bvSalta">Lo pongo después</button>`
     : `<h1>¿Cómo quieres anotar tus gastos?</h1><p>Elige una o varias. Si el mismo pago llega por dos lados, cuenta una vez.</p>
       ${via('conectarTel', 'i-tarjeta', esAndroid() ? 'Los avisos de tus bancos' : 'Apple Pay en tu iPhone', 'Al momento, con cualquier banco. No necesita tu correo.', E.telListo)}
-      ${via('conectarGmail', 'i-candado', 'Avisos en tu correo', 'Santander, Banamex y BBVA. Trae también tu historial.', conCorreo())}
+      ${miGmail() && !conCorreo() ? via('conectarGmailYa', 'i-correo', `Leer a tus bancos en ${esc(miGmail())}`, 'El correo con el que entraste. Trae también tu historial.', false) : ''}
+      ${via('conectarGmail', 'i-correo', miGmail() && !conCorreo() ? 'Otro correo' : 'Avisos en tu correo', miGmail() && !conCorreo() ? 'Outlook, iCloud, Yahoo…' : 'Santander, Banamex y BBVA. Trae también tu historial.', conCorreo())}
       ${via('importar', 'i-sube', 'Tus estados de cuenta', 'PDF, foto o Excel, para empezar con tu historial.', E.movs.some((m) => m.extra && m.extra.lote))}
       ${via('bvManual', 'i-mas', 'A mano', 'Con el botón + en dos toques.')}
       <button class="btn primario ancho" style="margin-top:16px" data-acc="bvFin">Ir a mi pantalla</button>`}</div>`;
@@ -2149,10 +2159,11 @@ function pantallaBienvenida(paso) {
 }
 const extraFrec = () => (E.aj.frecuencia === 'catorcenal' ? `<label class="campo"><span>Un día en que cobraste</span><input id="bvRef" type="date" value="${esc(E.aj.pago_ref)}"></label>` : E.aj.frecuencia === 'mensual' ? `<label class="campo"><span>Día del mes en que cobras</span><input id="bvDia" inputmode="numeric" value="${E.aj.pago_dia || 1}"></label>` : '<p class="texto-3 peq" style="margin:0 2px 14px">El 15 y el último día del mes.</p>');
 function terminarBienvenida() { E.bv = 0; E.aj.bienvenida = 1; guardarAjustes(); $('#barra').hidden = false; ir('inicio'); if (leer('mf_invita')) hojaUnirse(leer('mf_invita')); }
+const ICONO_MS = '<svg viewBox="0 0 21 21" style="width:18px;height:18px;stroke:none"><path fill="#f25022" d="M0 0h10v10H0z"/><path fill="#7fba00" d="M11 0h10v10H11z"/><path fill="#00a4ef" d="M0 11h10v10H0z"/><path fill="#ffb900" d="M11 11h10v10H11z"/></svg>';
 const ICONO_G = '<svg viewBox="0 0 48 48" style="width:20px;height:20px;stroke:none"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 function pintarCargando(texto) {
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=26" alt="" style="margin:0 auto 18px"><p>${esc(texto)}</p></div>`;
+  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=27" alt="" style="margin:0 auto 18px"><p>${esc(texto)}</p></div>`;
 }
 function pantallaError(e) {
   $('#app').innerHTML = `<div class="bloqueo">${vacio('i-alerta', 'No se pudieron cargar tus datos', e.message || 'Revisa tu conexión.')}
@@ -2183,6 +2194,7 @@ const ACC = {
   ...ACC_INFORME,
   ...ACC_ASESOR,
   ...ACC_EXPLORAR,
+  ...ACC_FACTURAS,
   ...ACC_CONECTAR,
   ...ACC_PLAN,
   ...ACC_GRUPOS,

@@ -154,7 +154,7 @@ const R_ASESOR = {
 };
 
 /* ── Qué pregunta ───────────────────────────────────────────────────────── */
-const INTENTOS = [['alcanza', /alcanza|puedo comprar|me da para|puedo gastarme/], ['queda', /me queda|me sobra|\blibre\b|disponible|puedo gastar/], ['meses', /a meses|\bmsi\b|mensualidad|sin intereses/], ['fijos', /suscripcion|se repite|pagos? fijos?|recurrent/], ['cashback', /cash ?back|me han? devuelto|recompensa/],
+const INTENTOS = [['facturar', /factur|deducib|deducir|regimen|\bsat\b|constancia/], ['alcanza', /alcanza|puedo comprar|me da para|puedo gastarme/], ['queda', /me queda|me sobra|\blibre\b|disponible|puedo gastar/], ['meses', /a meses|\bmsi\b|mensualidad|sin intereses/], ['fijos', /suscripcion|se repite|pagos? fijos?|recurrent/], ['cashback', /cash ?back|me han? devuelto|recompensa/],
   ['beneficios', /beneficio|promocion|\bpromos?\b/], ['viene', /me van a cobrar|(que|cuanto|cuando) (me )?(viene|sigue|falta|toca)|proxim[oa]s?|por (pagar|cobrar)|pendiente/], ['tarjeta', /con (cual|que)\b|que tarjeta|cual tarjeta|conviene pagar|mejor tarjeta/], ['porque', /por ?que|compar|subio|\bvs\b|mas que (el|antes)|gaste mas|gaste menos/],
   ['ahorrar', /ahorr|recort|gastar menos|reducir/], ['veces', /cuantas veces|cada cuanto|que tan seguido|frecuencia/], ['mayor', /mas (car[oa]|grande|alt[oa])|mayor|maxim/], ['ultima', /ultima|ultimo (gasto|pago|compra|cargo)|cuando fue/], ['promedio', /promedio|al mes\b|normalmente|suelo/],
   ['ranking', /en que (se|gast|he)|donde (se|gast)|se va mi|\btop\b|principal|mas gasto|gasto mas|desglos/], ['suma', /cuanto|gast[eo]|gastado|llevo|pague|total/]];
@@ -168,6 +168,8 @@ function responderAqui(q) {
   const sigue = !i && (P || S) && (C.i || /^y\b/.test(t));
   if (sigue) i = C.i || 'suma';
   if (i === 'tarjeta') return { tarjeta: giroDeTexto(q) || 'otros', monto };
+  if (i === 'facturar' && /cuanto (gast|pag|llev)/.test(t)) i = 'suma';
+  if (i === 'facturar' || (C.fac && /^y\b/.test(t) && conceptoDeTexto(mayus(q)))) { E.asCtx = { fac: 1 }; return responderFactura(q); }
   if (!i && S) i = 'suma';
   if (!i) return null;
   if (!S && ['suma', 'veces', 'mayor', 'ultima', 'promedio', 'ranking'].includes(i)) {
@@ -181,7 +183,7 @@ function responderAqui(q) {
 }
 
 /* ── Pantalla ───────────────────────────────────────────────────────────── */
-const IDEAS = ['¿En qué se va mi dinero?', '¿Cuánto me queda?', '¿Por qué gasté más este mes?', '¿Qué me van a cobrar?', '¿Dónde puedo ahorrar?', 'Mis suscripciones'];
+const IDEAS = ['¿En qué se va mi dinero?', '¿Cuánto me queda?', '¿Qué me conviene facturar?', '¿Por qué gasté más este mes?', '¿Qué me van a cobrar?', '¿Dónde puedo ahorrar?', 'Mis suscripciones'];
 const chipsQ = (L) => (L && L.length ? `<div class="chips ideas">${[...new Set(L)].map((x) => `<button class="chip" data-acc="asIdea" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : '');
 function hojaAsesor() {
   E.asCtx = null;

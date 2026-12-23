@@ -30,12 +30,19 @@ function crearDemo() {
   E.usuario = { id: 'demo', email: 'ejemplo@misfinanzas', user_metadata: { full_name: 'Alex Ejemplo' } };
   E.perfil = { gmail_conectado: true, historial_completo: true, ultima_sync: new Date(Date.now() - 9 * 60000).toISOString(), tarjetas_banco: { 7788: { banco: 'bbva', tipo: 'credito', n: 'Azul' } },
     creditos: { a: { banco: 'bbva', tipo: 'automotriz', num: '0001', m: 3890, f: mesMas(mesDe(iso(h)), -2 - ult) + '-18', van: 21, de: 60, pagos: [] } },
-    ajustes: { pago_monto: 14500, meta_ahorro: 10, revisado_en: Date.now(), cambios: { [msi]: { msi: 6 } }, plasticos: { 4021: { prod: 'likeu', color: 'rojo' } }, cortes: { 4021: { corte, pago: 20 } }, bienvenida: 1 } };
+    ajustes: { pago_monto: 14500, meta_ahorro: 10, revisado_en: Date.now(), cambios: { [msi]: { msi: 6 } }, plasticos: { 4021: { prod: 'likeu', color: 'rojo' } }, cortes: { 4021: { corte, pago: 20 } }, bienvenida: 1,
+      fiscal: { rfc: 'EEAA900101AB1', nombre: 'ALEX EJEMPLO', cp: '03100', reg: ['605'], principal: '605', correo: 'alex@ejemplo.mx', modo: 'auto', correo_on: true } } };
   for (let i = 1; i <= 12; i++) { const f = mesMas(mesDe(iso(h)), -i) + '-01'; pon('Renta', 'servicios', 'renta y hogar', 4200, f, '7788', true); }
   if (h.getDate() > 1) pon('Renta', 'servicios', 'renta y hogar', 4200, mesDe(iso(h)) + '-01', '7788', true);
   // Un crédito de auto: el banco lo cobra solo y el correo dijo cuántos pagos van.
   for (let i = 7; i >= 0; i--) pon('Procredit', 'creditos', 'crédito de auto', 3890, mesMas(mesDe(iso(h)), -i - ult) + '-18', '7788', true);
-  M.reverse();
+  // Salud y escuela: lo que sí se puede facturar con un sueldo.
+  const hace = (n) => iso(sumaDias(h, -n)), fac = (n, cat, sub, monto, dias, tj = '4021') => { pon(n, cat, sub, monto, hace(dias), tj, true); return { mov: `d${id}`, comercio: n, f: hace(dias), total: monto }; };
+  fac('Dentista Sonrisa', 'salud', 'médico', 1200, 3); fac('Laboratorio Vida', 'salud', 'médico', 640, 12);
+  const FA = [{ ...fac('Dra. Ríos, pediatra', 'salud', 'médico', 900, 9), estado: 'pedida', datos: { campos: {} } }, { ...fac('Óptica Luz', 'salud', 'óptica', 1850, 34), estado: 'lista', sat: 'Vigente', datos: { cf: { uso: 'D01', reg: '605', forma: '04', iva: 255.17, sub: 1594.83, k: 'lentes', con: ['Lentes graduados con armazón'] } } },
+    { ...fac('Colegio Arroyo', 'servicios', 'escuela', 3200, 17), estado: 'lista', sat: 'Vigente', datos: { cf: { uso: 'G03', reg: '605', forma: '03', iva: 0, sub: 3200, k: 'colegiatura', con: ['Colegiatura de primaria'] } } }];
+  E.facturas = FA.map((x, i) => ({ id: `f${i}`, tienda: null, origen: 'demo', creado: `${x.f}T12:00:00`, uuid: x.estado === 'lista' ? `0000000${i}-0000-4000-8000-000000000000` : null, rfc_emisor: null, rfc_receptor: null, ...x }));
+  M.sort((a, b) => (a.f + a.h).localeCompare(b.f + b.h)).reverse();
   E.dicc = D; E.datos = { movs: M, generado: E.perfil.ultima_sync };
   E.telUltimo = E.perfil.ultima_sync; E.telListo = E.lineaLista = true;
   E.benef = { 'bbva|azul': { prod: 'bbva|azul', estado: 'listo', visto: new Date(Date.now() - 2 * 864e5).toISOString(), tasas: {}, promos: [{ texto: 'Ejemplo: 2x1 en cine los miércoles', giro: 'cine', tasa: null, hasta: null }], ventajas: ['Ejemplo: sin anualidad'], fuentes: [], sin_cashback: true } };

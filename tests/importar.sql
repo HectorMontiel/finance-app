@@ -5,11 +5,11 @@ begin
   insert into auth.users (id, instance_id, aud, role, email) values (u, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', u || '@example.com');
   insert into public.perfiles (user_id, email) values (u, u || '@example.com');
   insert into public.movimientos (user_id, id, f, m, tipo, c, tj, clave, cat_auto, fmt, extra) values
-    (u, 'a', '2026-12-01', 50, 'compra', 'OXXO', '7531', 'C:OXXO', 'super', 'W', '{"fuentes":"W"}'),
+    (u, 'a', '2026-12-01', 50, 'compra', 'OXXO', '4021', 'C:OXXO', 'super', 'W', '{"fuentes":"W"}'),
     (u, 'b', '2026-12-05', 300, 'transferencia', 'CUENTA ·1234', null, 'T:CUENTA ·1234', 'transferencias', 'S', '{}');
   r := public.importar_movimientos(u, '[
     {"f":"2026-12-02","m":50,"tipo":"compra","c":"OXXO 2","clave":"C:OXXO","cat_auto":"super"},
-    {"f":"2026-12-01","m":50,"tipo":"compra","c":"OXXO","tj":"7531","clave":"C:OXXO","cat_auto":"super"},
+    {"f":"2026-12-01","m":50,"tipo":"compra","c":"OXXO","tj":"4021","clave":"C:OXXO","cat_auto":"super"},
     {"f":"2026-12-07","m":300,"tipo":"compra","c":"SPEI","clave":"C:SPEI","cat_auto":"otros"},
     {"f":"2026-12-01","m":50,"tipo":"compra","c":"OTRA TARJETA","tj":"3579","clave":"C:OTRA","cat_auto":"otros"},
     {"f":"2026-12-05","m":300,"tipo":"deposito","c":"NOMINA","clave":"E:NOMINA","cat_auto":"ingreso"}]', 'l1');
@@ -20,7 +20,7 @@ begin
   if r->>'nuevos' <> '0' then raise exception 'mismo archivo otra vez: %', r; end if;
   -- Una tarjeta sin número (clave = banco) no se confunde con la de otro banco.
   r := public.importar_movimientos(u, '[{"f":"2026-11-02","m":77,"tipo":"compra","c":"TIENDA","tj":"NU","clave":"C:TIENDA","cat_auto":"otros"}]', 'l3');
-  r := public.importar_movimientos(u, '[{"f":"2026-11-02","m":77,"tipo":"compra","c":"TIENDA","tj":"2468","clave":"C:TIENDA","cat_auto":"otros"}]', 'l4');
+  r := public.importar_movimientos(u, '[{"f":"2026-11-02","m":77,"tipo":"compra","c":"TIENDA","tj":"6120","clave":"C:TIENDA","cat_auto":"otros"}]', 'l4');
   if r->>'nuevos' <> '1' then raise exception 'mezcló dos bancos: %', r; end if;
   r := public.importar_movimientos(u, '[{"f":"2026-11-02","m":77,"tipo":"compra","c":"TIENDA","tj":"NU","clave":"C:TIENDA","cat_auto":"otros"}]', 'l5');
   if r->>'nuevos' <> '0' then raise exception 'repitió la misma tarjeta: %', r; end if;

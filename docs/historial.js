@@ -17,11 +17,11 @@ async function lectorImagenes() {
 const soltarOjo = () => { clearTimeout(ojoT); ojoT = setTimeout(() => { if (ojo) ojo.terminate(); ojo = null; }, 60000); };
 const arreglaNum = (s) => s.replace(/^([+-]?)[S§](?=\d)/, '$1$$').replace(/^([+-]?\$?\d{1,3}(?:[.,]\d{3})*)[.,](\d{2})$/, (x, a, b) => `${a.replace(/\./g, ',')}.${b}`).replace(/^—/, '-');
 /* Un lienzo → lo mismo que da un PDF: cada palabra con su lugar. */
-async function verLienzo(c) {
+async function verLienzo(c, minimo = 25) {
   const { data } = await (await lectorImagenes()).recognize(c, {}, { blocks: true, text: false }), out = [];
   for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) {
     const h = Math.max(6, l.bbox.y1 - l.bbox.y0);
-    for (const w of l.words) if (w.confidence > 25 && w.text.trim()) out.push({ s: arreglaNum(w.text.trim()), x: w.bbox.x0, y: -(l.bbox.y0 + l.bbox.y1) / 2, w: w.bbox.x1 - w.bbox.x0, h: h * 0.8 });
+    for (const w of l.words) if (w.confidence > minimo && w.text.trim()) out.push({ s: arreglaNum(w.text.trim()), x: w.bbox.x0, y: -(l.bbox.y0 + l.bbox.y1) / 2, w: w.bbox.x1 - w.bbox.x0, h: h * 0.8 });
   }
   return out;
 }
@@ -232,22 +232,23 @@ const CORREOS = {
   otro: { n: 'Otro correo', d: 'AOL, Zoho, el de tu dominio…', url: '', p: ['Crea una <b>contraseña de aplicación</b> en los ajustes de seguridad de tu correo.', 'Si tu correo no las tiene, usa la contraseña de ese correo.'] },
 };
 function hojaConectarCorreo() {
-  const f = (acc, v, n, d) => `<button class="fila" data-acc="${acc}" data-v="${v}"><span class="cat-ic" style="--c:var(--dato)">${ic('i-candado')}</span><span class="cuerpo"><span class="t1">${n}</span><span class="t2">${d}</span></span>${ic('i-der')}</button>`;
+  const f = (acc, v, n, d) => `<button class="fila" data-acc="${acc}" data-v="${v}"><span class="cat-ic" style="--c:var(--dato)">${ic('i-correo')}</span><span class="cuerpo"><span class="t1">${n}</span><span class="t2">${d}</span></span>${ic('i-der')}</button>`;
   abrirHoja(`${cabHoja('¿Dónde te escribe tu banco?')}<p class="texto-2" style="margin-top:0">Leo <b>sólo</b> los correos de tus bancos. Nunca envío ni borro nada.</p>
-    <div class="tarjeta plana lisa">${E.perfil.gmail_conectado ? '' : f('conectarSoloGmail', '', 'Gmail', 'Con tu cuenta de Google')}<div id="cxMs" hidden>${f('coMs', '', 'Outlook', 'También Hotmail y Live')}</div>${Object.entries(CORREOS).map(([k, c]) => f('coForma', k, c.n, c.d)).join('')}</div>`);
+    <div class="tarjeta plana lisa">${E.perfil.gmail_conectado ? '' : f(miGmail() ? 'conectarGmailYa' : 'conectarSoloGmail', '', 'Gmail', miGmail() ? `${esc(miGmail())}, con el que entraste` : 'Con tu cuenta de Google')}<div id="cxMs" hidden>${f('coMs', '', 'Outlook', 'También Hotmail y Live')}</div>${Object.entries(CORREOS).map(([k, c]) => f('coForma', k, c.n, c.d)).join('')}</div>`);
   // Microsoft se abre en otra ventana: su dirección se pide desde antes para que el toque la abra al momento.
   E.ms = ''; llamar('correo', { accion: 'ms' }).then((r) => { E.ms = r.url || ''; const x = $('#cxMs'); if (x && E.ms) x.hidden = false; }).catch(() => {});
 }
-function hojaClaveCorreo(k, servidor) {
+function hojaClaveCorreo(k, servidor, entrar) {
   const c = CORREOS[k] || CORREOS.otro, v = E.coV || {};
-  abrirHoja(`${cabHoja(`Conecta ${c.n === 'Otro correo' ? 'tu correo' : c.n}`)}<ol class="pasos-c">${c.p.map((x) => `<li>${x}</li>`).join('')}</ol>${c.url ? `<a class="btn ancho" target="_blank" rel="noopener" href="${c.url}">Crear la contraseña en ${k === 'icloud' ? 'Apple' : c.n}</a>` : ''}
+  abrirHoja(`${cabHoja(`${entrar ? 'Entra con' : 'Conecta'} ${c.n === 'Otro correo' ? 'tu correo' : c.n}`)}<ol class="pasos-c">${c.p.map((x) => `<li>${x}</li>`).join('')}</ol>${c.url ? `<a class="btn ancho" target="_blank" rel="noopener" href="${c.url}">Crear la contraseña en ${k === 'icloud' ? 'Apple' : c.n}</a>` : ''}
     <form id="coF" style="margin-top:14px"><label class="campo"><span>Tu correo</span><input id="coC" type="email" autocomplete="email" autocapitalize="off" value="${esc(v.correo || '')}" required></label>
     <label class="campo"><span>Contraseña de aplicación</span><input id="coP" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
     ${servidor ? `<label class="campo"><span>Servidor IMAP</span><input id="coS" autocapitalize="off" spellcheck="false" placeholder="imap.tudominio.com" required></label><p class="texto-3 peq">Lo encuentras en la ayuda de tu correo, en «Configurar en otra app».</p>` : ''}
-    <button class="btn primario ancho" type="submit">Conectar</button></form>${errorHoja()}<p class="texto-3 peq">Se guarda cifrada y sólo sirve para leer. La puedes borrar cuando quieras desde ${k === 'icloud' ? 'Apple' : 'tu correo'} o en Ajustes.</p>`);
+    <button class="btn primario ancho" type="submit">${entrar ? 'Entrar' : 'Conectar'}</button></form>${errorHoja()}<p class="texto-3 peq">Se guarda cifrada y sólo sirve para leer. La puedes borrar cuando quieras desde ${k === 'icloud' ? 'Apple' : 'tu correo'} o en Ajustes.</p>`);
   $('#coF').addEventListener('submit', (e) => {
     e.preventDefault(); const b = $('#coF button'), correo = $('#coC').value.trim(), clave = $('#coP').value;
     ocupado(b, async () => {
+      if (entrar) return abrirPase(await llamar('entrar', { accion: 'clave', correo, clave }));
       const r = await llamar('correo', { accion: 'conectar', correo, clave, servidor: servidor ? $('#coS').value.trim() : '' });
       if (r.falta) { E.coV = { correo }; hojaClaveCorreo(k, true); $('#coP').value = clave; return; }
       E.coV = null; cerrarHoja(); await cargarTodo(); repintar(); avisar(`${correo} conectado`); sincronizarAhora(true);
@@ -256,7 +257,14 @@ function hojaClaveCorreo(k, servidor) {
 }
 /* Regreso de Microsoft. Si es otra ventana, la persona confirma el número para que nadie conecte su correo a otra cuenta. */
 async function volverDeMicrosoft(v) {
-  const mio = leer('mf_ms') === v.estado; guardar('mf_ms', null);
+  const mio = leer('mf_ms') === v.estado, entrar = v.estado[0] === 'n'; guardar('mf_ms', null);
+  if (entrar && mio) guardar('mf_pareo', null);
+  if (entrar && (mio || !v.code)) {
+    if (!v.code) { pantallaBloqueo('No se dio el permiso en Microsoft. Puedes intentarlo otra vez.'); return true; }
+    pintarCargando('Entrando…');
+    try { await abrirPase(await llamar('entrar', { accion: 'microsoft', ...v })); } catch (e) { pantallaBloqueo(e.message || 'No se pudo entrar.'); }
+    return true;
+  }
   if (!v.code) { if (mio) { E.alEntrar = 'No se dio el permiso en Microsoft.'; return false; } pantallaVuelveALaApp(); return true; }
   if (mio) { pintarCargando('Conectando…'); try { await llamar('correo', { accion: 'microsoft', ...v }); E.alEntrar = 'Outlook conectado'; } catch (e) { E.alEntrar = e.message; } return false; }
   E.paseMs = v; pantallaConfirmaPase(v.estado.slice(1)); document.querySelector('[data-acc="confirmarPase"]').dataset.acc = 'confirmarMs'; return true;
@@ -267,13 +275,13 @@ document.addEventListener('visibilitychange', async () => {
   if (E.buzones.length > n) { E.esperaMs = false; guardar('mf_ms', null); cerrarHoja(); repintar(); avisar('Outlook conectado'); sincronizarAhora(true); }
 });
 const ACC_CORREO = {
-  coForma: (d) => { E.coV = null; hojaClaveCorreo(d.v); },
+  coForma: (d) => { E.coV = null; hojaClaveCorreo(d.v, false, d.entrar === '1'); },
   coMs: () => {
     if (!E.ms) return; const estado = new URL(E.ms).searchParams.get('state'); guardar('mf_ms', estado);
     if (!esApp()) { location.href = E.ms; return; }
     E.esperaMs = true; window.open(E.ms, '_blank');
     abrirHoja(`${cabHoja('Termina en Microsoft')}<p class="texto-2">Elige tu cuenta en la ventana que se abrió. Te preguntará si ves este número:</p><p class="centro"><b class="num-pase grande">${numeroPase(estado.slice(1))}</b></p><p class="texto-2">Toca <b>Sí</b>, cierra esa ventana y regresa aquí.</p>`);
   },
-  confirmarMs: (d, b) => ocupado(b, async () => { try { await llamar('correo', { accion: 'microsoft', ...E.paseMs }); } catch (e) { const p = $('#lvError'); p.textContent = e.message; p.hidden = false; return; } pantallaVuelveALaApp(); }),
+  confirmarMs: (d, b) => ocupado(b, async () => { try { await (E.paseMs.estado[0] === 'n' ? llamar('entrar', { accion: 'microsoft', pase: true, ...E.paseMs }) : llamar('correo', { accion: 'microsoft', ...E.paseMs })); } catch (e) { const p = $('#lvError'); p.textContent = e.message; p.hidden = false; return; } pantallaVuelveALaApp(); }),
   quitarCorreo: (d, b) => { if (!confirm('¿Quitar este correo? Tus movimientos se quedan.')) return; ocupado(b, async () => { await llamar('correo', { accion: 'quitar', id: d.id }); await cargarTodo(); repintar(); avisar('Correo quitado'); }); },
 };

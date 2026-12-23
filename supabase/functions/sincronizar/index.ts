@@ -1,6 +1,7 @@
 // Lee los correos nuevos de Santander, Banamex y BBVA de cada usuario, los guarda y clasifica.
 // - Con la sesión del usuario: procesa una tanda suya y dice cuántos faltan (la app repite hasta 0).
 // - Con la cabecera x-cron: recorre a todos los usuarios con Gmail conectado (lo nuevo de cada uno).
+import { comprobar, deBytes, guardarXml, idsXmlGmail, xmlDeGmail } from "../_comun/facturas.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { CORS, type Mov, ORDEN, categorizarRegla, claveDe, consultasGmail, esDuplicado, esGasolina, json, parsear, sinEntender } from "../_comun/finanzas.ts";
 import { accesoGmail, type Correo, espera, listarIds, traer } from "../_comun/gmail.ts";
@@ -194,16 +195,30 @@ async function creditosDeCorreo(uid: string, F: Fuente, vistos: Set<string>) {
   await sb.from("correos").upsert(correos.map((c) => ({ user_id: uid, msg_id: marca(c.id), estado: "ignorado" })), { onConflict: "user_id,msg_id" });
 }
 
+/** Facturas que ya llegaron. Sólo si la persona lo encendió y dio su RFC; se guardan únicamente las que dicen ese RFC. */
+async function facturasDeCorreo(uid: string, F: Fuente) {
+  const { data: p } = await sb.from("perfiles").select("fiscal:ajustes->fiscal,facturas_visto").eq("user_id", uid).maybeSingle();
+  // deno-lint-ignore no-explicit-any
+  const fi = p?.fiscal as any, visto = (p?.facturas_visto || {}) as Record<string, string>, k = F.pre || "g", rfc = String(fi?.rfc || "").toUpperCase();
+  if (!fi?.correo_on || !/^[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3}$/.test(rfc)) return 0;
+  const [quien, cuando] = String(visto[k] || "").split("|"), ms = quien === rfc ? Date.parse(cuando) || 0 : 0;
+  if (Date.now() - ms < 50 * 60_000) return 0;
+  const dias = ms ? Math.min(400, Math.ceil((Date.now() - ms) / 864e5) + 2) : 400, n = await guardarXml(sb, uid, rfc, await F.xmls(dias), "correo");
+  await sb.from("perfiles").update({ facturas_visto: { ...visto, [k]: `${rfc}|${new Date().toISOString()}` } }).eq("user_id", uid);
+  await comprobar(sb, uid, 10);
+  return n;
+}
+
 /** De dónde salen los correos: Gmail u otro buzón (iCloud, Yahoo, Outlook…). Lo demás es igual para todos. */
-interface Fuente { pre: string; completo: boolean; listar(dias: number | null): Promise<string[]>; otros(): Promise<string[]>; creditos(dias: number | null): Promise<string[]>; traer(ids: string[]): Promise<Correo[]>; listo(): Promise<void>; cerrar(): void }
+interface Fuente { pre: string; completo: boolean; listar(dias: number | null): Promise<string[]>; otros(): Promise<string[]>; creditos(dias: number | null): Promise<string[]>; traer(ids: string[]): Promise<Correo[]>; xmls(dias: number): Promise<string[]>; listo(): Promise<void>; cerrar(): void }
 const varias = async (at: string, qs: string[]) => { const ids: string[] = []; for (const q of qs) ids.push(...await listarIds(at, q)); return ids; };
 const deGmail = (uid: string, at: string, completo: boolean): Fuente => ({
-  pre: "", completo, listar: (d) => varias(at, consultasGmail(d)), otros: () => varias(at, CONSULTAS_OTROS), creditos: (d) => listarIds(at, CONSULTA_CREDITOS + (d ? ` newer_than:${d}d` : "")), traer: (ids) => traer(at, ids),
+  pre: "", completo, listar: (d) => varias(at, consultasGmail(d)), otros: () => varias(at, CONSULTAS_OTROS), creditos: (d) => listarIds(at, CONSULTA_CREDITOS + (d ? ` newer_than:${d}d` : "")), traer: (ids) => traer(at, ids), xmls: async (d) => xmlDeGmail(at, (await idsXmlGmail(at, d)).slice(0, 250)),
   listo: async () => { await sb.from("perfiles").update({ historial_completo: true }).eq("user_id", uid); }, cerrar: () => {},
 });
 const deBuzon = (f: FilaBuzon, b: Buzon): Fuente => ({
   pre: f.id.slice(0, 8) + ":", completo: f.historial_completo,
-  listar: (d) => b.listar(["santander"], d), otros: () => b.listar(["notificaciones@banamex.com", "clientes@bbva.mx"], f.historial_completo ? 30 : null), creditos: (d) => b.listar(Object.values(PRESTAN).flat(), d || 90), traer: (ids) => b.traer(ids),
+  listar: (d) => b.listar(["santander"], d), otros: () => b.listar(["notificaciones@banamex.com", "clientes@bbva.mx"], f.historial_completo ? 30 : null), creditos: (d) => b.listar(Object.values(PRESTAN).flat(), d || 90), traer: (ids) => b.traer(ids), xmls: async (d) => (await b.xmls(d)).map(deBytes),
   listo: async () => { await sb.from("cuentas_correo").update({ historial_completo: true }).eq("id", f.id); }, cerrar: () => b.cerrar(),
 });
 
@@ -296,6 +311,7 @@ async function leerFuente(uid: string, F: Fuente, lote: number) {
   if (!pendientes) {
     try { nuevosMovs += await otrosBancos(uid, F, vistos); } catch (e) { console.error("otros bancos", String(e)); }
     try { await creditosDeCorreo(uid, F, vistos); } catch (e) { console.error("créditos", String(e)); }
+    try { await facturasDeCorreo(uid, F); } catch (e) { console.error("facturas", String(e)); }
     await sb.rpc("revisar_sin_confirmar", { uid });
   }
   if (dias === null && pendientes === 0) await F.listo();

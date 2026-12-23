@@ -199,7 +199,7 @@ def leer(t: str, asunto: str = "", llegada: str = "") -> dict | None:
         k = _G_COM.search(t) or _G_COM2.search(t)
         if k:
             c = k.group(1)
-        else:  # «$1,632.30 MXN COSTCO QUERETARO 02/11/2025»: entre el monto y la fecha
+        else:  # «$1,000.00 MXN COSTCO CENTRO 01/01/2025»: entre el monto y la fecha
             for x in _G_MONTO.finditer(t):
                 if round(float(x.group(1).replace(",", "") or 0), 2) != m:
                     continue

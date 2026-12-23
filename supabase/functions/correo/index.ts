@@ -62,6 +62,14 @@ Deno.serve(async (req) => {
       const { error } = await sb.from("pareos").insert({ id: estado, token_hash: verifica, uid }); if (error) throw new Error(error.message);
       return json({ url: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?" + new URLSearchParams({ client_id: id, response_type: "code", redirect_uri: URL_APP, response_mode: "query", scope: MS_ALCANCE, state: estado, prompt: "select_account", code_challenge: reto, code_challenge_method: "S256" }) });
     }
+    // Usar este correo también para entrar.
+    if (b.accion === "entra") {
+      const { data: f } = await sb.from("cuentas_correo").select("correo,tipo").eq("user_id", uid).eq("id", String(b.id || "")).maybeSingle(); if (!f) throw new Aviso("Ese correo ya no está conectado.");
+      if (b.v && (f.tipo === "microsoft" ? !/@(outlook|hotmail|live|msn)\./.test(f.correo) : !servidorDe(f.correo))) throw new Aviso("Con ese correo todavía no se puede entrar directo.");
+      if (b.v) { const { data: o } = await sb.from("perfiles").select("user_id").eq("email", f.correo).neq("user_id", uid).limit(1); if (o?.length) throw new Aviso("Ese correo ya abre otra cuenta aquí."); }
+      const { error } = await sb.from("cuentas_correo").update({ entra: !!b.v }).eq("user_id", uid).eq("id", String(b.id)); if (error) throw error.code === "23505" ? new Aviso("Ese correo ya abre otra cuenta aquí.") : new Error(error.message);
+      return json({ ok: true });
+    }
     if (b.accion === "quitar") {
       const { error } = await sb.from("cuentas_correo").delete().eq("user_id", uid).eq("id", String(b.id || "")); if (error) throw new Error(error.message);
       return json({ ok: true });

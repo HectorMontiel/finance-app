@@ -5,7 +5,7 @@
 const COPIA = 'mf-datos';
 async function guardarCopia() {
   if (E.demo || !E.usuario || !E.datos) return;
-  try { await (await caches.open(COPIA)).put('./datos-locales', new Response(JSON.stringify({ uid: E.usuario.id, perfil: E.perfil, movs: E.datos.movs, dicc: Object.values(E.dicc), tel: E.telUltimo, linea: E.lineaLista, benef: E.benef || {} }))); } catch { /* sin espacio: sólo se pierde la rapidez */ }
+  try { await (await caches.open(COPIA)).put('./datos-locales', new Response(JSON.stringify({ uid: E.usuario.id, perfil: E.perfil, movs: E.datos.movs, dicc: Object.values(E.dicc), tel: E.telUltimo, linea: E.lineaLista, benef: E.benef || {}, facturas: E.facturas || [] }))); } catch { /* sin espacio: sólo se pierde la rapidez */ }
 }
 async function leerCopia(uid) {
   try { const r = await (await caches.open(COPIA)).match('./datos-locales'), c = r && await r.json(); return c && c.uid === uid && Array.isArray(c.movs) ? c : null; } catch { return null; }
@@ -40,7 +40,7 @@ function cerrarCandado() {
   if (!datosCandado() || $('#candado')) return;
   const d = document.createElement('div');
   d.id = 'candado'; d.className = 'candado'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Mis Finanzas está con candado');
-  d.innerHTML = `<div><img class="logo" src="icono.svg?v=26" alt=""><h1>Hola${miNombre() ? `, ${esc(miNombre().split(' ')[0])}` : ''}</h1><button class="btn primario ancho" data-acc="abrirCandado">${ic('i-candado')}Abrir con ${LLAVE}</button><p id="cdError" class="texto-2 peq" role="alert"></p><button class="btn ancho liso" data-acc="cerrarSesion">Cerrar sesión</button></div>`;
+  d.innerHTML = `<div><img class="logo" src="icono.svg?v=27" alt=""><h1>Hola${miNombre() ? `, ${esc(miNombre().split(' ')[0])}` : ''}</h1><button class="btn primario ancho" data-acc="abrirCandado">${ic('i-candado')}Abrir con ${LLAVE}</button><p id="cdError" class="texto-2 peq" role="alert"></p><button class="btn ancho liso" data-acc="cerrarSesion">Cerrar sesión</button></div>`;
   document.documentElement.classList.add('con-candado'); document.body.append(d);
 }
 async function abrirCandado() {
@@ -122,7 +122,7 @@ function hacerAgenda() {
   const pon = (f, t) => { const a = iso(sumaDias(fecha(f), -1)); if (a >= h) crea(dias, a, []).push(t); };
   for (const c of cargosPrevistos(h, fin)) if (c.f > h) pon(c.f, `${c.nombre} ${fmtMX.format(Math.round(c.monto))}`);
   const P = pagosDeTarjeta(fin).map((x) => ({ a: iso(sumaDias(fecha(x.f), -2)), t: `Paga tu ${fichaTarjeta(x.tj).nombre}`, c: `${fmtMX.format(Math.round(x.monto))}, a más tardar el ${fDia(x.f)}` })).filter((x) => x.a >= h).map((x) => ({ f: x.a, t: x.t, c: x.c }));
-  return [...Object.entries(dias).map(([f, L]) => ({ f, t: L.length === 1 ? 'Mañana se cobra' : `Mañana se cobran ${L.length} pagos`, c: L.slice(0, 4).join(' · ').slice(0, 180) })), ...P].sort((a, b) => a.f.localeCompare(b.f)).slice(0, 60);
+  return [...agendaFacturas(h, fin), ...Object.entries(dias).map(([f, L]) => ({ f, t: L.length === 1 ? 'Mañana se cobra' : `Mañana se cobran ${L.length} pagos`, c: L.slice(0, 4).join(' · ').slice(0, 180) })), ...P].sort((a, b) => a.f.localeCompare(b.f)).slice(0, 60);
 }
 async function subirAgenda() {
   if (E.demo || !conRecordatorios()) return;

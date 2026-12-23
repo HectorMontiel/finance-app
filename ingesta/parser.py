@@ -76,8 +76,8 @@ _C = re.compile(
     r"\s*Comercio:\s*(?P<c>.+?)\s+Fecha y hora:\s*(?P<f>\d{2}/\d{2}/\d{4}),?\s+(?P<h>\d{1,2}:\d{2})",
     re.I,
 )
-# Formato C viejo (2025): «ganarás $16.32 MXN de cashback en tu Cuenta Santander 7531 $1,632.30 MXN
-# COSTCO QUERETARO 02/11/2025 11:41:08 hrs». Es una compra, no un abono.
+# Formato C viejo (2025): «ganarás $10.00 MXN de cashback en tu Cuenta Santander 4021 $1,000.00 MXN
+# COSTCO CENTRO 01/01/2025 10:00:00 hrs». Es una compra, no un abono.
 _C2 = re.compile(
     r"cashback en tu Cuenta Santander\s*(?P<tj>\d{3,4})\s*" + _MONTO + r"\s*(?P<mon>MXN|USD|EUR)?"
     r"\s*(?P<c>.+?)\s+(?P<f>\d{2}/\d{2}/\d{4})\s+(?P<h>\d{1,2}:\d{2})",
