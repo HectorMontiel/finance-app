@@ -1,6 +1,6 @@
 // Mis Finanzas — funciona sin red con lo último que bajó.
-const V = 'mf-18';
-const BASE = ['./', 'index.html', 'app.css?v=18', 'tarjetas.js?v=18', 'conectar.js?v=18', 'plan.js?v=18', 'grupos.js?v=18', 'demo.js?v=18', 'entrar.js?v=18', 'importar.js?v=18', 'fuentes/funnel.woff2', 'app.js?v=18', 'vendor/supabase.js?v=18', 'icono.svg?v=18', 'icono-180.png?v=18', 'manifest.webmanifest', 'instalar.html', 'instalar.js?v=18'];
+const V = 'mf-19';
+const BASE = ['./', 'index.html', 'app.css?v=19', 'tarjetas.js?v=19', 'explorar.js?v=19', 'asesor.js?v=19', 'conectar.js?v=19', 'plan.js?v=19', 'grupos.js?v=19', 'demo.js?v=19', 'entrar.js?v=19', 'importar.js?v=19', 'fuentes/funnel.woff2', 'app.js?v=19', 'vendor/supabase.js?v=19', 'icono.svg?v=19', 'icono-180.png?v=19', 'manifest.webmanifest', 'instalar.html', 'instalar.js?v=19'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(V).then((c) => c.addAll(BASE.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));

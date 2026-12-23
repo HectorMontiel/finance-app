@@ -1,7 +1,7 @@
 /* Mis Finanzas — conectar el iPhone: Apple Pay y notificaciones. Se carga antes que app.js. */
 'use strict';
 
-const VIAS = { apple_pay: 'Apple Pay', wallet: 'Notificación de Wallet', santander: 'App de Santander', bbva: 'App de BBVA', banamex: 'App de Banamex', banco: 'Notificación' };
+const VIAS = { atajo: 'Prueba', apple_pay: 'Apple Pay', wallet: 'Notificación de Wallet', santander: 'App de Santander', bbva: 'App de BBVA', banamex: 'App de Banamex', banco: 'Notificación' };
 const FUENTES = { W: 'Apple Pay', V: 'Wallet', N: 'notificación del banco', C: 'correo' };
 const RESULTADOS = { nuevo: 'pago guardado', junto: 'mismo pago, no se repitió', repetido: 'repetido, no se contó', prueba: 'prueba recibida', ignorado: 'no era un pago', rechazado: 'pago rechazado, no se contó', sin_entender: 'no se entendió' };
 const fuentesDe = (m) => (m.manual ? '' : [...String((m.extra && m.extra.fuentes) || 'C')].map((x) => FUENTES[x]).filter(Boolean).join(', '));
@@ -59,18 +59,19 @@ const instalar = (que, txt, clase = 'primario') => {
 };
 
 function hojaConectarHtml() {
-  // Son dos atajos porque Apple sólo avisa al primero cuando acercas el teléfono; lo demás se lee de la notificación.
-  const paso = (listo, t, txt, boton) => `<div class="tarjeta con-paso ${listo ? 'ya' : ''}"><div><i>${listo ? ic('i-check') : ''}</i><span><b>${t}</b><small>${txt}</small></span></div>${listo ? '' : boton}</div>`;
-  const tocar = E.con.avisos.length > 0 && (E.con.pago || !E.con.linea || E.con.avisos.some((a) => a.via === 'apple_pay'));
+  // Un solo atajo con dos disparadores: acercar el teléfono y las notificaciones de cobro.
+  const tocar = E.con.avisos.length > 0 && (E.con.pago || !E.con.linea || E.con.avisos.some((a) => a.via === 'apple_pay' || a.via === 'atajo')), viejo = tocar && !E.con.linea;
+  const paso = (listo, t, txt) => `<div><i>${listo ? ic('i-check') : ''}</i><span><b>${t}</b><small>${listo ? 'Conectado' : txt}</small></span></div>`;
   return `${cabHoja('Conectar tu iPhone')}
-    ${paso(tocar, 'Cuando acercas el teléfono', tocar ? 'Conectado' : 'Pagos con Apple Pay en tiendas', instalar('', 'Instalar'))}
-    ${paso(E.con.linea, 'Compras en línea y otros cobros', E.con.linea ? 'Conectado' : 'Lee las notificaciones de Wallet, Banamex, BBVA y Santander', instalar('?a=avisos', 'Instalar', tocar ? 'primario' : ''))}
-    <p class="texto-3 peq" style="margin:4px 2px 14px">Una tarjeta nueva se agrega sola con su primer cobro, y busco sus beneficios. Los mensajes que dicen «código» se quedan en tu teléfono. Las compras en línea piden iOS 27 o más nuevo.</p>
+    <div class="tarjeta con-paso lisa"><div class="${tocar ? 'ya' : ''}">${paso(tocar, 'Cuando acercas el teléfono', 'Pagos con Apple Pay en tiendas')}</div>
+      <div class="${E.con.linea ? 'ya' : ''}">${paso(E.con.linea, 'Compras en línea y otros cobros', 'Notificaciones de Wallet, Banamex, BBVA y Santander')}</div>
+      ${tocar && E.con.linea ? '' : instalar('', viejo ? 'Instalar el nuevo' : 'Instalar')}</div>
+    <p class="texto-2 peq" style="margin:12px 2px 14px">${viejo ? 'Ahora es <b>un solo atajo</b> que detecta las dos cosas. Instálalo, enciéndelo y borra el «Mis Finanzas» anterior.' : 'Es un solo atajo. Una tarjeta nueva se agrega sola con su primer cobro.'} Los mensajes que dicen «código» se quedan en tu teléfono.</p>
     ${E.con.avisos.length ? `<div id="conEstado">${estadoConexion()}</div>` : '<div id="conEstado"></div>'}
     ${E.con.avisos.length && !(E.con.pago && E.con.linea) ? '<p class="texto-2 peq" style="margin:0 2px 18px">Si un cobro no entra: app Atajos (o «Shortcuts») → <b>Automatización</b> → abre cada una y revisa que esté encendida.</p>' : ''}
     <details><summary class="texto-2 peq" style="cursor:pointer;padding:6px 2px">Tengo un problema</summary>
       <p class="texto-2 peq"><b>No se abrió Safari:</b> ábrelo tú y entra a <b>${location.host + new URL('instalar.html', location.href).pathname}</b></p>
-      ${E.con.avisos.length ? instalar('', 'Volver a instalar el primero', '') + '<div style="height:10px"></div>' + instalar('?a=avisos', 'Volver a instalar el de compras en línea', '') + '<div style="height:10px"></div>' : ''}
+      ${E.con.avisos.length ? instalar('', 'Volver a instalar', '') + '<div style="height:10px"></div>' : ''}
       <button class="btn ancho" data-acc="copiarEnlaceTel">Copiar mi enlace otra vez</button>
       <p class="texto-3 peq" style="margin-top:12px">Tu enlace es personal y sólo permite agregar pagos, no verlos. Si alguien más lo tuvo, crea otro y vuelve a instalar.</p>
       <button class="btn ancho" data-acc="renovarEnlace">Crear un enlace nuevo</button></details>`;

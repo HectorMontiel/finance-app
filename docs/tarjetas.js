@@ -112,12 +112,12 @@ function fichaTarjeta(tj) {
 function misTarjetas() {
   const desde = iso(sumaDias(hoy(), -183));
   const n = {};
-  for (const m of E.movs) if (m.tj && m.tj !== 'EFECTIVO' && m.f >= desde && esGasto(m)) n[m.tj] = (n[m.tj] || 0) + 1;
+  for (const m of E.movs) if (m.tj && m.tj !== 'EFECTIVO' && m.f >= desde && esGasto(m) && !tjFuera(m.tj)) n[m.tj] = (n[m.tj] || 0) + 1;
   const vivas = Object.keys(n).sort((a, b) => n[b] - n[a]);
   const cuentas = vivas.filter((t) => productoDe(t) === 'cuenta');
   return [...vivas.filter((t) => !cuentas.includes(t)), ...(E.aj.externas || []).map((x) => x.id), ...cuentas].map(fichaTarjeta);
 }
-const tarjetasViejas = () => { const v = new Set(misTarjetas().map((x) => x.tj)); return E.tarjetasVistas.filter((t) => t !== 'EFECTIVO' && !v.has(t)); };
+const tarjetasViejas = () => { const v = new Set(misTarjetas().map((x) => x.tj)); return E.tarjetasVistas.filter((t) => t !== 'EFECTIVO' && !v.has(t) && !tjFuera(t)); };
 
 /* ── Motor del asesor: porcentaje que de verdad te da cada tarjeta ──────── */
 function tasaReal(F, giro) {
@@ -211,21 +211,21 @@ function plastico(F, { mini = false } = {}) {
 /* ── Pantalla «Tarjetas» ────────────────────────────────────────────────── */
 function vistaTarjetas() {
   const T = misTarjetas();
-  if (!T.length) return `<header class="encabezado"><h1>Tarjetas</h1></header>${vacio('i-tarjeta', 'Aún no hay tarjetas', 'Aparecen solas con el primer aviso de tu banco o de Apple Pay')}`;
+  if (!T.length) return `<header class="encabezado"><h1>Tarjetas</h1></header>${vacio('i-tarjeta', 'Aún no hay tarjetas', 'Aparecen solas con el primer aviso de tu banco o de Apple Pay')}${Object.keys(E.aj.tjFuera || {}).length ? '<button class="btn ancho" data-acc="organizar">Ver las que quité</button>' : ''}`;
   if (!T.some((x) => x.tj === E.tj)) E.tj = T[0].tj;
   const viejas = tarjetasViejas();
   return `<header class="encabezado"><div><h1>Tarjetas</h1><div class="sub">Toca la tarjeta para voltearla</div></div>
-      <button class="icono-btn" data-acc="agregarExterna" aria-label="Agregar una tarjeta de otro banco">${ic('i-mas')}</button></header>
+      <button class="btn chico" data-acc="organizar">Organizar</button></header>
     <div class="carrusel" id="carrusel" tabindex="0" aria-label="Tus tarjetas">${T.map((F) => `<button class="lugar ${F.tj === E.tj ? 'on' : ''}" data-acc="tocarTarjeta" data-tj="${esc(F.tj)}" aria-label="${esc(F.corto)}">${plastico(F)}</button>`).join('')}</div>
     <div class="puntos" id="puntos">${T.map((F) => `<i class="${F.tj === E.tj ? 'on' : ''}"></i>`).join('')}</div>
-    <button class="asesor-btn" data-acc="asesor"><span class="ic">${ic('i-chispa')}</span><span><b>¿Con cuál pago?</b><small>Dime qué vas a comprar y te digo la que más te devuelve</small></span>${ic('i-der')}</button>
+    <button class="asesor-btn" data-acc="asesor"><span class="ic">${ic('i-chispa')}</span><span><b>Pregúntame</b><small>Con cuál pagar, cuánto llevas, qué viene…</small></span>${ic('i-der')}</button>
     <div id="panelTj">${panelTarjeta(E.tj)}</div>
     ${viejas.length ? `<details class="viejas"><summary>Tarjetas anteriores (${viejas.length})</summary><div class="tarjeta plana">${viejas.map((t) => { const F = fichaTarjeta(t), ms = E.movs.filter((m) => m.tj === t); return `<button class="fila" data-acc="movsTarjeta" data-tj="${esc(t)}" data-todo="1"><span class="mini-p p-${F.color}"></span><span class="cuerpo"><span class="t1">${esc(F.corto)}</span><span class="t2">último uso: ${esc(fDia(ms[0].f))} ${ms[0].f.slice(0, 4)}</span></span><span class="monto num">${fmt(suma(ms.filter(esGasto)))}</span></button>`; }).join('')}</div></details>` : ''}`;
 }
 
 function panelTarjeta(tj) {
   const F = fichaTarjeta(tj);
-  const editar = `<button class="btn ancho" data-acc="editarTarjeta" data-tj="${esc(tj)}">${ic('i-ajustes')}Diseño, nombre y beneficios</button>`;
+  const editar = `<button class="btn ancho" data-acc="editarTarjeta" data-tj="${esc(tj)}">${ic('i-ajustes')}Diseño, nombre y beneficios</button>${F.externa ? '' : `<button class="btn ancho liso peligro" data-acc="quitarTarjeta" data-tj="${esc(tj)}">${ic('i-papelera')}Quitar esta tarjeta</button>`}`;
   if (F.externa) return `<div class="tarjeta"><b>${esc(F.nombre)}</b><p class="texto-2 peq" style="margin:6px 0 12px">La agregaste a mano, así que no sumo lo que gastas con ella. Conecta Apple Pay y tus pagos aparecerán solos en su propia tarjeta. El asesor ya la toma en cuenta.</p><button class="btn primario ancho" style="margin-bottom:8px" data-acc="conectarTel">Conectar Apple Pay</button>${editar}</div>`;
   const kHoy = mesDe(iso(hoy())), k = E.tjMes && E.tjMes <= kHoy ? E.tjMes : kHoy;
   const ms = E.movs.filter((m) => m.tj === tj && esGasto(m) && mesDe(m.f) === k);
@@ -374,13 +374,6 @@ function guardarTarjeta() {
 
 /* ── Asesor ─────────────────────────────────────────────────────────────── */
 const GIROS_RAPIDOS = ['restaurantes', 'super', 'farmacias', 'gasolina', 'telecom', 'cine', 'linea', 'viajes'];
-function hojaAsesor() {
-  E.as = { giro: null, monto: 0 };
-  abrirHoja(`${cabHoja('¿Con cuál pago?')}
-    <div class="pregunta"><input id="asQ" placeholder="Ej. cena de $800, medicinas, tenis…" maxlength="200" enterkeyhint="send" autocomplete="off" aria-label="Qué vas a comprar"><button data-acc="asPreguntar" aria-label="Preguntar">${ic('i-der')}</button></div>
-    <div class="giros">${GIROS_RAPIDOS.map((g) => `<button data-acc="asGiro" data-g="${g}">${ic(GIROS[g].ic)}<span>${esc(GIROS[g].n)}</span></button>`).join('')}</div>
-    <div id="asR"><p class="texto-3 peq centro" style="margin:18px 8px">Comparo tus tarjetas con lo que te han devuelto de verdad y con sus beneficios publicados.</p></div>`);
-}
 /* Primero tus propios comercios («Costco» → súper); luego palabras. */
 function giroDeTexto(q) {
   const t = q.toLowerCase().replace(/[^a-záéíóúñü0-9 ]/g, ' ');
@@ -395,7 +388,7 @@ const montoDeTexto = (q) => { const m = q.match(/\$\s*([\d,]+(?:\.\d+)?)|\b(\d[\
 
 function pintarRespuesta(giro, monto) {
   const R = recomendar(giro, monto), a = R[0];
-  const caja = $('#asR');
+  const caja = $('#asTj');
   if (!caja) return;
   document.querySelectorAll('.giros button').forEach((b) => b.classList.toggle('on', b.dataset.g === giro));
   if (!a) { caja.innerHTML = vacio('i-tarjeta', 'Aún no tengo tarjetas que comparar', ''); return; }
@@ -406,31 +399,8 @@ function pintarRespuesta(giro, monto) {
       <b>${hay ? `Paga con tu ${esc(a.F.nombre)}` : 'Con cualquiera da igual'}</b>
       ${hay ? `<span class="pct">${a.tasa} %${monto ? ` <em>≈ ${fmt2(a.gana)} de regreso</em>` : ' de cashback'}</span>` : ''}
       <p>${esc(hay || a.llena || a.por === 'nunca' ? porque(a, giro) : `Ninguna de tus tarjetas devuelve en ${GIROS[giro].n.toLowerCase()}. Usa la que cierre más tarde para tener más días para pagar.`)}</p></div></div>
-    <div id="asIA"></div>
     ${resto.length ? `<h4>Tus otras tarjetas</h4><div class="tarjeta plana comparadas">${resto.map((r) => `<div class="fila"><span class="mini-p p-${r.F.color}"></span><span class="cuerpo"><span class="t1">${esc(r.F.corto)}</span><span class="t2" style="white-space:normal">${esc(r.F.prod === 'santander' ? 'Dime qué tarjeta es para conocer sus beneficios' : porque(r, giro))}</span></span>${r.F.prod === 'santander' ? `<button class="enlace peq" data-acc="editarTarjeta" data-tj="${esc(r.F.tj)}">Decirle</button>` : `<span class="monto num">${r.tasa} %</span>`}</div>`).join('')}</div>` : ''}`;
 }
-async function preguntarAsesor() {
-  const q = $('#asQ').value.trim();
-  if (!q) { $('#asQ').focus(); return; }
-  $('#asQ').blur();
-  const giro = giroDeTexto(q), monto = montoDeTexto(q), turno = (E.asTurno = (E.asTurno || 0) + 1);
-  if (giro) pintarRespuesta(giro, monto); else $('#asR').innerHTML = '<div id="asIA"></div>';
-  $('#asIA').innerHTML = '<div class="burbuja pensando"><i></i><i></i><i></i></div>';
-  let r = { ia: false };
-  try {
-    // Sólo viajan la pregunta y la tabla de beneficios: ni movimientos, ni gastos, ni números de tarjeta.
-    const T = misTarjetas().filter((F) => F.prod !== 'cuenta');
-    const nombre = (F) => `${F.p.banco} ${F.p.n}`;
-    r = await llamar('asesor', { pregunta: q,
-      tarjetas: T.map((F) => `${nombre(F)} (${F.tipo}): ${Object.keys(GIROS).map((g) => [g, tasaReal(F, g).tasa]).filter(([, t]) => t).map(([g, t]) => `${g} ${t}%`).join(', ') || 'sin cashback conocido'}${F.tope ? `; tope ${F.tope} pesos al mes` : ''}`),
-      mejor: Object.fromEntries(Object.keys(GIROS).map((g) => { const a = recomendar(g, 0)[0]; return [g, a && a.tasa > 0 ? `${nombre(a.F)}, ${a.tasa}%${a.promo ? ` (${a.promo.txt})` : ''}` : 'ninguna']; })) });
-  } catch { /* sin red: basta con lo de la app */ }
-  if (turno !== E.asTurno || !$('#asR')) return;
-  if (!giro) pintarRespuesta((r.ia && r.giro) || 'otros', monto);
-  const c = $('#asIA');
-  if (c) c.innerHTML = r.ia ? `<div class="burbuja">${ic('i-chispa')}<p>${esc(r.consejo)}</p></div>` : r.limite ? '<p class="texto-3 peq centro">Ya usaste las preguntas con IA de hoy; la comparación sigue funcionando.</p>' : '';
-}
-
 /* ── Acciones ───────────────────────────────────────────────────────────── */
 const ACC_TARJETAS = {
   tocarTarjeta: (d, b) => {
@@ -446,7 +416,4 @@ const ACC_TARJETAS = {
   edColor: (d, b) => { E.edTj.color = d.v; b.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); const p = document.querySelector('#edPrevia .plastico'); p.className = p.className.replace(/p-\w+/, 'p-' + d.v); },
   agregarExterna: () => { const id = 'x' + Date.now(); E.aj.externas = [...(E.aj.externas || []), { id, n: 'Mi tarjeta', prod: 'otra', banco: 'Otro banco', color: 'mar', nueva: 1 }]; hojaTarjeta(id); alCerrarHoja = () => { const x = E.aj.externas.find((y) => y.id === id); if (x && x.nueva) E.aj.externas = E.aj.externas.filter((y) => y.id !== id); }; },
   borrarExterna: (d) => { const antes = JSON.stringify(E.aj); E.aj.externas = E.aj.externas.filter((x) => x.id !== d.tj); guardarAjustes(); cerrarHojaSinGuardar(); repintar(); avisar('Tarjeta quitada', () => { E.aj = JSON.parse(antes); guardarAjustes(); repintar(); }); },
-  asesor: hojaAsesor,
-  asGiro: (d) => { E.asTurno = (E.asTurno || 0) + 1; pintarRespuesta(d.g, montoDeTexto($('#asQ').value)); },
-  asPreguntar: preguntarAsesor,
 };

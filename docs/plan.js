@@ -126,12 +126,20 @@ function filaCargo(c) {
     <span class="cuerpo"><span class="t1">${esc(c.nombre)}</span><span class="t2">${esc(cap(fDia(c.f)))} · ${que}</span></span><span class="monto num">${fmt(c.monto)}</span></button>`;
 }
 function vistaPlan() {
-  const cab = `<header class="encabezado"><div><h1>Plan</h1><div class="sub">Lo que ya está comprometido y lo que te queda</div></div></header>`;
+  const V = [['pagos', 'Pagos'], ['meses', 'A meses'], ['metas', 'Apartados'], ['grupos', 'Grupos']], v = V.some(([k]) => k === E.planV) ? E.planV : 'pagos';
+  const cab = `<header class="encabezado"><div><h1>Plan</h1><div class="sub">${{ pagos: 'Lo que ya está comprometido y lo que te queda', meses: 'Lo que debes, mes por mes', metas: 'Lo que juntas poco a poco', grupos: 'Lo que divides con otros' }[v]}</div></div></header>
+  <div class="seg secciones" role="group" aria-label="Secciones del plan">${V.map(([k, n]) => `<button class="${k === v ? 'on' : ''}" data-acc="planV" data-v="${k}" aria-pressed="${k === v}">${n}</button>`).join('')}</div>`;
+  if (v === 'meses') return cab + planMeses();
+  if (v === 'grupos') return cab + seccionGrupos();
   if (!+E.aj.pago_monto) return `${cab}<div class="tarjeta">${vacio('i-calendario', 'Dime cuánto y cuándo te pagan', 'Con eso armo tus próximas quincenas')}<button class="btn primario ancho" data-acc="editarPago">Poner mi pago</button></div>`;
-  const P = periodosDelante(4), msi = planesMsi(), metas = E.aj.metas || [], ahorro = +E.aj.pago_monto - P[0].presu, base = +E.aj.pago_monto;
+  const P = periodosDelante(4), metas = E.aj.metas || [], ahorro = +E.aj.pago_monto - P[0].presu, base = +E.aj.pago_monto;
   const pct = (v) => `${Math.max(0, Math.min(100, (v / base) * 100)).toFixed(1)}%`;
   const ver = E.planTodo ? P : P.slice(0, 2), hayCargos = ver.some((x) => x.cargos.length);
   const pagos = pagosDeTarjeta(ver[ver.length - 1].fin);
+  if (v === 'metas') return `${cab}
+  <div class="seccion"><h2>Apartados</h2><button class="enlace" data-acc="nuevaMeta">Agregar</button></div>
+  ${metas.length ? `<div class="tarjeta plana">${metas.map((x) => { const van = Math.max(0, Math.min(x.partes, lugarMeta(x, periodo().inicio) + 1)); return `<button class="cat-fila" style="--c:var(--bien)" data-acc="editarMeta" data-id="${esc(x.id)}"><span class="cat-ic">${ic(van >= x.partes ? 'i-check' : 'i-cartera')}</span><span class="cuerpo"><span class="arriba"><b>${esc(x.n)}</b><span class="monto num">${fmt(x.monto)}</span></span><span class="barrita"><i style="width:${((van / x.partes) * 100).toFixed(1)}%"></i></span><span class="abajo"><span>${van >= x.partes ? 'Completo' : `${fmt(x.monto / x.partes)} por ${palabraPago()}`}</span><span>${van ? `llevas ${fmt((x.monto / x.partes) * van)}` : `empieza el ${esc(fDia(x.desde))}`}</span></span></span></button>`; }).join('')}</div>`
+    : '<div class="tarjeta texto-2 peq">Junta para algo en partes: lo resto de tu dinero libre en cada pago. La app sólo lleva la cuenta; el dinero lo guardas tú.</div>'}`;
   return `${cab}
   <button class="asesor-btn" data-acc="alcanza"><span class="ic">${ic('i-chispa')}</span><span><b>¿Me alcanza?</b><small>Pon el precio, de contado o a meses, antes de comprar</small></span>${ic('i-der')}</button>
   <div class="seccion"><h2>Tus próximos pagos</h2></div>
@@ -145,16 +153,6 @@ function vistaPlan() {
     <div class="tarjeta plana">${pt.map((t) => `<button class="fila" data-acc="abrirTarjeta" data-tj="${esc(t.tj)}"><span class="cat-ic" style="--c:var(--dato)">${ic('i-tarjeta')}</span><span class="cuerpo"><span class="t1">Paga tu ${esc(fichaTarjeta(t.tj).nombre)}</span><span class="t2">A más tardar el ${esc(fDia(t.f))} · ya contado en tus gastos</span></span><span class="monto num fuera-s">${fmt(t.monto)}</span></button>`).join('')}${x.cargos.map(filaCargo).join('') || (pt.length ? '' : '<p class="texto-3 peq centro" style="margin:14px">Nada comprometido</p>')}</div>`; }).join('')
     + `<button class="btn ancho" style="margin-top:12px" data-acc="planTodo">${E.planTodo ? 'Ver menos' : 'Ver más adelante'}</button>`
     : `<div class="tarjeta">${vacio('i-calendario', 'Aún no veo cobros que se repitan', 'Aparecen solos después de tres meses. Si pagas renta o colegiatura, agrégala.')}</div>`}
-  </div><div>
-  <div class="seccion"><h2>Compras a meses</h2><button class="enlace" data-acc="nuevoMsi">Agregar</button></div>
-  ${msi.length ? `<div class="tarjeta plana">${msi.map((p) => `<button class="cat-fila" style="--c:${(CATS[p.cat] || CATS.otros).c}" data-acc="detalle" data-id="${esc(p.id)}"><span class="cat-ic">${ic('c-' + p.cat)}</span><span class="cuerpo"><span class="arriba"><b>${esc(p.nombre)}</b><span class="monto num">${fmt(p.cuota)}/mes</span></span>
-      <span class="barrita"><i style="width:${((p.van / p.n) * 100).toFixed(1)}%"></i></span><span class="abajo"><span>${p.van} de ${p.n} · acaba en ${esc(fMes(mesDe(p.fin)))}</span><span>faltan ${fmt(p.falta)}</span></span></span></button>`).join('')}</div>
-    <p class="texto-3 peq" style="margin:8px 4px 0">Te falta pagar ${fmt(msi.reduce((a, p) => a + p.falta, 0))} en total. Cada mensualidad cuenta en su mes, no todo de golpe.</p>`
-    : `<div class="tarjeta texto-2 peq">Si compraste algo a meses sin intereses, abre el movimiento y toca los meses. Así no se cuenta todo de golpe.</div>`}
-  <div class="seccion"><h2>Apartados</h2><button class="enlace" data-acc="nuevaMeta">Agregar</button></div>
-  ${metas.length ? `<div class="tarjeta plana">${metas.map((x) => { const van = Math.max(0, Math.min(x.partes, lugarMeta(x, periodo().inicio) + 1)); return `<button class="cat-fila" style="--c:var(--bien)" data-acc="editarMeta" data-id="${esc(x.id)}"><span class="cat-ic">${ic(van >= x.partes ? 'i-check' : 'i-cartera')}</span><span class="cuerpo"><span class="arriba"><b>${esc(x.n)}</b><span class="monto num">${fmt(x.monto)}</span></span><span class="barrita"><i style="width:${((van / x.partes) * 100).toFixed(1)}%"></i></span><span class="abajo"><span>${van >= x.partes ? 'Completo' : `${fmt(x.monto / x.partes)} por ${palabraPago()}`}</span><span>${van ? `llevas ${fmt((x.monto / x.partes) * van)}` : `empieza el ${esc(fDia(x.desde))}`}</span></span></span></button>`; }).join('')}</div>`
-    : '<div class="tarjeta texto-2 peq">Junta para algo en partes: lo resto de tu dinero libre en cada pago. La app sólo lleva la cuenta; el dinero lo guardas tú.</div>'}
-  ${seccionGrupos()}
   </div></div>`;
 }
 
@@ -182,7 +180,7 @@ function hojaMeta(id, pre = {}) {
 }
 /* Bloque del detalle: sólo compras con tarjeta que valga la pena repartir. */
 function bloqueMsi(m) {
-  if (m.tipo !== 'compra' || m.tj === 'EFECTIVO') return '';
+  if (m.tipo !== 'compra' || m.tj === 'EFECTIVO' || m.trozo) return '';
   const total = m.msi ? m.msi.total : m.m;
   if (!m.msi && total < 300) return '';
   const n = m.msi ? m.msi.n : 1;

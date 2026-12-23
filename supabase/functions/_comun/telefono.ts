@@ -68,9 +68,9 @@ export function leerTelefono(cuerpo: Record<string, unknown>, via: string, ahora
 
   if (monto || comercio || tarjeta) { // Apple Pay al acercar el teléfono
     const d = dinero(monto) || (/^\d+$/.test(monto) ? { v: +monto, moneda: undefined, txt: monto } : null) || dinero(comercio);
-    if (!d) return { estado: "sin_entender" };
-    if (!(d.v > 0)) return { estado: "ignorado" }; // torniquetes y pases sin cobro
-    return armar(d.v, comercio.replace(d.txt, ""), tarjeta, "W", d.moneda);
+    if (!d && !dinero(texto)) return { estado: "sin_entender" };
+    if (d && !(d.v > 0)) return { estado: "ignorado" }; // torniquetes y pases sin cobro
+    if (d) return armar(d.v, comercio.replace(d.txt, ""), tarjeta, "W", d.moneda);
   }
 
   const todo = [titulo, sub, texto].filter(Boolean).join("\n");

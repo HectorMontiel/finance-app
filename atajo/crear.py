@@ -1,4 +1,4 @@
-"""Construye y firma los dos atajos del iPhone.   python atajo/crear.py
+"""Construye y firma los atajos del iPhone: el de siempre (iOS 27: Apple Pay y notificaciones en uno) y el clásico.   python atajo/crear.py
 
 iOS sólo instala atajos firmados por Apple y eso pide una Mac con iCloud. Se usa la API gratuita de
 Shortcuty (https://github.com/Shortcuty/Signing-Server-API-Documentation), que conserva la automatización.
@@ -54,8 +54,8 @@ def accion(tipo, **p):
     return {"WFWorkflowActionIdentifier": "is.workflow.actions." + tipo, "WFWorkflowActionParameters": p}
 
 
-def enviar(campos):
-    return accion("downloadurl", UUID=ident("enviar"), ShowHeaders=False, WFHTTPMethod="POST", WFHTTPBodyType="JSON", WFURL=texto(salida("enlace")),
+def enviar(campos, uid="enviar"):
+    return accion("downloadurl", UUID=ident(uid), ShowHeaders=False, WFHTTPMethod="POST", WFHTTPBodyType="JSON", WFURL=texto(salida("enlace")),
                   WFJSONValues={"Value": {"WFDictionaryFieldValueItems": [{"WFItemType": 0, "WFKey": texto(k), "WFValue": texto(*v)} for k, v in campos]},
                                 "WFSerializationType": "WFDictionaryFieldValue"})
 
@@ -74,22 +74,38 @@ def atajo(acciones, disparadores, color):
     }
 
 
+TOCAR = [{"WFTriggerIdentifier": "WFWalletTransactionTrigger", "WFTriggerUUID": ident("tocar"),
+          "WFTriggerSerializedParameters": {"WFWalletMerchantTypes": [{"merchantType": n} for n in range(1, 7)]}}]
+
+
 def apple_pay():
     return atajo([enviar([("monto", [dato("Amount")]), ("comercio", [dato("Merchant")]), ("tarjeta", [dato("Card or Pass")])])],
-                 [{"WFTriggerIdentifier": "WFWalletTransactionTrigger", "WFTriggerUUID": ident("tocar"),
-                   "WFTriggerSerializedParameters": {"WFWalletMerchantTypes": [{"merchantType": n} for n in range(1, 7)]}}], 431817727)
+                 TOCAR, 431817727)
 
 
-def avisos():
-    si = ident("si")
+def rama(modo, grupo, **p):
+    return accion("conditional", GroupingIdentifier=grupo, WFControlFlowMode=modo, **p)
+
+
+def con(v):
+    return {"Type": "Variable", "Variable": {"Value": v, "WFSerializationType": "WFTextTokenAttachment"}}
+
+
+def unico():
+    """Un solo atajo con varios disparadores (iOS 27): cualquiera de ellos lo corre."""
+    si, cual = ident("si"), ident("cual")
     return atajo([
         accion("gettext", UUID=ident("aviso"), WFTextActionText=texto(AVISO, "\n", ENTRADA)),
         # Los códigos de seguridad no salen del teléfono: sólo se envía si NO dice «código» (999 = no contiene)
-        accion("conditional", GroupingIdentifier=si, WFControlFlowMode=0, WFCondition=999, WFConditionalActionString="ódigo",
-               WFInput={"Type": "Variable", "Variable": {"Value": salida("aviso"), "WFSerializationType": "WFTextTokenAttachment"}}),
+        rama(0, si, WFCondition=999, WFConditionalActionString="ódigo", WFInput=con(salida("aviso"))),
+        # ¿Lo disparó una notificación? (100 = tiene algún valor). Si no, fue Apple Pay al acercar el teléfono.
+        rama(0, cual, WFCondition=100, WFInput=con(AVISO)),
         enviar([("texto", [salida("aviso")])]),
-        accion("conditional", GroupingIdentifier=si, WFControlFlowMode=2),
-    ], [{"WFTriggerIdentifier": "WFNotificationTrigger", "WFTriggerUUID": ident(b), "WFTriggerSerializedParameters": {
+        rama(1, cual),
+        enviar([("monto", [dato("Amount")]), ("comercio", [dato("Merchant")]), ("tarjeta", [dato("Card or Pass")]), ("texto", [ENTRADA])], "enviar2"),
+        rama(2, cual),
+        rama(2, si),
+    ], TOCAR + [{"WFTriggerIdentifier": "WFNotificationTrigger", "WFTriggerUUID": ident(b), "WFTriggerSerializedParameters": {
         "SelectedApps": {"BundleIdentifier": b, "Name": n, "TeamIdentifier": t},
         "Conditions": {"Value": {"WFContentPredicateBoundedDate": False, "WFActionParameterFilterPrefix": 1, "WFActionParameterFilterTemplates": []},
                        "WFSerializationType": "WFContentPredicateTableTemplate"}}} for n, b, t in APPS], 4251333119)
@@ -116,8 +132,8 @@ def vence(s):
 
 if __name__ == "__main__":
     DESTINO.mkdir(exist_ok=True)
-    for nombre, w in (("Mis Finanzas", apple_pay()), ("Mis Finanzas avisos", avisos())):
-        if len(sys.argv) > 1 and sys.argv[1] != nombre:  # python atajo/crear.py "Mis Finanzas avisos"
+    for nombre, w in (("Mis Finanzas", unico()), ("Mis Finanzas clasico", apple_pay())):
+        if len(sys.argv) > 1 and sys.argv[1] != nombre:  # python atajo/crear.py "Mis Finanzas"
             continue
         s = firmar(w)
         (DESTINO / f"{nombre}.shortcut").write_bytes(s)

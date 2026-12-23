@@ -59,3 +59,8 @@ los avisos de un mismo pago que llegan por varias vías. Pruebas:
 
     node --test tests/telefono.test.ts
     python supabase/supa.py sql tests/duplicados.sql    # termina en «todo bien» y se deshace
+
+### v19 (5.0)
+- `atajo/crear.py` firma un solo atajo para iOS 27 («Mis Finanzas»: Wallet + notificaciones) y uno clásico para iOS 26 o anterior.
+- `docs/explorar.js`: gasto por niveles, meses, separar un ticket, devoluciones y quitar tarjetas.
+- `docs/asesor.js`: contesta dentro del teléfono; `supabase/functions/asesor` sólo reescribe lo que no entendió (modelos en `IA_MODELOS`, cualquier API compatible con OpenAI en `IA_URL`).

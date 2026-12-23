@@ -112,3 +112,11 @@ test("beneficios: sólo pasa lo que la página dice", () => {
     promos: [{ texto: "2x1 en Cinépolis", giro: "cine", tasa: null, hasta: "2027-07-31", frase: "2x1 en Cinépolis, vigencia del 1 de julio de 2026" }, { texto: "10% de bonificación", hasta: "2024-12-31", frase: "10% de bonificación hasta el 31 de diciembre de 2024" }, { texto: "3x1 en Cinépolis", frase: "2x1 en Cinépolis, vigencia" }], ventajas: [{ texto: "Sin anualidad", frase: "sin anualidad de por vida" }] }, pag, "2026-12-23");
   assert.deepEqual(r, { cashback: [{ giro: "restaurantes", tasa: 5 }], tope: null, promos: [{ texto: "2x1 en Cinépolis", giro: "cine", tasa: null, hasta: "2027-07-31" }], ventajas: [] });
 });
+test("atajo único: cada disparador llega por su rama y la prueba vacía sirve", () => {
+  const w = leer({ monto: "$82.50", comercio: "OXXO", tarjeta: "Banamex Joy", texto: "OXXO $82.50" });
+  assert.equal(w.mov.m, 82.5); assert.equal(w.mov.fmt, "W"); assert.equal(w.mov.c, "OXXO");
+  assert.equal(leer({ monto: "", comercio: "", tarjeta: "", texto: "" }).estado, "prueba");
+  // Si el iPhone no llenara el monto, se rescata del texto en vez de perder el pago.
+  const v = leer({ monto: "", comercio: "", tarjeta: "Banamex", texto: "Banamex\nSc*novibet\nMXN 50.00" });
+  assert.equal(v.mov.m, 50);
+});

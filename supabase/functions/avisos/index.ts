@@ -24,7 +24,9 @@ Deno.serve(async (req) => {
     try { const j = JSON.parse(crudo || "{}"); cuerpo = j && typeof j === "object" && !Array.isArray(j) ? j : { texto: String(j) }; } catch { cuerpo = { texto: crudo }; }
     // El atajo usa un solo enlace: la vía se reconoce por lo que trae.
     const lleno = (k: string) => String(cuerpo[k] ?? "").trim() !== "";
-    const via = VIAS.includes(de) ? de : "texto" in cuerpo && !lleno("monto") ? bancoDe(String(cuerpo.texto)) || "banco" : "apple_pay";
+    const vacio = !Object.keys(cuerpo).some(lleno);
+    // El atajo único siempre trae «texto»: si llega vacío es la prueba de instalación, y ya sirve para todo.
+    const via = VIAS.includes(de) ? de : "texto" in cuerpo && vacio ? "atajo" : lleno("texto") && !lleno("monto") ? bancoDe(String(cuerpo.texto)) || "banco" : "apple_pay";
     const r = leerTelefono(cuerpo, via, new Date(), "a" + crypto.randomUUID().replace(/-/g, ""));
 
     let resultado: string = r.estado, mov_id: string | null = null, texto: string | null = null;
