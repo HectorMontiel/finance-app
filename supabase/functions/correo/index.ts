@@ -2,8 +2,9 @@
 // La contraseña de aplicación se guarda cifrada y sólo se usa para leer. El PDF pasa al teléfono sin guardarse aquí.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { cifrarTexto, CORS, json } from "../_comun/finanzas.ts";
-import { accesoGmail, gmail, horaMx } from "../_comun/gmail.ts";
+import { accesoGmail, cuerpo, gmail, horaMx } from "../_comun/gmail.ts";
 import { abrirBuzon, type FilaBuzon, Imap, MS_ALCANCE, type Pdf, servidorDe, servidorValido, tokenMicrosoft } from "../_comun/buzon.ts";
+import { pistaDe } from "../_comun/pista.ts";
 import { BANCOS_PDF, bancoDe, esEstado } from "../_comun/estados.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -91,17 +92,17 @@ Deno.serve(async (req) => {
       return json({ lista: L.sort((a, c) => c.f.localeCompare(a.f)).map(({ id, banco, f }) => ({ id, banco, f })) });
     }
     if (b.accion === "bajar") {
-      const id = String(b.id || ""); let x: { de: string; pdf: Uint8Array } | null = null;
+      const id = String(b.id || ""); let x: { de: string; pdf: Uint8Array; texto: string } | null = null;
       if (/^g:[0-9a-f]+$/i.test(id)) {
         const at = await accesoGmail(sb, uid); if (!at) throw new Aviso("Google pidió volver a dar permiso a tu Gmail.");
         const m = await gmail(at, `messages/${id.slice(2)}?format=full`), L: any[] = []; const andar = (q: any) => { if (q?.body?.attachmentId && (/pdf/i.test(q.mimeType || "") || /\.pdf$/i.test(q.filename || ""))) L.push(q); (q?.parts || []).forEach(andar); }; andar(m.payload);
-        if (L[0] && (L[0].body.size || 0) < 1e7) { const a = await gmail(at, `messages/${id.slice(2)}/attachments/${L[0].body.attachmentId}`); if (!bancoDe(m.payload.headers.find((h: any) => h.name.toLowerCase() === "from")?.value || "")) throw new Aviso("Ese correo no es de un banco."); return json({ b64: a.data.replace(/-/g, "+").replace(/_/g, "/") }); }
+        if (L[0] && (L[0].body.size || 0) < 1e7) { const a = await gmail(at, `messages/${id.slice(2)}/attachments/${L[0].body.attachmentId}`); if (!bancoDe(m.payload.headers.find((h: any) => h.name.toLowerCase() === "from")?.value || "")) throw new Aviso("Ese correo no es de un banco."); return json({ b64: a.data.replace(/-/g, "+").replace(/_/g, "/"), pista: pistaDe(cuerpo(m.payload)) }); }
       } else {
         const f = (await deUsuario(uid)).find((y) => id.startsWith(y.id.slice(0, 8) + ":")); if (!f) throw new Aviso("Ese correo ya no está conectado.");
         const z = await abrirBuzon(sb, f); try { x = await z.bajar(id); } finally { z.cerrar(); }
       }
       if (!x || !bancoDe(x.de)) throw new Aviso("No encontré el PDF en ese correo.");
-      return json({ b64: aB64(x.pdf) });
+      return json({ b64: aB64(x.pdf), pista: pistaDe(x.texto) });
     }
     return json({ error: "No entendí" }, 400);
   } catch (e) {

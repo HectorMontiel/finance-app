@@ -10,7 +10,7 @@ export interface Buzon {
   listar(de: string[], dias: number | null): Promise<string[]>;
   traer(ids: string[]): Promise<Correo[]>;
   pdfs(de: string[], dias: number): Promise<Pdf[]>;
-  bajar(id: string): Promise<{ de: string; pdf: Uint8Array } | null>;
+  bajar(id: string): Promise<{ de: string; pdf: Uint8Array; texto: string } | null>;
   /** Los .xml adjuntos de los últimos días: ahí llegan las facturas. */
   xmls(dias: number): Promise<Uint8Array[]>;
   cerrar(): void;
@@ -121,8 +121,8 @@ async function buzonImap(f: FilaBuzon): Promise<Buzon> {
       return out;
     },
     async bajar(id) {
-      let x: { de: string; pdf: Uint8Array } | null = null;
-      await porCaja([id], 1, "BODY.PEEK[]", async (_i, r) => { const m = await PostalMime.parse(r.lit[0]), a = m.attachments.find((y) => /pdf/i.test(y.mimeType) || /\.pdf$/i.test(y.filename || "")); if (a) x = { de: m.from?.address || "", pdf: typeof a.content === "string" ? te.encode(a.content) : new Uint8Array(a.content as ArrayBuffer) }; });
+      let x: { de: string; pdf: Uint8Array; texto: string } | null = null;
+      await porCaja([id], 1, "BODY.PEEK[]", async (_i, r) => { const m = await PostalMime.parse(r.lit[0]), a = m.attachments.find((y) => /pdf/i.test(y.mimeType) || /\.pdf$/i.test(y.filename || "")); if (a) x = { de: m.from?.address || "", texto: [m.html, m.text].map((y) => aTexto(y || "")).join(". "), pdf: typeof a.content === "string" ? te.encode(a.content) : new Uint8Array(a.content as ArrayBuffer) }; });
       return x;
     },
     async xmls(dias) {
@@ -175,9 +175,9 @@ async function buzonMicrosoft(sb: SupabaseClient, f: FilaBuzon): Promise<Buzon> 
     },
     pdfs: async (de, dias) => (await todos(de, dias, "id,subject,from,receivedDateTime", " AND hasAttachments:true")).map((m) => ({ id: `${pre}:${m.id}`, de: m.from?.emailAddress?.address || "", asunto: m.subject || "", f: horaMx(Date.parse(m.receivedDateTime)).slice(0, 10), nom: "", kb: 0 })),
     async bajar(id) {
-      const m = await graph(at, `messages/${encodeURIComponent(real(id))}?$select=from`), a = (await graph(at, `messages/${encodeURIComponent(real(id))}/attachments?$select=id,name,contentType,size`)).value.find((x: any) => /pdf/i.test(x.contentType || "") || /\.pdf$/i.test(x.name || ""));
+      const m = await graph(at, `messages/${encodeURIComponent(real(id))}?$select=from,body`), a = (await graph(at, `messages/${encodeURIComponent(real(id))}/attachments?$select=id,name,contentType,size`)).value.find((x: any) => /pdf/i.test(x.contentType || "") || /\.pdf$/i.test(x.name || ""));
       if (!a || a.size > 1e7) return null;
-      return { de: m.from?.emailAddress?.address || "", pdf: await graph(at, `messages/${encodeURIComponent(real(id))}/attachments/${encodeURIComponent(a.id)}/$value`, true) };
+      return { de: m.from?.emailAddress?.address || "", texto: aTexto(m.body?.content || ""), pdf: await graph(at, `messages/${encodeURIComponent(real(id))}/attachments/${encodeURIComponent(a.id)}/$value`, true) };
     },
     async xmls(dias) {
       const out: Uint8Array[] = [], L: any[] = []; let u: string | null = `messages?$search=${encodeURIComponent(`"hasAttachments:true AND (attachment:xml OR cfdi OR factura) AND received>=${new Date(Date.now() - dias * 864e5).toISOString().slice(0, 10)}"`)}&$top=100&$select=id`;

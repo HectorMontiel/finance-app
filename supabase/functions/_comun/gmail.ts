@@ -54,7 +54,7 @@ export function decodificar(d: string): string {
   const b = atob(d.replace(/-/g, "+").replace(/_/g, "/"));
   return new TextDecoder().decode(Uint8Array.from(b, (c) => c.charCodeAt(0)));
 }
-function cuerpo(payload: any): string {
+export function cuerpo(payload: any): string {
   const partes: [string, string][] = [];
   const andar = (p: any) => {
     if (p?.mimeType?.startsWith("text/") && p.body?.data) partes.push([p.mimeType, decodificar(p.body.data)]);

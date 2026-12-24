@@ -125,16 +125,20 @@ function hojaHistorial(tj) {
 }
 const hojaAvance = (t) => abrirHoja(`${cabHoja('Leyendo')}<div class="centro es-lee"><span class="gira">${ic('i-actualizar')}</span><p id="esAv" role="status">${esc(t)}</p><p class="texto-3 peq">No cierres la app.</p></div>`);
 async function leerTodos(archivos, clave) {
-  const I = E.est, vez = (I.vez = (I.vez || 0) + 1); I.claves = [...new Set([...(I.claves || []), clave].filter(Boolean))];
-  hojaAvance('Abriendo…'); let n = 0; const pide = [];
+  const I = E.est, vez = (I.vez = (I.vez || 0) + 1); I.claves = [...new Set([...clavesDe(clave), ...(I.claves || []), ...clavesDe((E.aj.fiscal || {}).rfc)])];
+  hojaAvance('Abriendo…'); let n = 0; const pide = [], faltaban = (I.pide || []).length;
   for (const a of archivos) {
     n++; const dice = (t) => { const p = $('#esAv'); if (p) p.textContent = archivos.length > 1 ? `${n} de ${archivos.length} · ${t}` : t; }; dice('Leyendo…');
     if (I !== E.est || vez !== I.vez || !$('#esAv')) return; // se cerró la hoja
     try {
-      const f = a.traer ? await a.traer() : a; let r = null, falta = null;
+      const f = a.traer ? await a.traer() : a; let r = null;
       const h = await huella(f.buf || await f.arrayBuffer()), antes = h && (I.vistos || {})[h]; if (antes) { if (f.idCorreo) antes.ids.push(f.idCorreo); I.reps = (I.reps || 0) + 1; continue; }
-      for (const c of [undefined, ...[...I.claves].reverse()]) { try { r = await leerCualquiera(f, c, dice); falta = null; break; } catch (e) { if (!e.clave) throw e; falta = e; } }
-      if (falta) { pide.push(f); continue; }
+      try { if (f.cerrado) { const e = new Error(); e.clave = true; throw e; } r = await leerCualquiera(f, undefined, dice); } catch (e) {
+        if (!e.clave) throw e;
+        const ya = f.probadas || new Set(), L = I.claves.filter((c) => !ya.has(c)), buena = await claveQueAbre(f.buf || await f.arrayBuffer(), L);
+        if (buena == null) { f.cerrado = true; f.probadas = new Set([...ya, ...L]); pide.push(f); continue; }
+        I.claves = [buena, ...I.claves.filter((c) => c !== buena)]; r = await leerCualquiera(f, buena, dice);
+      }
       if (r.tabla) { if (archivos.length === 1) { E.imp = { ...r.tabla, alReves: false }; pintarImportar(); return; } const R = aMovimientos(r.tabla, false); r = { filas: R.filas, pagos: R.pagos, banco: '', tj: '', cuadra: null }; }
       if (!r.filas.length && !r.pagos && !r.prestamo) throw new Error('No encontré movimientos.');
       const y = conClave(r), igualA = I.L.find((e) => mismoEstado(e, y)); if (igualA) { if (f.idCorreo) igualA.ids.push(f.idCorreo); if (h) (I.vistos = I.vistos || {})[h] = igualA; I.reps = (I.reps || 0) + 1; continue; }
@@ -142,15 +146,7 @@ async function leerTodos(archivos, clave) {
     } catch (e) { I.mal.push([a.name || a.nombre || 'Archivo', e.message || 'No pude leerlo']); }
   }
   if (I !== E.est || vez !== I.vez || !$('#esAv')) return;
-  if (pide.length) { I.pide = pide; hojaClavePdf(!!clave); } else pintarEstados();
-}
-function hojaClavePdf(otra) {
-  const P = E.est.pide;
-  abrirHoja(`${cabHoja('Tu PDF tiene contraseña')}<p class="texto-2" style="margin-top:0">${P.length === 1 ? `<b>${esc(P[0].name || 'El archivo')}</b> pide` : `${P.length} archivos piden`} la contraseña que puso tu banco. Suele ser tu RFC, tu CURP o una que tú elegiste; el correo del banco lo explica.</p>
-    <label class="campo"><span>Contraseña del PDF</span><input id="esClave" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label><p class="sube peq" ${otra ? '' : 'hidden'}>Esa no abre ${P.length === 1 ? 'el archivo' : 'estos archivos'}. Revisa mayúsculas.</p>
-    <button class="btn primario ancho" data-acc="esAbrir">Abrir</button><button class="btn ancho liso" data-acc="esSinClave">Seguir sin ${P.length === 1 ? 'este' : 'estos'}</button>
-    <p class="texto-3 peq">Se usa aquí para abrirlo. No se guarda ni se envía.</p>`);
-  const i = $('#esClave'); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') ACC.esAbrir(); }); setTimeout(() => i.focus(), 250);
+  if (pide.length) { I.pide = pide; hojaClavePdf(clave, clave ? faltaban - pide.length : I.L.length); } else pintarEstados();
 }
 function pintarEstados() {
   const I = E.est; I.pide = [];
@@ -222,7 +218,7 @@ async function hojaEstadosCorreo() {
 }
 function leerDeCorreo(b) {
   const ya = new Set(E.aj.estados || []), T = E.est.correo.filter((x) => x.banco === b), N = T.filter((x) => !ya.has(x.id));
-  leerTodos((N.length ? N : T).slice(0, 36).map((x) => ({ nombre: `${BANCOS_N[b] || b}, ${fMes(mesDe(x.f))}`, traer: async () => { const r = await llamar('correo', { accion: 'bajar', id: x.id }), s = atob(r.b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return { buf: u.buffer, size: u.length, name: `${BANCOS_N[b] || b}, ${fMes(mesDe(x.f))}.pdf`, type: 'application/pdf', idCorreo: x.id }; } })));
+  leerTodos((N.length ? N : T).slice(0, 36).map((x) => ({ nombre: `${BANCOS_N[b] || b}, ${fMes(mesDe(x.f))}`, traer: async () => { const r = await llamar('correo', { accion: 'bajar', id: x.id }), s = atob(r.b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return { buf: u.buffer, size: u.length, name: `${BANCOS_N[b] || b}, ${fMes(mesDe(x.f))}.pdf`, type: 'application/pdf', idCorreo: x.id, banco: b, pista: r.pista || null }; } })));
 }
 function hojaPegarLista() {
   abrirHoja(`${cabHoja('Pegar una lista')}<p class="texto-2" style="margin-top:0">Copia tus movimientos de la app o la página de tu banco y pégalos aquí.</p>
@@ -236,7 +232,7 @@ const ACC_HISTORIAL = {
   esCorreo: hojaEstadosCorreo, esBanco: (d) => leerDeCorreo(d.b), esPegar: hojaPegarLista,
   esLeerLista: () => { const L = leerLista($('#esTexto').value); if (!L.length) return decirError('No encontré movimientos con fecha y monto en ese texto.'); E.est.L.push({ ...deLista(L), nombre: 'Lista pegada' }); pintarEstados(); },
   esAbrir: () => { const c = $('#esClave').value; if (!c) { $('#esClave').focus(); return; } leerTodos(E.est.pide, c); },
-  esSinClave: () => { for (const f of E.est.pide) E.est.mal.push([f.name, 'pedía contraseña']); pintarEstados(); },
+  esSinClave: () => { for (const f of E.est.pide) E.est.mal.push([f.name, 'falta su contraseña']); pintarEstados(); },
   esQuitar: (d) => { crea(E.est, 'fuera', new Set()); E.est.fuera.add(d.k); const h = $('#hoja .hoja') || $('#hoja'), y = h.scrollTop; pintarEstados(); h.scrollTop = y; },
   esAceptar: (d) => { E.est.L[+d.i].va = true; E.est.verLista = true; pintarEstados(); },
   esGuardar: (d, b) => ocupado(b, () => guardarEstados(d, b)),
@@ -260,11 +256,11 @@ function hojaClaveCorreo(k, servidor, entrar) {
   const c = CORREOS[k] || CORREOS.otro, v = E.coV || {};
   abrirHoja(`${cabHoja(`${entrar ? 'Entra con' : 'Conecta'} ${c.n === 'Otro correo' ? 'tu correo' : c.n}`)}<ol class="pasos-c">${c.p.map((x) => `<li>${x}</li>`).join('')}</ol>${c.url ? `<a class="btn ancho" target="_blank" rel="noopener" href="${c.url}">Crear la contraseña en ${k === 'icloud' ? 'Apple' : c.n}</a>` : ''}
     <form id="coF" style="margin-top:14px"><label class="campo"><span>Tu correo</span><input id="coC" type="email" autocomplete="email" autocapitalize="off" value="${esc(v.correo || '')}" required></label>
-    <label class="campo"><span>Contraseña de aplicación</span><input id="coP" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+    <label class="campo"><span>Contraseña de aplicación</span>${ojoClave('coP', 'required')}</label>
     ${servidor ? `<label class="campo"><span>Servidor IMAP</span><input id="coS" autocapitalize="off" spellcheck="false" placeholder="imap.tudominio.com" required></label><p class="texto-3 peq">Lo encuentras en la ayuda de tu correo, en «Configurar en otra app».</p>` : ''}
     <button class="btn primario ancho" type="submit">${entrar ? 'Entrar' : 'Conectar'}</button></form>${errorHoja()}<p class="texto-3 peq">Se guarda cifrada y sólo sirve para leer. La puedes borrar cuando quieras desde ${k === 'icloud' ? 'Apple' : 'tu correo'} o en Ajustes.</p>`);
   $('#coF').addEventListener('submit', (e) => {
-    e.preventDefault(); const b = $('#coF button'), correo = $('#coC').value.trim(), clave = $('#coP').value;
+    e.preventDefault(); const b = $('#coF [type=submit]'), correo = $('#coC').value.trim(), clave = $('#coP').value;
     ocupado(b, async () => {
       if (entrar) return abrirPase(await llamar('entrar', { accion: 'clave', correo, clave }));
       const r = await llamar('correo', { accion: 'conectar', correo, clave, servidor: servidor ? $('#coS').value.trim() : '' });

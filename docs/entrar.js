@@ -81,7 +81,7 @@ function hojaLlaveNueva() {
 function pantallaPonerLlave() {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo"><img class="logo" src="icono.svg?v=32" alt="">
+  $('#app').innerHTML = `<div class="bloqueo"><img class="logo" src="icono.svg?v=33" alt="">
     <h1>Protege tu cuenta</h1><p>Guarda tu llave con ${LLAVE}. Con ella vuelves a entrar aquí y en tus otros dispositivos con la misma cuenta de Apple o Google.</p>
     <button class="btn primario ancho" data-acc="llaveGuardar">Guardar mi llave</button>${errorHoja()}
     <button class="btn ancho liso" data-acc="llaveDejar">Cancelar y borrar esta cuenta</button></div>`;
