@@ -69,3 +69,5 @@ RESPALDO_*.json
 FIRMA_*
 android/.gradle/
 MisFinanzas.aab
+
+!robot/portales.txt

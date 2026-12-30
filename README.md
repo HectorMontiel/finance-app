@@ -78,3 +78,8 @@ los avisos de un mismo pago que llegan por varias vías. Pruebas:
 - `atajo/crear.py` firma un solo atajo para iOS 27 («Mis Finanzas»: Wallet + notificaciones) y uno clásico para iOS 26 o anterior.
 - `docs/explorar.js`: gasto por niveles, meses, separar un ticket, devoluciones y quitar tarjetas.
 - `docs/asesor.js`: contesta dentro del teléfono; `supabase/functions/asesor` sólo reescribe lo que no entendió (modelos en `IA_MODELOS`, cualquier API compatible con OpenAI en `IA_URL`).
+
+### v43: robot de facturas
+- `robot/robot.py` llena la página de cualquier tienda; `robot/llenador.js` reconoce las casillas. Instalar o actualizar: `sh robot/instalar.sh usuario@servidor llave`.
+- Aprende: `robot_memoria` guarda por página el camino, las casillas y los botones (nunca datos de personas). `misfinanzas-entrena.timer` visita cada domingo `robot/portales.txt` sin enviar nada.
+- Pruebas: `pytest tests/test_robot.py`, `python tests/sim_portales.py 100` (portales inventados; cuenta facturas dobles) y `python robot/simular.py lista.txt salida.jsonl` (portales reales, sin enviar).
