@@ -127,8 +127,30 @@ test("Android: Google Wallet, Nu y Mercado Pago traen comercio, monto y banco", 
   assert.deepEqual([en.mov.m, en.mov.c, en.mov.tj], [95, "STARBUCKS", "4021"]);
   assert.equal(leer({ titulo: "Google Pay", texto: "Gana $50 en tu próximo viaje" }, "cartera").estado, "ignorado");
   const nu = leer({ titulo: "Compra aprobada", texto: "Compra de $120.00 en OXXO con tu tarjeta terminación 1234", banco: "Nu" });
-  assert.deepEqual([nu.mov.m, nu.mov.c, nu.mov.tj, nu.mov.extra.banco], [120, "OXXO", "1234", "nu"]);
+  assert.deepEqual([nu.mov.m, nu.mov.c, nu.mov.tj, nu.mov.extra.banco], [120, "OXXO", undefined, "nu"]);
   const mp = leer({ titulo: "Mercado Pago", texto: "Pagaste $ 89.00 a Farmacia Guadalajara", banco: "Mercado Pago" });
   assert.deepEqual([mp.mov.m, mp.mov.c, mp.mov.extra.banco], [89, "FARMACIA GUADALAJARA", "mercadopago"]);
   assert.equal(leer({ texto: "Prueba", banco: "" }).estado, "prueba");
+});
+
+test("Nu: el aviso de su app y el de Wallet son de la misma cuenta, con cualquier terminación", () => {
+  const f = new Date("2026-12-30T19:10:00Z"), lee = (t: string) => leerTelefono({ texto: t }, "banco", f, "x") as any;
+  const a = lee("Compra aprobada por $50.00\nCompraste en PAYMNTZ*OPERADORAX con tu tarjeta con terminación 1234 por $50.00."), b = lee("Nu\nSc*tienda\nMXN 50.00");
+  assert.deepEqual([a.mov.m, a.mov.extra.banco, a.mov.extra.cartera, a.mov.tj, a.fuente], [50, "nu", "Nu", undefined, "N"]);
+  assert.deepEqual([b.mov.m, b.mov.extra.banco, b.mov.extra.cartera, b.mov.tj, b.fuente], [50, "nu", "Nu", undefined, "V"]);
+  assert.equal(lee("Pagaste $120.00 a OXXO\nCon tu tarjeta terminación 1234").mov.extra.banco, undefined);
+});
+
+test("Wallet: el mismo aviso sirve para cualquier tarjeta de cualquier banco", () => {
+  const f = new Date("2026-12-30T19:10:00Z"), lee = (c: Record<string, string>) => leerTelefono({ monto: "", comercio: "", tarjeta: "", entrada: "", ...c }, "banco", f, "x") as any;
+  for (const [t, b] of [["Nu", "nu"], ["HSBC Zero", "hsbc"], ["Stori", "stori"], ["Banorte Oro", "banorte"], ["The Gold Card American Express", "amex"], ["Mi tarjeta rara", undefined]] as [string, string | undefined][]) {
+    const r = lee({ banco: "Wallet", texto: `${t}\nCobro Express Pago\nMXN 1,250.00` });
+    assert.deepEqual([r.fuente, r.mov.m, r.mov.c, r.mov.extra.cartera, r.mov.extra.banco], ["V", 1250, "COBRO EXPRESS PAGO", t, b]);
+  }
+  assert.equal(lee({ banco: "Cartera", texto: "Aeroméxico\nTu vuelo sale a las 10:30" }).estado, "ignorado");
+  const p = lee({ banco: "Plata", texto: "Compra aprobada\n\nCompra de $89.00 en OXXO" });
+  assert.deepEqual([p.fuente, p.mov.m, p.mov.extra.banco], ["N", 89, "plata"]);
+  // Si el iPhone sólo entregara el pago en crudo, no se pierde.
+  assert.equal(lee({ texto: "\n\n", entrada: "Nu\nOXXO\nMXN 50.00" }).mov.m, 50);
+  assert.equal(lee({ texto: "\n\n" }).estado, "prueba");
 });

@@ -11,7 +11,7 @@ async function cargarConexion() {
     sb.from('enlaces').select('clave,ultimo').maybeSingle(),
     sb.from('avisos').select('id,creado,via,resultado,texto').order('creado', { ascending: false }).limit(8),
     sb.from('avisos').select('id').eq('via', 'apple_pay').neq('resultado', 'prueba').limit(1),
-    sb.from('avisos').select('id').neq('via', 'apple_pay').limit(1),
+    sb.from('avisos').select('id').neq('via', 'apple_pay').neq('resultado', 'prueba').limit(1),
   ]);
   if (e.error || a.error || p.error) throw new Error('No se pudo revisar la conexión.');
   E.con = { clave: e.data && e.data.clave, ultimo: e.data && e.data.ultimo, avisos: a.data || [], pago: p.data.length > 0, linea: !!(l.data && l.data.length), tocar: !!(e.data && e.data.ultimo) };
@@ -89,6 +89,7 @@ function estadoConexion() {
   const A = E.con.avisos;
   if (!A.length) return `<div class="con-estado"><i></i><span><b>Todavía no llega nada</b><small>Aquí dirá «Conectado» cuando quede listo.</small></span></div>`;
   if (telCallado()) return `<div class="con-estado"><i></i><span><b>Dejó de avisar</b><small>Último aviso ${haceCuanto(A[0].creado)}. Desde entonces hiciste ${telCallado()} compras y ninguna llegó por aquí.${esAndroid() ? '' : ' Instálalo otra vez: ya trae todo puesto.'}</small></span></div>`;
+  if (!esAndroid() && !A.some((a) => a.resultado !== 'prueba') && !E.con.pago && !E.con.linea) return `<div class="con-estado"><i></i><span><b>Instalado. Falta encenderlo</b><small>En la app Atajos entra a Automatización y enciende los 2 interruptores de Mis Finanzas. Con tu próxima compra aquí dirá «Conectado».</small></span></div>`;
   return `<div class="con-estado ok"><i></i><span><b>${A.some((a) => a.resultado !== 'prueba') ? 'Funcionando' : `Tu ${esAndroid() ? 'Android' : 'iPhone'} ya se comunica`}</b><small>Último aviso ${haceCuanto(A[0].creado)}</small></span></div>
     <details class="con-lista"><summary>Lo último que llegó</summary>${A.map((a) => `<div><span>${esc(VIAS[a.via] || 'Aviso')}${a.texto ? `<small>${esc(a.texto)}</small>` : ''}</span><b class="${a.resultado === 'sin_entender' ? 'mal' : ''}">${esc(RESULTADOS[a.resultado] || a.resultado)}</b><small>${haceCuanto(a.creado)}</small></div>`).join('')}</details>`;
 }
@@ -101,15 +102,18 @@ const instalar = (que, txt, clase = 'primario') => {
 
 function hojaConectarHtml() {
   if (esAndroid()) return conectarAndroidHtml();
-  // Un solo atajo con dos disparadores: acercar el teléfono y las notificaciones de cobro.
-  const tocar = E.con.avisos.length > 0 && (E.con.pago || !E.con.linea || E.con.avisos.some((a) => a.via === 'apple_pay' || a.via === 'atajo'));
+  // Un solo atajo con dos disparadores: acercar el teléfono y los avisos de cobro. Wallet sirve para cualquier tarjeta.
+  // Una prueba sólo dice que el atajo se comunica; «Conectado» es cuando ya entró un cobro.
+  const tocar = E.con.pago;
   const mudo = telCallado() > 0, paso = (listo, t, txt) => `<div><i>${listo && !mudo ? ic('i-check') : ''}</i><span><b>${t}</b><small>${listo ? (mudo ? 'Hay que revisarlo' : 'Conectado') : txt}</small></span></div>`;
   return `${cabHoja('Conectar tu iPhone')}
-    <div class="tarjeta con-paso lisa"><div class="${tocar && !mudo ? 'ya' : ''}">${paso(tocar, 'Cuando acercas el teléfono', 'Pagos con Apple Pay en tiendas')}</div>
-      <div class="${E.con.linea && !mudo ? 'ya' : ''}">${paso(E.con.linea, 'Compras en línea y otros cobros', 'Notificaciones de Wallet, Banamex, BBVA y Santander')}</div>
+    <div class="tarjeta con-paso lisa"><div class="${tocar && !mudo ? 'ya' : ''}">${paso(tocar, 'Cuando acercas el teléfono', 'Apple Pay en tiendas, con cualquier tarjeta')}</div>
+      <div class="${E.con.linea && !mudo ? 'ya' : ''}">${paso(E.con.linea, 'Compras en línea y otros cobros', 'Los avisos de Wallet, sin importar tu banco')}</div>
       ${instalar('', E.con.avisos.length ? 'Instalar otra vez' : 'Instalar')}</div>
-    <p class="texto-2 peq" style="margin:12px 2px 14px">Se abre Safari con los pasos. El atajo ya trae tu cuenta: no copias nada ni tienes que regresar. Los mensajes que dicen «código» se quedan en tu teléfono.</p>
+    <p class="texto-2 peq" style="margin:12px 2px 14px">Se abre Safari con los pasos. Sirve para todas las tarjetas que tengas en Wallet, también las que agregues después. No copias nada ni tienes que regresar. Los mensajes que dicen «código» se quedan en tu teléfono.</p>
     <div id="conEstado">${E.con.avisos.length ? estadoConexion() : ''}</div>
+    <details><summary class="texto-2 peq" style="cursor:pointer;padding:6px 2px">Un pago no entró</summary>
+      <ol class="pasos-md"><li>En Atajos → <b>Automatización</b>, los 2 interruptores de Mis Finanzas van encendidos.</li><li>En Ajustes → Notificaciones → <b>Wallet</b>, enciende <b>Permitir notificaciones</b>.</li><li>Agrega tu tarjeta a Wallet. Si pagas con la de plástico, enciende los avisos de la app de tu banco: también los leo.</li></ol></details>
     <details><summary class="texto-2 peq" style="cursor:pointer;padding:6px 2px">Mi enlace</summary>
       <p class="texto-3 peq">Tu enlace es personal y sólo permite agregar pagos, no verlos. Si alguien más lo tuvo, crea otro y vuelve a instalar.</p>
       <button class="btn ancho" data-acc="renovarEnlace">Crear un enlace nuevo</button></details>`;

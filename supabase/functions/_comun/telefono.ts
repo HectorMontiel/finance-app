@@ -39,6 +39,8 @@ const EN = /(?:\$\s*[\d,.]+\s*(?:MXN|M\.?N\.?|pesos)?|compra|cargo|consumo|pago|
 // «Retiro/Compra COMERCIO - JOY BANAMEX ADICIONAL 731 monto $ 50.00 el 23/12/26 03:44:53 AM. Auto. 272846»
 const BANAMEX = /(retiro\/compra|compra|retiro|cargo)\s+(.{2,70}?)\s+-\s+([a-záéíóúñ0-9 .\/]{2,45}?)\s*[*•]*\s*(\d{3,4})\s+(?:por )?monto\s*(?:de )?\$\s*([\d,]+(?:\.\d{2})?)(?:\s+el\s+(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])?)?)?/i;
 const SOLO_MONTO = /^(?:MXN|USD|EUR|MX\$|US\$|\$|€)\s*[\d.,]+(?:\s*(?:MXN|USD|EUR))?$/i;
+// Nu no dice su nombre: «Compraste en X con tu tarjeta con terminación 1234 por $50.00.»
+const DE_NU = /compraste en .{2,70} con tu tarjeta (?:de (?:cr[eé]dito|d[eé]bito) )?con terminaci[oó]n \d{4} por \$/i;
 const TJ = new RegExp(PATRONES.G_TJ, "iu");
 
 export function leerTelefono(cuerpo: Record<string, unknown>, via: string, ahora: Date, id: string): Leido {
@@ -64,7 +66,8 @@ export function leerTelefono(cuerpo: Record<string, unknown>, via: string, ahora
   const monto = de("monto", "importe", "cantidad", "amount", "total"), comercio = de("comercio", "merchant", "establecimiento", "nombre", "name");
   const tarjeta = de("tarjeta", "card", "pase", "card or pass"), titulo = de("titulo", "title"), sub = de("subtitulo", "subtitle");
   const texto = de("texto", "cuerpo", "body", "mensaje", "message", "notificacion", "notification");
-  const deApp = de("banco"); // Android sí sabe qué app avisó
+  const deApp = de("banco"); // qué app avisó (Android y el atajo de iOS 27)
+  const appWallet = /^(?:wallet|cartera|apple wallet)$/i.test(deApp);
   if (!Object.values(c).some(Boolean)) return { estado: "prueba" };
 
   if (monto || comercio || tarjeta) { // Apple Pay al acercar el teléfono
@@ -74,7 +77,8 @@ export function leerTelefono(cuerpo: Record<string, unknown>, via: string, ahora
     if (d) return armar(d.v, comercio.replace(d.txt, ""), tarjeta, "W", d.moneda);
   }
 
-  const todo = [titulo, sub, texto].filter(Boolean).join("\n");
+  // «entrada» es lo que el atajo recibió en crudo: sólo cuenta si lo demás llegó vacío.
+  const todo = [titulo, sub, texto].filter(Boolean).join("\n") || de("entrada");
   if (/^prueba/i.test(todo)) return { estado: "prueba" };
   if (CODIGO.test(todo)) return { estado: "ignorado" }; // los códigos ni se miran ni se guardan
   const d = dinero(todo);
@@ -92,7 +96,7 @@ export function leerTelefono(cuerpo: Record<string, unknown>, via: string, ahora
 
   // Aviso de Wallet: tarjeta, comercio y monto, cada uno en su renglón. Llega igual para cualquier banco.
   const renglones = [...new Set(todo.split("\n").map((x) => x.trim()).filter(Boolean))];
-  const deWallet = renglones.length >= 2 && renglones.length <= 4 && renglones.some((x) => SOLO_MONTO.test(x)) && renglones.every((x) => x.length <= 50) && !PROMO.test(todo) && !GASTO.test(todo) && !TRANSF.test(todo);
+  const deWallet = renglones.length >= 2 && renglones.length <= 4 && renglones.some((x) => SOLO_MONTO.test(x)) && renglones.every((x) => x.length <= 50) && (appWallet || (!PROMO.test(todo) && !GASTO.test(todo) && !TRANSF.test(todo)));
   if (via === "wallet" || deWallet) {
     if (/reembolso|devoluci|refund|pedido|order|recibiste|env[ií]o/i.test(todo)) return { estado: "ignorado" };
     if (RECHAZO.test(todo)) return { estado: "rechazado", m: d.v, banco: bancoDe(todo) || "" };
@@ -101,7 +105,7 @@ export function leerTelefono(cuerpo: Record<string, unknown>, via: string, ahora
     return armar(d.v, partes.find((x) => x !== t) || "", t, "V", d.moneda);
   }
 
-  const banco = ["santander", "bbva", "banamex"].includes(via) ? via : bancoDe(todo) || otroBancoDe(deApp);
+  const banco = ["santander", "bbva", "banamex"].includes(via) ? via : bancoDe(deApp) || otroBancoDe(deApp) || (/^plata$/i.test(deApp) ? "plata" : undefined) || bancoDe(todo) || (DE_NU.test(todo.replace(/\s+/g, " ")) ? "nu" : undefined);
   if (RECHAZO.test(todo)) return GASTO.test(todo) ? { estado: "rechazado", m: d.v, banco: banco || "" } : { estado: "ignorado" };
   const b = todo.replace(/\s+/g, " ").match(BANAMEX);
   if (b && (banco === "banamex" || !banco)) {
@@ -131,7 +135,9 @@ export function leerTelefono(cuerpo: Record<string, unknown>, via: string, ahora
   if (duda.length) Object.assign(extra, { revisar: duda.join(","), montos: g.extra.montos || g.m.toFixed(2), texto: plano.slice(0, 400) });
   if (banco) extra.banco = banco;
   if (d.moneda) extra.moneda = d.moneda;
-  const mov: Mov = { id, f, h, m: g.m, tipo: retiro ? "retiro" : "compra", c: lugar || "COMERCIO SIN NOMBRE", tj: g.tj || undefined, fmt: "N", extra };
+  // Nu usa otra terminación en cada tarjeta virtual, pero es la misma cuenta: va a «Nu», no a una tarjeta nueva.
+  if (banco === "nu") extra.cartera = /d[eé]bito/i.test(plano) ? "Nu Débito" : "Nu";
+  const mov: Mov = { id, f, h, m: g.m, tipo: retiro ? "retiro" : "compra", c: lugar || "COMERCIO SIN NOMBRE", tj: banco === "nu" ? undefined : g.tj || undefined, fmt: "N", extra };
   mov.cat_auto = categorizarRegla(mov.c, mov.tipo);
   mov.clave = claveDe(mov);
   // Si el aviso nombra la tarjeta, se da de alta sola con su nombre.

@@ -17,17 +17,24 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-VERSION = 1  # súbela si cambias el atajo: se firman nuevos y la app ofrece el actual
+VERSION = 3  # súbela si cambias el atajo: se firman nuevos y la app ofrece el actual
 DESTINO = Path(__file__).resolve().parents[1] / "docs" / "atajos"
 OBJ = "\ufffc"
 ENTRADA = {"Type": "ExtensionInput"}
 AVISO = {"Type": "TriggerOutput", "TriggerIdentifier": "WFNotificationTrigger"}
-# Identificadores publicados por cada banco (apple-app-site-association)
-APPS = [("BBVA México", "com.bancomer.bbva.bancomermovil", "ZDDN98SXY5"),
-        ("Banamex", "com.citibanamex.iphoneprod", "H984KB2LA3"),
-        ("Santander", "com.isban.santander.mx.supermovil", "6H5W63H9H3"),
-        # Wallet avisa de cualquier tarjeta de Apple Pay, también en línea. Las apps de Apple no llevan equipo.
-        ("Wallet", "com.apple.Passbook", "0000000000")]
+PAGO = {"Type": "TriggerOutput", "TriggerIdentifier": "WFWalletTransactionTrigger"}
+# Lo estándar es Wallet: avisa igual para cualquier tarjeta de cualquier banco, también en línea. Los bancos son el respaldo
+# de lo que no pasa por Wallet (la tarjeta de plástico); el mismo pago por dos lados se une en uno. Todos van en UN
+# disparador, o sea un interruptor. iOS reconoce la app por su identificador; el nombre sólo se pone con su equipo
+# verdadero (sin él, iOS mete la app de nombre más parecido). Fuera quedan tiendas y chats.
+APPS = [("Wallet", "com.apple.Passbook", "0000000000"), ("BBVA México", "com.bancomer.bbva.bancomermovil", "ZDDN98SXY5"),
+        ("Banamex", "com.citibanamex.iphoneprod", "H984KB2LA3"), ("Santander", "com.isban.santander.mx.supermovil", "6H5W63H9H3"),
+        ("Nu", "com.nu.iphone", ""), ("Mercado Pago", "com.mercadopago.MercadoPago", ""), ("Banorte", "com.banorte.Banorte-Movil", ""),
+        ("HSBC", "mx.com.hsbc.hsbcmexico", ""), ("Scotiabank", "com.sbi.ellavevirtual", ""), ("Banco Azteca", "mx.com.bancoazteca.bazdigitalmovil", ""),
+        ("BanCoppel", "com.bancoppel.BancoppelExpress", ""), ("Inbursa", "www.inbursa.com", ""), ("Plata", "dif.tech.bank", ""), ("Klar", "mx.klar.app", ""),
+        ("Stori", "ai.powerup.stori", ""), ("Amex", "mx.co.americanexpress.amexmx", ""), ("Hey Banco", "com.banregio.hey", ""), ("Ualá", "com.bancar.uala", ""),
+        ("Openbank", "mx.openbank.modelbank", ""), ("INVEX", "mx.com.invex.tarjetas", ""), ("Banregio", "com.banregio.iphoneappstore", ""),
+        ("Afirme", "com.afirmemovillite", ""), ("BanBajío", "mx.com.bb.BajionetMovil", ""), ("Spin", "com.pagopopmobile", "")]
 
 
 def ident(n):
@@ -48,8 +55,8 @@ def salida(n):
     return {"Type": "ActionOutput", "OutputUUID": ident(n), "OutputName": "Texto"}
 
 
-def dato(prop):
-    return {**ENTRADA, "Aggrandizements": [{"Type": "WFPropertyVariableAggrandizement", "PropertyName": prop}]}
+def dato(prop, de=ENTRADA):
+    return {**de, "Aggrandizements": [{"Type": "WFPropertyVariableAggrandizement", "PropertyName": prop}]}
 
 
 def accion(tipo, **p):
@@ -92,7 +99,7 @@ def guia(mensaje):
     """Al tocarlo a mano (sin pago ni notificación: 101 = no tiene valor) el propio atajo dice qué falta."""
     g = ident("guia")
     return [rama(0, g, WFCondition=101, WFInput=con(ENTRADA)),
-            accion("alert", WFAlertActionTitle="Ya se comunica ✓", WFAlertActionMessage=mensaje, WFAlertActionCancelButtonShown=False),
+            accion("alert", WFAlertActionTitle="Falta encenderlo", WFAlertActionMessage=mensaje, WFAlertActionCancelButtonShown=False),
             rama(2, g)]
 
 
@@ -103,24 +110,26 @@ def apple_pay(enlace=""):
 
 
 def unico(enlace=""):
-    """Un solo atajo con varios disparadores (iOS 27): cualquiera de ellos lo corre."""
-    si, cual = ident("si"), ident("cual")
+    """Un solo atajo para cualquier tarjeta (iOS 27), con dos disparadores: acercar el teléfono y los avisos de cobro.
+    Siempre manda lo mismo y sin decidir nada aquí: lo que no venga llega vacío y el servidor sabe qué fue."""
+    si, prueba = ident("si"), ident("prueba")
     return atajo([
-        accion("gettext", UUID=ident("aviso"), WFTextActionText=texto(AVISO, "\n", ENTRADA)),
+        accion("gettext", UUID=ident("aviso"), WFTextActionText=texto(dato("Title", AVISO), "\n", dato("Subtitle", AVISO), "\n", dato("Body", AVISO))),
         # Los códigos de seguridad no salen del teléfono: sólo se envía si NO dice «código» (999 = no contiene)
         rama(0, si, WFCondition=999, WFConditionalActionString="ódigo", WFInput=con(salida("aviso"))),
-        # ¿Lo disparó una notificación? (100 = tiene algún valor). Si no, fue Apple Pay al acercar el teléfono.
-        rama(0, cual, WFCondition=100, WFInput=con(AVISO)),
-        enviar([("texto", [salida("aviso")])]),
-        rama(1, cual),
-        enviar([("monto", [dato("Amount")]), ("comercio", [dato("Merchant")]), ("tarjeta", [dato("Card or Pass")]), ("texto", [ENTRADA])], "enviar2"),
-        *guia("Último paso: toca OK, luego la flecha ‹ de arriba, entra a Automatización y enciende todo lo que diga Mis Finanzas. Con eso terminas."),
-        rama(2, cual),
+        enviar([("monto", [dato("Amount", PAGO)]), ("comercio", [dato("Merchant", PAGO)]), ("tarjeta", [dato("Card or Pass", PAGO)]),
+                ("banco", [dato("App", AVISO)]), ("texto", [salida("aviso")]), ("entrada", [ENTRADA])]),
+        # Tocado a mano no hay pago: el servidor contesta «prueba» y el propio atajo dice qué falta (99 = contiene).
+        accion("gettext", UUID=ident("respuesta"), WFTextActionText=texto(salida("enviar"))),
+        rama(0, prueba, WFCondition=99, WFConditionalActionString="prueba", WFInput=con(salida("respuesta"))),
+        accion("alert", WFAlertActionTitle="¡Listo! Falta encenderlo", WFAlertActionCancelButtonShown=False,
+               WFAlertActionMessage="Toca OK. Luego la flecha ‹ de arriba, entra a Automatización y enciende los 2 interruptores de Mis Finanzas. Sin eso no se anota nada."),
+        rama(2, prueba),
         rama(2, si),
-    ], TOCAR + [{"WFTriggerIdentifier": "WFNotificationTrigger", "WFTriggerUUID": ident(b), "WFTriggerSerializedParameters": {
-        "SelectedApps": {"BundleIdentifier": b, "Name": n, "TeamIdentifier": t},
+    ], TOCAR + [{"WFTriggerIdentifier": "WFNotificationTrigger", "WFTriggerUUID": ident("avisos"), "WFTriggerSerializedParameters": {
+        "SelectedApps": [{"BundleIdentifier": b, **({"Name": n, "TeamIdentifier": t} if t else {})} for n, b, t in APPS],
         "Conditions": {"Value": {"WFContentPredicateBoundedDate": False, "WFActionParameterFilterPrefix": 1, "WFActionParameterFilterTemplates": []},
-                       "WFSerializationType": "WFContentPredicateTableTemplate"}}} for n, b, t in APPS], 4251333119, enlace)
+                       "WFSerializationType": "WFContentPredicateTableTemplate"}}}], 4251333119, enlace)
 
 
 def firmar(w):

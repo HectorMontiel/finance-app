@@ -37,7 +37,7 @@ begin
   perform public.guardar_movimiento(u, '{"id":"s1","f":"2026-12-26","h":"10:00","m":11,"tipo":"compra","c":"A","clave":"C:A","fmt":"W","extra":{"cartera":"BBVA Crédito","banco":"bbva"}}', 'W');
   perform public.guardar_movimiento(u, '{"id":"s2","f":"2026-12-26","h":"11:00","m":12,"tipo":"compra","c":"B","clave":"C:B","fmt":"W","extra":{"cartera":"Banamex Oro","banco":"banamex"}}', 'W');
   select string_agg(tj || coalesce(extra->>'sup', '-'), ',' order by id) into k from public.movimientos where user_id = u and id in ('s1', 's2');
-  if k <> '19631,Banamex Oro-' then raise exception 'FALLA deducción: %', k; end if;
+  if k <> '35791,Banamex Oro-' then raise exception 'FALLA deducción: %', k; end if;
   if public.guardar_movimiento(u, '{"id":"s3","f":"2026-12-26","h":"10:01","m":11,"tipo":"compra","c":"A","tj":"7777","clave":"C:A","fmt":"N","extra":{"banco":"bbva"}}', 'N')->>'estado' <> 'junto' then raise exception 'FALLA: la suposición impidió unir'; end if;
   perform public.guardar_movimiento(u, '{"id":"s4","f":"2026-12-27","h":"10:00","m":13,"tipo":"compra","c":"A","clave":"C:A","fmt":"W","extra":{"cartera":"BBVA Crédito","banco":"bbva"}}', 'W');
   select string_agg(tj || coalesce(extra->>'sup', '-'), ',' order by id) into k from public.movimientos where user_id = u and id in ('s1', 's4');

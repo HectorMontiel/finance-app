@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
     const llego = cuando > Date.now() - 14 * 864e5 && cuando < Date.now() + 6e5 ? new Date(cuando) : new Date();
     delete cuerpo.app; delete cuerpo.cuando; delete cuerpo.id;
     const banco = String(cuerpo.banco ?? "") || (app.includes(".") ? "" : app);
-    const via = VIAS.includes(de) ? de : "texto" in cuerpo && vacio ? "atajo" : cartera ? "cartera" : lleno("texto") && !lleno("monto") ? bancoDe(banco) || bancoDe(String(cuerpo.texto)) || "banco" : "apple_pay";
+    const via = VIAS.includes(de) ? de : "texto" in cuerpo && vacio ? "atajo" : cartera ? "cartera" : (lleno("texto") || (lleno("entrada") && !lleno("comercio"))) && !lleno("monto") ? (/^(wallet|cartera)$/i.test(banco) ? "wallet_app" : "") || bancoDe(banco) || bancoDe(String(cuerpo.texto)) || "banco" : "apple_pay";
     const r = leerTelefono(cuerpo, via, llego, "a" + crypto.randomUUID().replace(/-/g, ""));
 
     let resultado: string = r.estado, mov_id: string | null = null, texto: string | null = null;
@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
       const { data } = await sb.rpc("quitar_rechazado", { uid, monto: r.m, xbanco: r.banco });
       mov_id = data || null;
     } else if (r.estado === "sin_entender") texto = crudo.slice(0, 400);
-    await sb.from("avisos").insert({ user_id: uid, via, resultado, mov_id, texto });
+    await sb.from("avisos").insert({ user_id: uid, via: via === "wallet_app" ? "wallet" : via, resultado, mov_id, texto });
     await sb.from("enlaces").update({ ultimo: new Date().toISOString() }).eq("user_id", uid);
     return json({ ok: true, resultado });
   } catch (e) {
