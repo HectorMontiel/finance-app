@@ -41,7 +41,7 @@ async function cargarFacturas() {
     const { data } = await sb.from('facturas').select('id,xml').in('id', sin.slice(i, i + 25).map((f) => f.id));
     for (const d of data || []) { const f = facPorId(d.id), x = d.xml && leerCFDI(d.xml); if (!f || !x) continue; f.datos = { ...f.datos, cf: resumenCFDI(x) }; f.comercio = bonitoFac(f.comercio || x.ne); f.tienda = f.tienda || tiendaDe(x.ne) || null; await guardaFac(f); }
   }
-  await casarFacturas();
+  await casarFacturas(); await cargarRobot().catch(() => {});
   E.facturas.sort((a, b) => String(b.f || b.creado || '').localeCompare(String(a.f || a.creado || '')));
 }
 const bonitoFac = (s) => { s = sinSociedad(s || ''); return s.length > 3 && s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s.(-])(\S)/g, (_, a, b) => a + b.toUpperCase()).replace(/\b(De|Del|La|Las|Los|Y|El)\b/g, (x) => x.toLowerCase()).replace(/^./, (x) => x.toUpperCase()) : s; };
@@ -107,7 +107,8 @@ function vistaFacturas() {
   <button class="tarjeta fa-reg" data-acc="facExplica"><span class="cat-ic" style="--c:var(--dato)">${ic(regDe(F.principal || F.reg[0]).ic)}</span><span class="cuerpo"><small>${esc(F.reg.map((r) => regDe(r).n).join(' y '))}</small><b>${esc(ex.t)}</b></span>${ic('i-der')}</button>
   ${mal.length ? `<div class="seccion"><h2>Hay que corregir</h2></div><div class="tarjeta plana">${mal.map((f) => filaFac(f, `<span class="sube">${esc(problemasDe(f).find((p) => p.mal).t)}</span>`)).join('')}</div>` : ''}
   ${lista('Te conviene pedirlas', si, filaPedir, 4, 'facTodoSi')}
-  ${lista('Tickets por facturar', por, (f) => filaFac(f, esc(plazoFac(f.f, f.tienda).t)), 5, 'facTodoPor')}
+  ${tarjetaRobot(por)}
+  ${lista('Tickets por facturar', por, (f) => filaFac(f, textoRobot(f) || esc(plazoFac(f.f, f.tienda).t)), 5, 'facTodoPor')}
   ${lista('Ya las pediste', ped, (f) => filaFac(f, 'Esperando la factura'), 4, 'facTodoPed')}
   ${an.n || g.some((x) => x !== 'nada') ? `<div class="seccion"><h2>Tu ${a}</h2></div>${tarjetaAnual(an, a, g)}` : ''}
   ${lista('Listas', lis.filter((f) => !mal.includes(f)), (f) => filaFac(f, `${esc(fDia(f.f))} · ${/vigente/i.test(f.sat || '') ? 'Válida en el SAT' : f.uuid && !f.sat ? 'Comprobando en el SAT' : esc(f.sat || 'Sin XML')}`), 5, 'facTodoLis')}
@@ -121,7 +122,7 @@ function vistaFacturas() {
     ${lis.some((f) => f.uuid) ? `<button class="item" data-acc="facZip">${ic('i-descargar')}<span class="cuerpo">Mandarlas a mi contador</span><span class="valor">ZIP</span>${ic('i-der')}</button>` : ''}
     <button class="item" data-acc="facQueja">${ic('i-alerta')}<span class="cuerpo">No me quieren facturar</span>${ic('i-der')}</button>
   </div>
-  <p class="texto-3 peq" style="margin:10px 4px 0">La factura la hace la tienda. Aquí se juntan tus datos, te llevo a su página y reviso que salga bien. Nunca te pido tu contraseña del SAT ni tu e.firma.</p>`;
+  <p class="texto-3 peq" style="margin:10px 4px 0">La factura la hace la tienda. En las que se puede, lleno su página y la pido por ti; en las demás te la dejo lista. Siempre reviso que salga bien. Nunca te pido tu contraseña del SAT ni tu e.firma.</p>`;
 }
 
 /* ── El año: cuánto llevas para tu declaración ──────────────────────────── */
@@ -307,7 +308,7 @@ function hojaPedir(f) {
   else if (f.estado === 'pedida') cuerpo = `<div class="fa-espera">${ic('i-calendario')}<b>Ya la pediste</b><span>${fiscalMio().correo_on ? 'Cuando llegue a tu correo la guardo y la reviso en el SAT.' : 'Cuando te llegue, súbela y la reviso en el SAT.'}</span></div>${subirArch('faLlegoB', 'btn primario ancho', `${ic('i-mas')}Ya me llegó: subirla`)}<button class="btn ancho" style="margin-top:8px" data-acc="facReabrir">No llegó, pedirla otra vez</button>`;
   else if (modo === 'cuenta' || modo === 'app') cuerpo = sola ? `<div class="fa-espera">${ic('i-check')}<b>Sale sola</b><span>Ya diste tus datos en ${esc(t.n)}.</span></div>` : `<h4>${modo === 'app' ? `Se pide dentro de ${esc(t.n)}` : `En ${esc(t.n)} lo haces una vez`}</h4><ol class="pasos">${t.pasos.map((s) => `<li><div>${s}</div></li>`).join('')}</ol>${bloqueCopiar(L.filter((x) => ['RFC', 'Nombre', 'Código postal', 'Régimen', 'Uso de la factura', 'Correo'].includes(x[0])), i, u, t.n)}<button class="btn ancho" style="margin-top:8px" data-acc="${modo === 'app' ? 'facPedida' : 'facSolas'}">${ic('i-check')}${modo === 'app' ? 'Ya la pedí' : 'Ya di mis datos ahí'}</button>`;
   else if (falta) cuerpo = `<div class="fa-espera">${ic('i-camara')}<b>Falta la foto del ticket</b><span>Tu banco avisa cuánto, cuándo y dónde. El folio que pide ${esc(t.n)} sólo viene en el ticket.</span></div><button class="btn primario ancho" data-acc="facFotoDe">${ic('i-camara')}Tomar la foto</button><button class="btn ancho" style="margin-top:8px" data-acc="facEditar">Escribir el folio</button>`;
-  else if (modo === 'portal') cuerpo = `${bloqueCopiar(L, i, u, t && t.n)}${t && t.nota ? `<p class="texto-2 peq" style="margin:10px 2px 0">${esc(t.nota)}</p>` : ''}${t && t.cta ? '<p class="texto-2 peq" style="margin:10px 2px 0">Te pedirá crear una cuenta en su página.</p>' : ''}${t ? '' : '<p class="texto-3 peq" style="margin:10px 2px 0">Esa dirección venía en tu ticket. Revisa que sea la de la tienda.</p>'}<button class="btn ancho" style="margin-top:8px" data-acc="facPedida">${ic('i-check')}Ya la pedí</button>`;
+  else if (modo === 'portal') cuerpo = `${cuerpoPortal(f, t, u, v, bloqueCopiar(L, i, u, t && t.n))}${t && t.nota ? `<p class="texto-2 peq" style="margin:10px 2px 0">${esc(t.nota)}</p>` : ''}${t && t.cta ? '<p class="texto-2 peq" style="margin:10px 2px 0">Te pedirá crear una cuenta en su página.</p>' : ''}${t ? '' : '<p class="texto-3 peq" style="margin:10px 2px 0">Esa dirección venía en tu ticket. Revisa que sea la de la tienda.</p>'}${robots()[f.id] && robots()[f.id].estado !== 'ayuda' ? '' : `<button class="btn ancho" style="margin-top:8px" data-acc="facPedida">${ic('i-check')}Ya la pedí yo</button>`}`;
   else { const txt = mensajeFactura({ ...f, campos: f.datos.campos, efectivo: f.datos.efectivo }, fiscalMio(), v); cuerpo = `<h4>Mándales tus datos</h4><div class="fa-msj">${esc(txt)}</div><a class="btn primario ancho" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener" data-fac="1">${ic('i-enviar')}Mandar por WhatsApp</a><div class="dos" style="margin-top:8px"><button class="btn" data-acc="facCopiaMsj">Copiar</button><button class="btn" data-acc="facPedida">${ic('i-check')}Ya la pedí</button></div>`; }
   abrirHoja(`${cabHoja('Pedir la factura')}${cima}${cuerpo}${pie}`, () => { if (E.vista === 'facturas') repintar(); });
 }
@@ -411,7 +412,6 @@ const copiarTxt = async (t) => { try { await navigator.clipboard.writeText(t); r
 const deTmp = () => { const f = E.facTmp; if (f && f.datos.nuevo) delete f.datos.nuevo; return f; };
 const recordarQue = (g, k) => { const F = fiscalMio(); E.aj.fiscal = { ...F, que: { ...(F.que || {}), [g]: k } }; tocarFac(); guardarAjustes(); };
 const ACC_FACTURAS = {
-  irFacturas: () => { cerrarHojaSinGuardar(); ir('facturas'); },
   irFacturas: () => { cerrarHojaSinGuardar(); ir('facturas'); },
   noFac: () => { guardar('mf_no_fac', '1'); repintar(); }, noFacN: () => { guardar('mf_no_fac_n', String(facPorPedir('si').length + facs().filter((f) => f.estado === 'por').length)); repintar(); },
   facFoto: () => fotoTicket(), facFotoDe: () => fotoTicket(E.facTmp.id), facQR: () => fotoConstancia(), facMano: () => hojaTicket(nuevoFac({ origen: 'mano' })),

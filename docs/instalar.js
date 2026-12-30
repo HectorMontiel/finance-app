@@ -7,6 +7,16 @@
   const nombre = nuevo ? 'Mis Finanzas' : 'Mis Finanzas clasico', tipo = nuevo ? 'nuevo' : 'clasico', SERV = 'https://otxgrrczeznexxobamtv.supabase.co/functions/v1/';
   const $ = (id) => document.getElementById(id);
   if (!ios) { $('titulo').textContent = 'Ábrelo en tu iPhone'; $('intro').textContent = 'Entra ahí a Mis Finanzas → Conectar tu iPhone y toca «Instalar».'; return; }
+  // «Llenar factura»: no lleva cuenta ni clave, es el mismo archivo para todos.
+  if (/[?&]que=llenar\b/.test(location.search || '')) {
+    const li = (t, s, d = '') => `<li><div><b>${t}</b><p>${s}</p>${d}</div></li>`;
+    $('titulo').textContent = 'Llenar facturas de un toque'; $('intro').innerHTML = 'Son 3 pasos y se hacen una sola vez.';
+    $('pasos').innerHTML = li('Descárgalo', 'Sólo escribe en la página los datos que copiaste. No envía nada por su cuenta.', '<a class="btn primario ancho" href="atajos/Llenar%20factura.shortcut">Descargar</a>')
+      + li('Agrégalo', 'Toca la flecha <b>↓</b> junto a la dirección de Safari, toca el archivo y luego <b>Agregar</b>.')
+      + li('Dale permiso de escribir', 'En Ajustes → Apps → <b>Atajos</b> → <b>Avanzado</b>, enciende <b>Permitir ejecutar scripts</b>.');
+    $('nota').innerHTML = '<b>¿No sale en Compartir?</b> Baja hasta el final de esa lista, toca <b>Editar acciones</b> y agrega «Llenar factura». La primera vez elige <b>Permitir siempre</b>.';
+    return;
+  }
   // La app manda la clave después de #: se guarda sólo en esta pestaña y se quita de la dirección.
   const deLaApp = (location.hash.match(/^#k=([a-f0-9]{64})$/) || [])[1];
   if (deLaApp) { sessionStorage.setItem('k', deLaApp); history.replaceState(null, '', location.pathname + location.search); }

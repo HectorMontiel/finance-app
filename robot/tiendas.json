@@ -1,0 +1,21 @@
+{
+ "mcd": {"url": "https://www.facturacionmcdonalds.com.mx/", "mapa": {"#number_store": "tienda", "#num_ticket": "ticket", "#num_caja": "caja"}, "acepta": ["#condiciones"]},
+ "oxxo": {"url": "https://www4.oxxo.com/facturacionElectronica-web/views/layout/inicio.do", "mapa": {"[id='form:folio']": "folioV", "[id='form:venta']": "idV", "[id='form:selectOneMenuRegFis_input']": "reg", "[id='form:selectOneMenuCFDI_input']": "uso"}, "orden": ["Continuar", "Generar Factura"]},
+ "walmart": {"url": "https://facturacion-clientes.walmart.com/ticket", "abre": ["Aceptar", "Obtener factura"], "mapa": {"#membershipOrRFC": "rfc", "#ticketNumber": "tc", "#transactionNumber": "tr"}},
+ "bodega": {"igual": "walmart"},
+ "sams": {"igual": "walmart"},
+ "starbucks": {"url": "https://alsea.interfactura.com/RegistroDocumento.aspx?opc=Starbucks"},
+ "burger": {"url": "https://alsea.interfactura.com/RegistroDocumento.aspx?opc=BurgerKing"},
+ "vips": {"url": "https://alsea.interfactura.com/RegistroDocumento.aspx?opc=Vips"},
+ "chilis": {"url": "https://alsea.interfactura.com/RegistroDocumento.aspx?opc=Chilis"},
+ "liverpool": {"url": "https://facturacionclientes.liverpool.com.mx/generarFactura/&uid=liverpool"},
+ "suburbia": {"igual": "liverpool"},
+ "odepot": {"url": "https://facturacion.officedepot.com.mx/#/invoices"},
+ "radioshack": {"url": "https://facturacion.radioshack.com.mx/#/invoices"},
+ "omax": {"url": "https://facturacion.officemax.com.mx/Factura_WS_48/index", "acepta": ["#privacy"], "mapa": {"#reference": "folioF"}},
+ "dominos": {"url": "https://www.facturadominos.com/", "mapa": {"#txtTicket": "orden"}},
+ "benavides": {"url": "https://e-facturate.com/benavides/", "mapa": {"#txt_ticket": "folioF"}},
+ "steren": {"url": "https://facturacion.steren.com.mx/", "mapa": {"#ctl00_ContentPlaceHolder1_txtnumsucursal": "tienda"}},
+ "waldos": {"url": "https://facturacion.waldos.com/"},
+ "sanpablo": {"url": "https://emision-sanpablo-portal-auto-prod.pegasotecnologia.mx/", "mapa": {"#noReferencia": "folio"}}
+}

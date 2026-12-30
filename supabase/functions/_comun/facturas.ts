@@ -60,3 +60,14 @@ export async function xmlDeGmail(at: string, ids: string[]): Promise<string[]> {
   return out;
 }
 export const idsXmlGmail = (at: string, dias: number) => listarIds(at, `has:attachment filename:xml newer_than:${dias}d`);
+
+/** Tiendas que el robot sabe llenar: su página no pide cuenta ni captcha. Las mismas de robot/tiendas.json. */
+export const TIENDAS_ROBOT = ["mcd", "oxxo", "walmart", "bodega", "sams", "starbucks", "burger", "vips", "chilis", "liverpool", "suburbia", "odepot", "radioshack", "omax", "dominos", "benavides", "steren", "waldos", "sanpablo"];
+/** Lo que el robot escribe en la página. Devuelve null si falta algo indispensable. */
+// deno-lint-ignore no-explicit-any
+export function datosRobot(f: any, fi: any, uso: string, reg: string): Record<string, unknown> | null {
+  const t = (x: unknown, n: number) => String(x ?? "").slice(0, n), campos: Record<string, string> = {};
+  for (const [k, v] of Object.entries(f?.datos?.campos || {}).slice(0, 20)) if (/^[a-z]{2,10}$/i.test(k) && v) campos[k] = t(v, 60);
+  if (!f?.f || !(Number(f.total) > 0) || !Object.keys(campos).length || !fi?.rfc || !fi?.nombre || !/^\d{5}$/.test(fi?.cp || "") || !fi?.correo || !(fi.reg || []).map(String).includes(reg)) return null;
+  return { campos, total: Number(f.total).toFixed(2), fecha: t(f.f, 10), hora: t(f.datos?.h, 5), rfc: t(fi.rfc, 13), nombre: t(fi.nombre, 200), cp: fi.cp, correo: t(fi.correo, 120), reg, uso };
+}

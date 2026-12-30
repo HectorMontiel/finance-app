@@ -218,6 +218,7 @@ const UUID_RE = /^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/
 
 /* ── Tiendas: dónde se factura, qué pide y hasta cuándo ─────────────────── */
 // modo: portal (con el ticket) · cuenta (pones tu RFC una vez y salen solas) · app (se pide dentro de la app en cada compra).
+// bot: el robot sabe llenar su página (las mismas de robot/tiendas.json).
 // plazo: días, 'mes' (dentro del mes) o 'mes10' (hasta el 10 del siguiente). Es la regla de la tienda, no la ley.
 const CAMPO = {
   tc: ['TC#', /\bT[C0G]\s*#?\s*[:.]?\s*(\d[\d ]{14,30}\d)/], tr: ['TR#', /\bTR\s*#?\s*[:.]?\s*(\d{3,6})\b/],
@@ -232,11 +233,11 @@ const CAMPO = {
 const ALSEA = (o) => `https://alsea.interfactura.com/RegistroDocumento.aspx?opc=${o}`;
 const TIENDAS_F = {
   oxxogas: { n: 'OXXO Gas', re: /OXXO ?GAS/, url: 'https://facturacion.oxxogas.com/', pide: ['folio', 'estacion'], plazo: 'mes', cta: 1, k: 'gasolina' },
-  oxxo: { n: 'OXXO', re: /\bOXXO\b|CADENA COMERCIAL OXXO/, url: 'https://www4.oxxo.com/facturacionElectronica-web/views/layout/inicio.do', pide: ['folioV', 'idV'], plazo: 'mes', k: 'super' },
+  oxxo: { n: 'OXXO', re: /\bOXXO\b|CADENA COMERCIAL OXXO/, bot: 1, url: 'https://www4.oxxo.com/facturacionElectronica-web/views/layout/inicio.do', pide: ['folioV', 'idV'], plazo: 'mes', k: 'super' },
   eleven: { n: '7-Eleven', re: /7 ?-? ?ELEVEN|SEVEN ELEVEN/, url: 'https://www.e7-eleven.com.mx/facturacion/KPortalExterno/', pide: ['barras'], plazo: 'mes', k: 'super' },
-  sams: { n: "Sam's Club", re: /SAM ?'?S CLUB|\bSAMS\b/, url: 'https://facturacion.walmartmexico.com.mx/', pide: ['tc', 'tr'], plazo: 30, k: 'super' },
-  bodega: { n: 'Bodega Aurrera', re: /AURRERA/, url: 'https://facturacion.walmartmexico.com.mx/', pide: ['tc', 'tr'], plazo: 30, k: 'super' },
-  walmart: { n: 'Walmart', re: /WAL ?-?MART|NUEVA WAL|WM ?EXPRESS/, url: 'https://facturacion.walmartmexico.com.mx/', pide: ['tc', 'tr'], plazo: 30, k: 'super' },
+  sams: { n: "Sam's Club", re: /SAM ?'?S CLUB|\bSAMS\b/, bot: 1, url: 'https://facturacion.walmartmexico.com.mx/', pide: ['tc', 'tr'], plazo: 30, k: 'super' },
+  bodega: { n: 'Bodega Aurrera', re: /AURRERA/, bot: 1, url: 'https://facturacion.walmartmexico.com.mx/', pide: ['tc', 'tr'], plazo: 30, k: 'super' },
+  walmart: { n: 'Walmart', re: /WAL ?-?MART|NUEVA WAL|WM ?EXPRESS/, bot: 1, url: 'https://facturacion.walmartmexico.com.mx/', pide: ['tc', 'tr'], plazo: 30, k: 'super' },
   cityclub: { n: 'City Club', re: /CITY ?CLUB/, url: 'https://www.cityclub.com.mx/facturacion-electronica.html', pide: ['ticket'], plazo: 70, cta: 1, k: 'super' },
   soriana: { n: 'Soriana', re: /SORIANA/, url: 'https://www.soriana.com/facturacion-login', pide: ['tienda', 'caja', 'ticket'], plazo: 70, cta: 1, k: 'super' },
   chedraui: { n: 'Chedraui', re: /CHEDRAUI/, url: 'https://www.masfacturaweb.com.mx/chedraui/chedraui_mfw.aspx', pide: ['ticket'], plazo: 'mes10', k: 'super' },
@@ -245,30 +246,30 @@ const TIENDAS_F = {
   costco: { n: 'Costco', re: /COSTCO/, url: 'https://www3.costco.com.mx/facturacion', pide: ['ticket'], plazo: 60, k: 'super' },
   ley: { n: 'Casa Ley', re: /CASA LEY|\bLEY EXPRESS/, url: 'https://aplicaciones.casaley.com.mx/facturacionelectronica/CapturaFacturacion.aspx', pide: ['barras'], plazo: 'mes', k: 'super' },
   smart: { n: 'Smart & Final', re: /SMART ?(&|Y|AND)? ?FINAL/, url: 'https://www.smartnfinal.com.mx/facturacion/', pide: ['barras'], plazo: 10, k: 'super' },
-  waldos: { n: "Waldo's", re: /WALDO/, url: 'https://facturacion.waldos.com/', pide: ['tienda', 'caja', 'cajero', 'ticket'], plazo: 90, k: 'super' },
+  waldos: { n: "Waldo's", re: /WALDO/, bot: 1, url: 'https://facturacion.waldos.com/', pide: ['tienda', 'caja', 'cajero', 'ticket'], plazo: 90, k: 'super' },
   fguad: { n: 'Farmacias Guadalajara', re: /FARMACIAS? GUADALAJARA|\bFRAGUA\b/, url: 'https://www.farmaciasguadalajara.com/facturacion-electronica', pide: ['folio', 'caja'], plazo: 'mes', k: 'farmacia' },
   fahorro: { n: 'Farmacias del Ahorro', re: /FARMACIAS? DEL AHORRO|FAHORRO/, url: 'https://www.fahorro.com/facturacion', pide: ['ticket', 'folio'], plazo: 'mes', k: 'farmacia' },
-  benavides: { n: 'Farmacias Benavides', re: /BENAVIDES/, url: 'https://e-facturate.com/benavides/', pide: ['folioF', 'folio'], plazo: 'mes', k: 'farmacia', nota: 'Su portal encuentra tu compra a los 2 días hábiles.' },
-  sanpablo: { n: 'Farmacia San Pablo', re: /FARMACIAS? SAN PABLO/, url: 'https://emision-sanpablo-portal-auto-prod.pegasotecnologia.mx/', pide: ['folio'], plazo: 'mes', k: 'farmacia' },
+  benavides: { n: 'Farmacias Benavides', re: /BENAVIDES/, bot: 1, url: 'https://e-facturate.com/benavides/', pide: ['folioF', 'folio'], plazo: 'mes', k: 'farmacia', nota: 'Su portal encuentra tu compra a los 2 días hábiles.' },
+  sanpablo: { n: 'Farmacia San Pablo', re: /FARMACIAS? SAN PABLO/, bot: 1, url: 'https://emision-sanpablo-portal-auto-prod.pegasotecnologia.mx/', pide: ['folio'], plazo: 'mes', k: 'farmacia' },
   similares: { n: 'Farmacias Similares', re: /SIMILARES|DR\.? ?SIMI/, url: 'https://www.farmaciasdesimilares.com/facturacion', pide: ['ticket', 'folio'], plazo: 'mes', k: 'farmacia' },
   homedepot: { n: 'The Home Depot', re: /HOME ?DEPOT/, url: 'https://facturacion.homedepot.com.mx/', pide: ['ticket'], plazo: 'mes', k: 'ferreteria' },
-  suburbia: { n: 'Suburbia', re: /SUBURBIA/, url: 'https://facturacionclientes.liverpool.com.mx/', pide: ['folioF'], plazo: 'mes', k: 'personal' },
-  liverpool: { n: 'Liverpool', re: /LIVERPOOL/, url: 'https://facturacionclientes.liverpool.com.mx/', pide: ['folioF'], plazo: 'mes', k: 'personal' },
+  suburbia: { n: 'Suburbia', re: /SUBURBIA/, bot: 1, url: 'https://facturacionclientes.liverpool.com.mx/', pide: ['folioF'], plazo: 'mes', k: 'personal' },
+  liverpool: { n: 'Liverpool', re: /LIVERPOOL/, bot: 1, url: 'https://facturacionclientes.liverpool.com.mx/', pide: ['folioF'], plazo: 'mes', k: 'personal' },
   palacio: { n: 'El Palacio de Hierro', re: /PALACIO DE HIERRO/, url: 'https://palaciodehierro.cfdinova.com.mx/PortalFacturacionPH/', pide: ['folioF', 'ticket'], plazo: 'mes', k: 'personal' },
   sanborns: { n: 'Sanborns', re: /SANBORN/, url: 'https://facturaelectronica.sanborns.com.mx/', pide: ['ticket', 'caja', 'tienda'], plazo: 7, k: 'personal' },
   sears: { n: 'Sears', re: /\bSEARS\b/, url: 'https://facturaelectronica.sears.com.mx/', pide: ['ticket', 'caja', 'tienda'], plazo: 'mes', k: 'personal' },
-  odepot: { n: 'Office Depot', re: /OFFICE ?DEPOT/, url: 'https://facturacion.officedepot.com.mx/', pide: ['folioF', 'folio'], plazo: 'mes', k: 'oficina' },
-  omax: { n: 'OfficeMax', re: /OFFICE ?MAX/, url: 'https://facturacion.officemax.com.mx/Factura_WS_48/', pide: ['folioF'], plazo: 'mes', k: 'oficina' },
-  radioshack: { n: 'RadioShack', re: /RADIO ?SHACK/, url: 'https://facturacion.radioshack.com.mx/', pide: ['folioF', 'folio'], plazo: 'mes', k: 'computo' },
-  steren: { n: 'Steren', re: /\bSTEREN\b/, url: 'https://facturacion.steren.com.mx/', pide: ['folio', 'ticket'], plazo: 'mes', k: 'computo' },
+  odepot: { n: 'Office Depot', re: /OFFICE ?DEPOT/, bot: 1, url: 'https://facturacion.officedepot.com.mx/', pide: ['folioF', 'folio'], plazo: 'mes', k: 'oficina' },
+  omax: { n: 'OfficeMax', re: /OFFICE ?MAX/, bot: 1, url: 'https://facturacion.officemax.com.mx/Factura_WS_48/', pide: ['folioF'], plazo: 'mes', k: 'oficina' },
+  radioshack: { n: 'RadioShack', re: /RADIO ?SHACK/, bot: 1, url: 'https://facturacion.radioshack.com.mx/', pide: ['folioF', 'folio'], plazo: 'mes', k: 'computo' },
+  steren: { n: 'Steren', re: /\bSTEREN\b/, bot: 1, url: 'https://facturacion.steren.com.mx/', pide: ['tienda', 'ticket'], plazo: 'mes', k: 'computo' },
   autozone: { n: 'AutoZone', re: /AUTO ?ZONE/, url: 'https://autozone.cdc.origon.cloud/facturacion', pide: ['ticket'], plazo: 'mes', k: 'auto' },
   petco: { n: 'Petco', re: /\bPETCO\b/, url: 'https://factura.petco.com.mx/', pide: ['folioF', 'ticket'], plazo: 30, k: 'personal' },
-  starbucks: { n: 'Starbucks', re: /STARBUCKS|CAFE SIRENA/, url: ALSEA('Starbucks'), pide: ['tienda', 'ticket'], plazo: 30, k: 'restaurante' },
-  burger: { n: 'Burger King', re: /BURGER ?KING/, url: ALSEA('BurgerKing'), pide: ['ticket', 'tienda'], plazo: 30, k: 'restaurante' },
-  vips: { n: 'Vips', re: /\bVIPS\b/, url: ALSEA('Vips'), pide: ['ticket'], plazo: 30, k: 'restaurante' },
-  chilis: { n: "Chili's", re: /CHILI'?S/, url: ALSEA('Chilis'), pide: ['ticket'], plazo: 30, k: 'restaurante' },
-  dominos: { n: "Domino's Pizza", re: /DOMINO'?S/, url: 'https://www.facturadominos.com/', pide: ['tienda', 'orden'], plazo: 30, k: 'restaurante' },
-  mcd: { n: "McDonald's", re: /MC ?DONALD/, url: 'https://www.facturacionmcdonalds.com.mx/', pide: ['tienda', 'caja', 'ticket'], plazo: 'mes', k: 'restaurante' },
+  starbucks: { n: 'Starbucks', re: /STARBUCKS|CAFE SIRENA/, bot: 1, url: ALSEA('Starbucks'), pide: ['tienda', 'ticket'], plazo: 30, k: 'restaurante' },
+  burger: { n: 'Burger King', re: /BURGER ?KING/, bot: 1, url: ALSEA('BurgerKing'), pide: ['ticket', 'tienda'], plazo: 30, k: 'restaurante' },
+  vips: { n: 'Vips', re: /\bVIPS\b/, bot: 1, url: ALSEA('Vips'), pide: ['ticket'], plazo: 30, k: 'restaurante' },
+  chilis: { n: "Chili's", re: /CHILI'?S/, bot: 1, url: ALSEA('Chilis'), pide: ['ticket'], plazo: 30, k: 'restaurante' },
+  dominos: { n: "Domino's Pizza", re: /DOMINO'?S/, bot: 1, url: 'https://www.facturadominos.com/', pide: ['tienda', 'orden'], plazo: 30, k: 'restaurante' },
+  mcd: { n: "McDonald's", re: /MC ?DONALD/, bot: 1, url: 'https://www.facturacionmcdonalds.com.mx/', pide: ['tienda', 'caja', 'ticket'], plazo: 'mes', k: 'restaurante' },
   subway: { n: 'Subway', re: /\bSUBWAY\b/, url: 'https://facturacion.subway.com.mx/', pide: ['ticket', 'tienda'], plazo: 'mes', k: 'restaurante' },
   toks: { n: 'Toks', re: /\bTOKS\b/, url: 'https://efactura.toks.com.mx/', pide: ['ticket', 'folio'], plazo: 'mes', k: 'restaurante' },
   cinepolis: { n: 'Cinépolis', re: /CINEPOLIS/, url: 'https://cinepolis.cdc.origon.cloud/facturacion', pide: ['folio', 'ticket'], plazo: 'mes', k: 'personal', nota: 'Escribe el total sin cargo por servicio ni donativo.' },
@@ -291,6 +292,9 @@ const TIENDAS_F = {
   megacable: { n: 'Megacable', re: /MEGACABLE/, url: '', modo: 'cuenta', k: 'telefono', pasos: ['En <b>Mi Mega</b> abre tus datos y registra tu RFC.', 'Desde el siguiente mes tu recibo sale con tus datos.'] },
   cfe: { n: 'CFE', re: /\bCFE\b|COMISION FEDERAL/, url: '', modo: 'cuenta', k: 'local', pasos: ['En la app <b>CFE Contigo</b> abre tu servicio y actualiza tus datos fiscales.', 'Tu recibo de luz es tu factura desde el siguiente periodo.'] },
 };
+/* Lo que falta para pedirla. Folio, ticket y folio para facturar son el mismo número con distinto nombre: basta uno. */
+const MISMO_NUM = ['folioF', 'folio', 'ticket', 'orden'];
+const faltaDelTicket = (id, campos) => { const c = campos || {}, uno = MISMO_NUM.some((k) => c[k]); return ((TIENDAS_F[id] || {}).pide || []).filter((k) => !c[k] && !(uno && MISMO_NUM.includes(k))); };
 const tiendaF = (id) => (id && TIENDAS_F[id]) || null;
 const tiendaDe = (texto) => { const t = mayus(texto); let mejor = '', en = Infinity; for (const [id, x] of Object.entries(TIENDAS_F)) { const m = t.match(x.re); if (m && m.index < en) { mejor = id; en = m.index; } } return mejor; };
 /* Hasta cuándo: la tienda pone su plazo; la ley deja pedirla durante todo el año de la compra. */

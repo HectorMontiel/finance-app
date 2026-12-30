@@ -740,3 +740,32 @@ revoke all on function public.atajo_bajado(text) from public, anon, authenticate
 grant execute on function public.atajo_bajado(text) to service_role;
 -- Cada 10 minutos repone los que falten (si hay suficientes, no hace nada).
 select cron.schedule('atajos-finanzas', '*/10 * * * *', replace((select command from cron.job where jobname = 'sincronizar-finanzas'), '/sincronizar', '/atajo'));
+
+-- ── v42: robot de facturas. La persona pide cada una; el robot sólo recibe la que va a hacer. ──
+create table if not exists public.facturas_robot (
+  id uuid primary key references public.facturas(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  tienda text not null check (length(tienda) <= 40), uso text not null check (uso ~ '^[A-Z]{1,2}\d\d$'), reg text not null check (reg ~ '^\d{3}$'),
+  estado text not null default 'cola' check (estado in ('cola', 'haciendo', 'lista', 'ayuda', 'revisar')), -- ayuda: no salió · revisar: pudo haber salido
+  motivo text check (length(motivo) <= 30), detalle text check (length(detalle) <= 240),
+  creado timestamptz not null default now(), tomado timestamptz, fin timestamptz
+);
+create index if not exists facturas_robot_cola on public.facturas_robot (creado) where estado in ('cola', 'haciendo');
+create index if not exists facturas_robot_usuario on public.facturas_robot (user_id);
+alter table public.facturas_robot enable row level security;
+revoke all on public.facturas_robot from anon, authenticated;
+grant select, delete on public.facturas_robot to authenticated;
+drop policy if exists "robot propio" on public.facturas_robot;
+create policy "robot propio" on public.facturas_robot for select to authenticated using (user_id = (select auth.uid()));
+drop policy if exists "robot cancelar" on public.facturas_robot;
+create policy "robot cancelar" on public.facturas_robot for delete to authenticated using (user_id = (select auth.uid()) and estado = 'cola');
+/* Entrega la siguiente. Una que se quedó a medias NO se repite: pudo haber salido y sería una factura doble. */
+create or replace function public.tomar_factura() returns table (id uuid, user_id uuid, tienda text, uso text, reg text) language plpgsql security definer set search_path = '' as $$
+begin
+  update public.facturas_robot r set estado = 'revisar', motivo = 'corte', fin = now() where r.estado = 'haciendo' and r.tomado < now() - interval '15 minutes';
+  return query update public.facturas_robot r set estado = 'haciendo', tomado = now()
+    where r.id = (select x.id from public.facturas_robot x where x.estado = 'cola' order by x.creado limit 1 for update skip locked)
+    returning r.id, r.user_id, r.tienda, r.uso, r.reg;
+end $$;
+revoke all on function public.tomar_factura() from public, anon, authenticated;
+grant execute on function public.tomar_factura() to service_role;

@@ -1,0 +1,28 @@
+# Robot de facturas de Mis Finanzas. Instalar o actualizar: robot/instalar.sh
+[Unit]
+Description=Mis Finanzas: robot de facturas
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=misfinanzas
+WorkingDirectory=/opt/misfinanzas-robot
+EnvironmentFile=/etc/misfinanzas-robot.env
+Environment=ROBOT_NAVEGADOR=chrome HOME=/var/lib/misfinanzas-robot PYTHONUNBUFFERED=1
+ExecStart=/opt/misfinanzas-robot/venv/bin/python /opt/misfinanzas-robot/robot.py
+StateDirectory=misfinanzas-robot
+Restart=always
+RestartSec=20
+MemoryMax=1500M
+CPUQuota=100%
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+# De /opt sólo ve su carpeta y el navegador
+TemporaryFileSystem=/opt:ro
+BindReadOnlyPaths=/opt/misfinanzas-robot /opt/google
+
+[Install]
+WantedBy=multi-user.target
