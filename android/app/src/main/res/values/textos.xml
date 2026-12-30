@@ -22,6 +22,22 @@
     <string name="probar">Enviar una prueba</string>
     <string name="enviada">Prueba enviada</string>
     <string name="no_valido">Ese enlace no es de esta app. Ábrela y toca «Conectar».</string>
+    <string name="facturar">Pedir la factura</string>
+    <string name="regresar">Regresar</string>
+    <string name="llenar">Volver a llenar</string>
+    <string name="llenar_aqui">Llenar aquí</string>
+    <string name="avanza">Avanza hasta donde pide tu ticket. Yo escribo tus datos.</string>
+    <string name="entra">Si pide cuenta, entra tú: tu contraseña no la veo ni la guardo. Después sigo yo.</string>
+    <string name="puse">Puse %1$s.</string>
+    <string name="falta">Falta %1$s.</string>
+    <string name="captcha">El captcha te toca a ti.</string>
+    <string name="revisa">Revisa y continúa en la página.</string>
+    <string name="otra">Esta es otra página. Toca «Llenar aquí» sólo si es de la tienda.</string>
+    <string name="toca_casilla">Primero toca la casilla donde va</string>
+    <string name="chips">¿Quedó una casilla vacía? Tócala y elige el dato:</string>
+    <string name="no_abre">La página no abrió. Revisa tu internet y toca «Volver a llenar».</string>
+    <string name="descarga">Descargando. Después súbela en Mis Finanzas.</string>
+    <string name="al_correo">Ese archivo no se puede guardar desde aquí. Pide que te llegue al correo.</string>
     <string name="dueno" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://hectormontiel.github.io\"}}]</string>
     <string name="compartir" translatable="false">{\"action\": \"https://hectormontiel.github.io/finance-app/compartir\", \"method\": \"POST\", \"enctype\": \"multipart/form-data\", \"params\": {\"title\": \"titulo\", \"text\": \"texto\"}}</string>
 </resources>

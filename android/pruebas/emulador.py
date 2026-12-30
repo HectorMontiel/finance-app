@@ -1,16 +1,23 @@
 """Prueba de punta a punta en un Android emulado: conectar, permiso, avisos, sin internet y repetidos."""
-import http.server, json, os, subprocess, sys, threading, time
+import http.server, json, os, re, subprocess, sys, threading, time, urllib.parse
 
 APK, DIR = sys.argv[1], sys.argv[2]
 PKG = "io.github.hectormontiel.misfinanzas"
 K, N = "a" * 64, "0" * 32
 os.makedirs(DIR, exist_ok=True)
-llego, estado = [], {"codigo": 200}
+llego, estado, pedidas = [], {"codigo": 200}, []
+TIENDA = """<!doctype html><meta name=viewport content="width=device-width"><h2>Tienda falsa</h2><div id=d><button onclick="paso()">Facturar mi ticket</button></div>
+<script>function paso(){document.getElementById('d').innerHTML='<form method=post action=/pedida><p>RFC<br><input name=rfc></p><p>Numero de ticket<br><input name=ticket></p><p>Total<br><input name=total></p><p>Apodo del comprador<br><input name=apodo></p><p>Correo electronico<br><input name=correo value="ya@puesto.mx"></p><button>Pedir</button></form>'}</script>"""
 
 
 class S(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(TIENDA.encode())
+
     def do_POST(self):
         c = self.rfile.read(int(self.headers["Content-Length"])).decode()
+        if self.path == "/pedida":
+            pedidas.append(dict(urllib.parse.parse_qsl(c))); self.send_response(200); self.end_headers(); self.wfile.write(b"<h2>Factura hecha</h2>"); return
         if estado["codigo"] == 200:
             llego.append({**json.loads(c), "ruta": self.path})
         self.send_response(estado["codigo"]); self.end_headers(); self.wfile.write(b"{}")
@@ -80,6 +87,25 @@ sh("svc wifi enable; svc data enable")
 ve("al regresar internet sale solo", espera(lambda: any("33.00" in x["texto"] for x in llego), 90))
 ve("cada pago llegó una vez", sum("120.00" in x["texto"] for x in llego) == 1 and sum("77.00" in x["texto"] for x in llego) == 1)
 
+# La página de la tienda dentro de la app: se llena sola, respeta lo ya escrito y sólo la abre quien tiene el pase.
+def toca(texto):
+    m = re.search(r'text="%s"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(texto), pantalla())
+    if m: a, b, c, d = map(int, m.groups()); sh(f"input tap {(a+c)//2} {(b+d)//2}"); time.sleep(1.5)
+    return bool(m)
+def abre(url, n=N):
+    D = {"campos": {"ticket": "104532", "tc": "104532001204", "tr": "02045", "barras": "10453200120451"}, "total": "250.00", "fecha": time.strftime("%Y-%m-%d"), "hora": "13:20", "rfc": "XAXX010101000", "nombre": "PERSONA DE PRUEBA", "cp": "06000", "correo": "prueba@example.com", "reg": "616", "uso": "S01", "comercio": "Prueba"}
+    q = urllib.parse.quote(json.dumps({"u": url, "D": D, "L": [["RFC", D["rfc"]], ["Apodo", "Lola"], ["Total", "250.00"]]}), safe="")
+    sh(f"am start -W -a android.intent.action.VIEW -d 'misfinanzas://facturar?n={n}&d={q}' {PKG}"); time.sleep(4)
+abre("http://10.0.2.2:8099/tienda", "1" * 32); ve("la tienda no abre sin el pase", "Tienda falsa" not in pantalla())
+abre("http://10.0.2.2:8099/tienda"); ve("abre la página de la tienda", espera(lambda: "Tienda falsa" in pantalla())); foto("7-tienda")
+toca("Facturar mi ticket"); ve("se llena sola al cambiar de pantalla", espera(lambda: "104532" in pantalla() and "Puse" in pantalla())); foto("8-llena")
+m = re.findall(r'class="android.widget.EditText"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', pantalla())
+if len(m) > 3: a, b, c, d = map(int, m[3]); sh(f"input tap {(a+c)//2} {(b+d)//2}"); time.sleep(2); foto("9-teclado"); toca("Apodo"); sh("input keyevent 111"); time.sleep(1)
+toca("Pedir"); ve("lo que se manda es lo correcto", espera(lambda: bool(pedidas)) and pedidas[0] == {"rfc": "XAXX010101000", "ticket": "104532", "total": "250.00", "apodo": "Lola", "correo": "ya@puesto.mx"}); print(pedidas)
+toca("Regresar"); ve("regresa", "Factura hecha" not in pantalla())
+# Páginas reales: sólo se abren y se llenan con datos inventados; aquí no se aprieta nada. GitHub también es un servidor, así que algunas no abrirán.
+for n, u in {"walmart": "https://facturacion-clientes.walmart.com/ticket", "ley": "https://aplicaciones.casaley.com.mx/facturacionelectronica/CapturaFacturacion.aspx", "toks": "https://efactura.toks.com.mx/facturacion", "petro7": "https://tarjetapetro-7.com.mx:8443/KPortalExterno/express"}.items():
+    abre(u); time.sleep(10); print("real", n, re.findall(r'text="((?:Puse|Avanza|La página|Si pide)[^"]*)"', pantalla())); foto("real-" + n); sh("input keyevent HOME")
 sh("cmd uimode night yes"); sh(f"am start -W -n {PKG}/app.misfinanzas.Conectar"); time.sleep(3); foto("4-listo-oscuro"); sh("cmd uimode night no")
 # Sin la bienvenida de Chrome, para ver la página de verdad a pantalla completa.
 sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line"); sh("am set-debug-app --persistent com.android.chrome"); sh("am force-stop com.android.chrome")

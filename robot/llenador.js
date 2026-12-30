@@ -1,5 +1,6 @@
 /* Llena el formulario de facturacion que este abierto con los datos del ticket y los fiscales. No envia nada ni toca captchas.
-   Lo usa el robot del servidor (robot.py).
+   Lo usan el robot del servidor (robot.py), la app de Android y el boton para computadora: docs/ y android/ llevan una copia identica (tests/robot.test.js).
+   D.respeta: no vuelve a escribir donde ya escribio ni donde la persona ya puso algo.
    D: { campos:{...}, total, fecha:'AAAA-MM-DD', hora, rfc, nombre, cp, correo, reg, uso }   mapa: { selector: dato } para las paginas conocidas. */
 function llenarFactura(D, mapa) {
   const sin = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/[_\-:.*#]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -31,7 +32,7 @@ function llenarFactura(D, mapa) {
   const cual = (t) => { if (/\br ?f ?c\b|federal de contrib/.test(t) && !/captcha|password|contrasena|emisor|no llenar/.test(t)) return 'rfc'; const r = REGLAS.find(([, re]) => re.test(t)); return r ? r[0] : null; };
   const fijar = (e, v) => {
     const p = e.tagName === 'SELECT' ? HTMLSelectElement : e.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
-    e.focus && e.focus(); Object.getOwnPropertyDescriptor(p.prototype, 'value').set.call(e, v);
+    e.focus && e.focus({ preventScroll: !!D.respeta }); Object.getOwnPropertyDescriptor(p.prototype, 'value').set.call(e, v);
     for (const t of ['input', 'keyup', 'change', 'blur']) e.dispatchEvent(new Event(t, { bubbles: true }));
   };
   const fechaPara = (e) => {
@@ -50,6 +51,8 @@ function llenarFactura(D, mapa) {
     const N = v ? O.filter((o) => sin(o.text + ' ' + o.value).split(/[^a-z0-9]+/).some((x) => x.replace(/^[e0]+/, '') === v.replace(/^[e0]+/, ''))) : []; if (N.length === 1) return N[0];
     const C = P.length ? O.filter((o) => P.every((x) => sin(o.text).includes(x))) : []; return C.length === 1 ? C[0] : null;
   };
+  const antes = document.activeElement;
+  const YA = window.__mfYa || (window.__mfYa = new WeakSet());
   const deMapa = new Map(); for (const [s, k] of Object.entries(mapa || {})) { const e = document.querySelector(s); if (e) deMapa.set(e, k); }
   for (const e of hondo('input,select,textarea', document)) {
     if (e.disabled || ['hidden', 'password', 'checkbox', 'radio', 'button', 'submit', 'image', 'file', 'reset'].includes(e.type)) continue;
@@ -59,18 +62,20 @@ function llenarFactura(D, mapa) {
     if (!k) { if (!e.value && k == null) otros.push((propio(e) + ' / ' + cerca(e)).slice(0, 120)); continue; }
     if (k === 'nombre' && !m && /apellido/.test(sin(document.body.innerText)) && [...document.querySelectorAll('input')].some((x) => x !== e && visible(x) && cual(propio(x)) === 'paterno')) k = 'nombres';
     if (D.ver) { puestos.push(k); continue; } // solo mirar: reconoce sin escribir nada
+    if (D.respeta && (YA.has(e) || (e.tagName !== 'SELECT' && e.value))) { YA.add(e); puestos.push(k); continue; }
     if (e.tagName === 'SELECT') {
       const o = ['reg', 'uso'].includes(k) ? opcion(e, k) : ['tienda', 'estacion'].includes(k) ? sucursal(e, k) : null;
-      if (o) { if (e.value !== o.value) fijar(e, o.value); puestos.push(k); } else if (['reg', 'uso', 'tienda', 'estacion'].includes(k) && !(e.value && e.selectedIndex > 0)) faltan.push(k);
+      if (o) { YA.add(e); if (e.value !== o.value) fijar(e, o.value); puestos.push(k); } else if (['reg', 'uso', 'tienda', 'estacion'].includes(k) && !(e.value && e.selectedIndex > 0)) faltan.push(k);
       continue;
     }
     let v = k === 'fecha' ? fechaPara(e) : V[k];
     if (!v && ['ticket', 'folio', 'folioF', 'orden', 'barras'].includes(k) && folios.length === 1) v = c[folios[0]]; // el ticket solo trae un numero
     if (!v) { if (!e.value && !['materno', 'hora'].includes(k)) faltan.push(k); continue; }
     v = String(v); if (e.type === 'number') v = v.replace(/[^\d.]/g, ''); if (e.maxLength > 0 && v.length > e.maxLength) { faltan.push(k); continue; }
-    if (e.value.trim() !== v) { const solo = e.readOnly; if (solo) e.readOnly = false; fijar(e, v); if (solo) e.readOnly = true; }
+    YA.add(e); if (e.value.trim() !== v) { const solo = e.readOnly; if (solo) e.readOnly = false; fijar(e, v); if (solo) e.readOnly = true; }
     puestos.push(k);
   }
+  if (D.respeta && antes && antes !== document.body && antes !== document.activeElement) antes.focus({ preventScroll: true }); // no le quita su casilla a quien esta escribiendo
   const listo = [...document.querySelectorAll('[name=g-recaptcha-response],[name=h-captcha-response],[name=cf-turnstile-response]')].some((e) => e.value);
   const captcha = !listo && [...document.querySelectorAll('iframe[src*="recaptcha"][src*="anchor"],iframe[src*="hcaptcha"],iframe[src*="challenges.cloudflare"],.g-recaptcha,[id*="aptcha" i],[name*="aptcha" i],img[src*="aptcha" i]')].some((e) => visible(e) && !/size=invisible/.test(e.src || '') && !e.closest('.grecaptcha-badge'));
   return { puestos: [...new Set(puestos)], faltan: [...new Set(faltan)], otros, captcha };
