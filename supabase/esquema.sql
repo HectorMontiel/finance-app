@@ -712,5 +712,12 @@ begin
 end $$;
 revoke all on function public.crear_enlace(boolean) from public, anon;
 grant execute on function public.crear_enlace(boolean) to authenticated;
+alter table public.atajos_listos add column if not exists bajado timestamptz;
+-- Al bajarlo otra vez, iOS lo deja apagado: desde esta hora hay que volver a encenderlo.
+create or replace function public.atajo_bajado(k text) returns void language sql security definer set search_path = '' as $$
+  update public.atajos_listos a set bajado = now() from public.enlaces e where e.clave = k and a.user_id = e.user_id;
+$$;
+revoke all on function public.atajo_bajado(text) from public, anon, authenticated;
+grant execute on function public.atajo_bajado(text) to service_role;
 -- Cada 10 minutos repone los que falten (si hay suficientes, no hace nada).
 select cron.schedule('atajos-finanzas', '*/10 * * * *', replace((select command from cron.job where jobname = 'sincronizar-finanzas'), '/sincronizar', '/atajo'));

@@ -17,7 +17,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-VERSION = 3  # súbela si cambias el atajo: se firman nuevos y la app ofrece el actual
+VERSION = 5  # súbela si cambias el atajo: se firman nuevos y la app ofrece el actual
 DESTINO = Path(__file__).resolve().parents[1] / "docs" / "atajos"
 OBJ = "\ufffc"
 ENTRADA = {"Type": "ExtensionInput"}
@@ -25,16 +25,14 @@ AVISO = {"Type": "TriggerOutput", "TriggerIdentifier": "WFNotificationTrigger"}
 PAGO = {"Type": "TriggerOutput", "TriggerIdentifier": "WFWalletTransactionTrigger"}
 # Lo estándar es Wallet: avisa igual para cualquier tarjeta de cualquier banco, también en línea. Los bancos son el respaldo
 # de lo que no pasa por Wallet (la tarjeta de plástico); el mismo pago por dos lados se une en uno. Todos van en UN
-# disparador, o sea un interruptor. iOS reconoce la app por su identificador; el nombre sólo se pone con su equipo
-# verdadero (sin él, iOS mete la app de nombre más parecido). Fuera quedan tiendas y chats.
+# disparador, o sea un interruptor. Sólo apps con su equipo comprobado (apple-app-site-association del banco): sin él,
+# si la persona no tiene la app, iOS mete otra parecida (pasó: Klar → Zenfi). Fuera quedan tiendas y chats.
 APPS = [("Wallet", "com.apple.Passbook", "0000000000"), ("BBVA México", "com.bancomer.bbva.bancomermovil", "ZDDN98SXY5"),
         ("Banamex", "com.citibanamex.iphoneprod", "H984KB2LA3"), ("Santander", "com.isban.santander.mx.supermovil", "6H5W63H9H3"),
-        ("Nu", "com.nu.iphone", ""), ("Mercado Pago", "com.mercadopago.MercadoPago", ""), ("Banorte", "com.banorte.Banorte-Movil", ""),
-        ("HSBC", "mx.com.hsbc.hsbcmexico", ""), ("Scotiabank", "com.sbi.ellavevirtual", ""), ("Banco Azteca", "mx.com.bancoazteca.bazdigitalmovil", ""),
-        ("BanCoppel", "com.bancoppel.BancoppelExpress", ""), ("Inbursa", "www.inbursa.com", ""), ("Plata", "dif.tech.bank", ""), ("Klar", "mx.klar.app", ""),
-        ("Stori", "ai.powerup.stori", ""), ("Amex", "mx.co.americanexpress.amexmx", ""), ("Hey Banco", "com.banregio.hey", ""), ("Ualá", "com.bancar.uala", ""),
-        ("Openbank", "mx.openbank.modelbank", ""), ("INVEX", "mx.com.invex.tarjetas", ""), ("Banregio", "com.banregio.iphoneappstore", ""),
-        ("Afirme", "com.afirmemovillite", ""), ("BanBajío", "mx.com.bb.BajionetMovil", ""), ("Spin", "com.pagopopmobile", "")]
+        ("Nu", "com.nu.iphone", "BHQN2ZAK75"), ("Mercado Pago", "com.mercadopago.MercadoPago", "8KBWNHXN4Z"),
+        ("Banco Azteca", "mx.com.bancoazteca.bazdigitalmovil", "5NP75FXQ73"), ("Plata", "dif.tech.bank", "6NV3U8F9SN"),
+        ("Klar", "mx.klar.app", "BXQ7H9QH2B"), ("Stori", "ai.powerup.stori", "6KF8V6Z8HJ"), ("Amex", "mx.co.americanexpress.amexmx", "X8H4MT7BV8"),
+        ("Ualá", "com.bancar.uala", "G38NNHTK29"), ("Spin by OXXO", "com.pagopopmobile", "NSJ5SX5972")]
 
 
 def ident(n):
@@ -95,6 +93,14 @@ def rama(modo, grupo, **p):
     return accion("conditional", GroupingIdentifier=grupo, WFControlFlowMode=modo, **p)
 
 
+def menu(modo, **p):
+    return accion("choosefrommenu", GroupingIdentifier=ident("menu"), WFControlFlowMode=modo, **p)
+
+
+def alerta(titulo, mensaje):
+    return accion("alert", WFAlertActionTitle=titulo, WFAlertActionMessage=mensaje, WFAlertActionCancelButtonShown=False)
+
+
 def guia(mensaje):
     """Al tocarlo a mano (sin pago ni notificación: 101 = no tiene valor) el propio atajo dice qué falta."""
     g = ident("guia")
@@ -112,22 +118,34 @@ def apple_pay(enlace=""):
 def unico(enlace=""):
     """Un solo atajo para cualquier tarjeta (iOS 27), con dos disparadores: acercar el teléfono y los avisos de cobro.
     Siempre manda lo mismo y sin decidir nada aquí: lo que no venga llega vacío y el servidor sabe qué fue."""
-    si, prueba = ident("si"), ident("prueba")
+    si, prueba, listo = ident("si"), ident("prueba"), ident("listo")
     return atajo([
         accion("gettext", UUID=ident("aviso"), WFTextActionText=texto(dato("Title", AVISO), "\n", dato("Subtitle", AVISO), "\n", dato("Body", AVISO))),
         # Los códigos de seguridad no salen del teléfono: sólo se envía si NO dice «código» (999 = no contiene)
         rama(0, si, WFCondition=999, WFConditionalActionString="ódigo", WFInput=con(salida("aviso"))),
         enviar([("monto", [dato("Amount", PAGO)]), ("comercio", [dato("Merchant", PAGO)]), ("tarjeta", [dato("Card or Pass", PAGO)]),
                 ("banco", [dato("App", AVISO)]), ("texto", [salida("aviso")]), ("entrada", [ENTRADA])]),
-        # Tocado a mano no hay pago: el servidor contesta «prueba» y el propio atajo dice qué falta (99 = contiene).
+        # Tocado a mano no hay pago. El atajo no puede ver si sus interruptores están encendidos: el servidor contesta
+        # «prueba» (falta, o no se sabe) o «listo» (ya entró una compra o la persona dijo que ya). 99 = contiene.
         accion("gettext", UUID=ident("respuesta"), WFTextActionText=texto(salida("enviar"))),
         rama(0, prueba, WFCondition=99, WFConditionalActionString="prueba", WFInput=con(salida("respuesta"))),
-        accion("alert", WFAlertActionTitle="¡Listo! Falta encenderlo", WFAlertActionCancelButtonShown=False,
-               WFAlertActionMessage="Toca OK. Luego la flecha ‹ de arriba, entra a Automatización y enciende los 2 interruptores de Mis Finanzas. Sin eso no se anota nada."),
+        menu(0, WFMenuPrompt="Faltan 2 toques. Se abre este atajo por dentro: hay 2 recuadros que dicen «Automatización desactivada». Toca cada uno y enciéndelo.",
+             WFMenuItems=["Abrir y encender", "Ya están encendidos"]),
+        menu(1, WFMenuItemTitle="Abrir y encender"),
+        # iOS no deja encenderla desde fuera; esto abre la pantalla exacta (enlace documentado por Apple).
+        accion("url", UUID=ident("abrir"), WFURLActionURL="shortcuts://open-shortcut?name=Mis%20Finanzas"),
+        accion("openurl", WFInput={"Value": salida("abrir"), "WFSerializationType": "WFTextTokenAttachment"}),
+        menu(1, WFMenuItemTitle="Ya están encendidos"),
+        enviar([("encendido", ["si"])], "enviar2"),
+        alerta("Todo listo", "Tus compras se anotan solas. No tienes que volver a tocar este atajo."),
+        menu(2),
         rama(2, prueba),
+        rama(0, listo, WFCondition=99, WFConditionalActionString="listo", WFInput=con(salida("respuesta"))),
+        alerta("Todo listo", "Tus compras se anotan solas. No tienes que volver a tocar este atajo."),
+        rama(2, listo),
         rama(2, si),
     ], TOCAR + [{"WFTriggerIdentifier": "WFNotificationTrigger", "WFTriggerUUID": ident("avisos"), "WFTriggerSerializedParameters": {
-        "SelectedApps": [{"BundleIdentifier": b, **({"Name": n, "TeamIdentifier": t} if t else {})} for n, b, t in APPS],
+        "SelectedApps": [{"BundleIdentifier": b, "Name": n, "TeamIdentifier": t} for n, b, t in APPS],
         "Conditions": {"Value": {"WFContentPredicateBoundedDate": False, "WFActionParameterFilterPrefix": 1, "WFActionParameterFilterTemplates": []},
                        "WFSerializationType": "WFContentPredicateTableTemplate"}}}], 4251333119, enlace)
 

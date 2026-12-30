@@ -3,15 +3,15 @@
 
 const VIAS = { atajo: 'Prueba', apple_pay: 'Apple Pay', wallet: 'Notificación de Wallet', santander: 'App de Santander', bbva: 'App de BBVA', banamex: 'App de Banamex', banco: 'Notificación', cartera: 'Cartera del teléfono' };
 const FUENTES = { W: 'Apple Pay', V: 'Wallet', N: 'notificación del banco', C: 'correo' };
-const RESULTADOS = { nuevo: 'pago guardado', junto: 'mismo pago, no se repitió', repetido: 'repetido, no se contó', prueba: 'prueba recibida', ignorado: 'no era un pago', rechazado: 'pago rechazado, no se contó', sin_entender: 'no se entendió' };
+const RESULTADOS = { nuevo: 'pago guardado', junto: 'mismo pago, no se repitió', repetido: 'repetido, no se contó', prueba: 'prueba recibida', encendido: 'interruptores encendidos', listo: 'todo en orden', ignorado: 'no era un pago', rechazado: 'pago rechazado, no se contó', sin_entender: 'no se entendió' };
 const fuentesDe = (m) => (m.manual || m.pt ? '' : [...String((m.extra && m.extra.fuentes) || 'C')].map((x) => FUENTES[x]).filter(Boolean).join(', '));
 
 async function cargarConexion() {
   const [e, a, p, l] = await Promise.all([
     sb.from('enlaces').select('clave,ultimo').maybeSingle(),
     sb.from('avisos').select('id,creado,via,resultado,texto').order('creado', { ascending: false }).limit(8),
-    sb.from('avisos').select('id').eq('via', 'apple_pay').neq('resultado', 'prueba').limit(1),
-    sb.from('avisos').select('id').neq('via', 'apple_pay').neq('resultado', 'prueba').limit(1),
+    sb.from('avisos').select('id').eq('via', 'apple_pay').not('resultado', 'in', '(prueba,encendido,listo)').limit(1),
+    sb.from('avisos').select('id').neq('via', 'apple_pay').not('resultado', 'in', '(prueba,encendido,listo)').limit(1),
   ]);
   if (e.error || a.error || p.error) throw new Error('No se pudo revisar la conexión.');
   E.con = { clave: e.data && e.data.clave, ultimo: e.data && e.data.ultimo, avisos: a.data || [], pago: p.data.length > 0, linea: !!(l.data && l.data.length), tocar: !!(e.data && e.data.ultimo) };
@@ -85,13 +85,20 @@ async function hojaConectar() {
 /* Cambia el contenido sin cerrar la hoja ni detener la vigilancia. */
 function abrirHojaIgual() { $('#hoja').innerHTML = `<div class="asa"></div>${hojaConectarHtml()}`; }
 
+/* Corre el atajo sin pago: el servidor contesta y aquí se ve llegar. */
+const probar = () => (esAndroid() ? '' : `<a class="btn ancho" style="margin-top:10px" href="shortcuts://run-shortcut?name=Mis%20Finanzas">${ic('i-check')}Probar</a>`);
+/* Así se ve en Atajos: la persona busca lo mismo que ve dibujado. */
+const recuadros = `<div class="recuadros" aria-hidden="true">${['Cuando se use <b>Cualquier tarjeta</b>', 'Al recibir una notificación de <b>Wallet…</b>'].map((t) => `<div><span>Automatización desactivada</span><p>${t}</p></div>`).join('')}</div>`;
 function estadoConexion() {
   const A = E.con.avisos;
   if (!A.length) return `<div class="con-estado"><i></i><span><b>Todavía no llega nada</b><small>Aquí dirá «Conectado» cuando quede listo.</small></span></div>`;
   if (telCallado()) return `<div class="con-estado"><i></i><span><b>Dejó de avisar</b><small>Último aviso ${haceCuanto(A[0].creado)}. Desde entonces hiciste ${telCallado()} compras y ninguna llegó por aquí.${esAndroid() ? '' : ' Instálalo otra vez: ya trae todo puesto.'}</small></span></div>`;
-  if (!esAndroid() && !A.some((a) => a.resultado !== 'prueba') && !E.con.pago && !E.con.linea) return `<div class="con-estado"><i></i><span><b>Instalado. Falta encenderlo</b><small>En la app Atajos entra a Automatización y enciende los 2 interruptores de Mis Finanzas. Con tu próxima compra aquí dirá «Conectado».</small></span></div>`;
+  const real = E.con.pago || E.con.linea || A.some((a) => !/^(prueba|encendido|listo)$/.test(a.resultado));
+  if (!esAndroid() && !real && /^(encendido|listo)$/.test(A[0].resultado)) return `<div class="con-estado ok"><i></i><span><b>Conectado</b><small>Tu próxima compra se anota sola y aparece aquí.</small></span></div>${probar()}`;
+  if (!esAndroid() && !real) return `<div class="tarjeta lisa falta-enc"><b>Instalado. Faltan 2 toques</b><p class="texto-2 peq">Apple pide que lo enciendas tú. Se abre esta pantalla: toca los dos <b>Automatización desactivada</b> y enciende cada uno.</p>${recuadros}
+    <a class="btn primario ancho" href="shortcuts://open-shortcut?name=Mis%20Finanzas">Abrir y encender</a><button class="btn ancho" style="margin-top:8px" data-acc="yaEncendi">Ya están encendidos</button><p class="texto-3 peq">Quedó cuando ya no digan «desactivada».</p></div>`;
   return `<div class="con-estado ok"><i></i><span><b>${A.some((a) => a.resultado !== 'prueba') ? 'Funcionando' : `Tu ${esAndroid() ? 'Android' : 'iPhone'} ya se comunica`}</b><small>Último aviso ${haceCuanto(A[0].creado)}</small></span></div>
-    <details class="con-lista"><summary>Lo último que llegó</summary>${A.map((a) => `<div><span>${esc(VIAS[a.via] || 'Aviso')}${a.texto ? `<small>${esc(a.texto)}</small>` : ''}</span><b class="${a.resultado === 'sin_entender' ? 'mal' : ''}">${esc(RESULTADOS[a.resultado] || a.resultado)}</b><small>${haceCuanto(a.creado)}</small></div>`).join('')}</details>`;
+    <details class="con-lista"><summary>Lo último que llegó</summary>${A.map((a) => `<div><span>${esc(VIAS[a.via] || 'Aviso')}${a.texto ? `<small>${esc(a.texto)}</small>` : ''}</span><b class="${a.resultado === 'sin_entender' ? 'mal' : ''}">${esc(RESULTADOS[a.resultado] || a.resultado)}</b><small>${haceCuanto(a.creado)}</small></div>`).join('')}</details>${probar()}`;
 }
 
 /* La app instalada muestra las descargas en blanco: el botón abre Safari, que sí sabe instalar. */
@@ -103,17 +110,18 @@ const instalar = (que, txt, clase = 'primario') => {
 function hojaConectarHtml() {
   if (esAndroid()) return conectarAndroidHtml();
   // Un solo atajo con dos disparadores: acercar el teléfono y los avisos de cobro. Wallet sirve para cualquier tarjeta.
-  // Una prueba sólo dice que el atajo se comunica; «Conectado» es cuando ya entró un cobro.
-  const tocar = E.con.pago;
+  // Una prueba sólo dice que el atajo se comunica; está listo cuando la persona dijo que lo encendió o ya entró un cobro.
+  const on = !!E.con.avisos[0] && /^(encendido|listo)$/.test(E.con.avisos[0].resultado), tocar = E.con.pago || on, linea = E.con.linea || on;
   const mudo = telCallado() > 0, paso = (listo, t, txt) => `<div><i>${listo && !mudo ? ic('i-check') : ''}</i><span><b>${t}</b><small>${listo ? (mudo ? 'Hay que revisarlo' : 'Conectado') : txt}</small></span></div>`;
   return `${cabHoja('Conectar tu iPhone')}
     <div class="tarjeta con-paso lisa"><div class="${tocar && !mudo ? 'ya' : ''}">${paso(tocar, 'Cuando acercas el teléfono', 'Apple Pay en tiendas, con cualquier tarjeta')}</div>
-      <div class="${E.con.linea && !mudo ? 'ya' : ''}">${paso(E.con.linea, 'Compras en línea y otros cobros', 'Los avisos de Wallet, sin importar tu banco')}</div>
-      ${instalar('', E.con.avisos.length ? 'Instalar otra vez' : 'Instalar')}</div>
-    <p class="texto-2 peq" style="margin:12px 2px 14px">Se abre Safari con los pasos. Sirve para todas las tarjetas que tengas en Wallet, también las que agregues después. No copias nada ni tienes que regresar. Los mensajes que dicen «código» se quedan en tu teléfono.</p>
+      <div class="${linea && !mudo ? 'ya' : ''}">${paso(linea, 'Compras en línea y otros cobros', 'Los avisos de Wallet, sin importar tu banco')}</div>
+      ${E.con.avisos.length ? '' : instalar('', 'Instalar')}</div>
+    ${E.con.avisos.length ? '<div style="height:12px"></div>' : `<p class="texto-2 peq" style="margin:12px 2px 14px">Se abre Safari con los pasos. Sirve para todas las tarjetas que tengas en Wallet, también las que agregues después. No copias nada ni tienes que regresar. Los mensajes que dicen «código» se quedan en tu teléfono.</p>`}
     <div id="conEstado">${E.con.avisos.length ? estadoConexion() : ''}</div>
     <details><summary class="texto-2 peq" style="cursor:pointer;padding:6px 2px">Un pago no entró</summary>
-      <ol class="pasos-md"><li>En Atajos → <b>Automatización</b>, los 2 interruptores de Mis Finanzas van encendidos.</li><li>En Ajustes → Notificaciones → <b>Wallet</b>, enciende <b>Permitir notificaciones</b>.</li><li>Agrega tu tarjeta a Wallet. Si pagas con la de plástico, enciende los avisos de la app de tu banco: también los leo.</li></ol></details>
+      <ol class="pasos-md"><li><a href="shortcuts://open-shortcut?name=Mis%20Finanzas">Abre el atajo</a>: ningún recuadro debe decir «Automatización desactivada».</li><li>En Ajustes → Notificaciones → <b>Wallet</b>, enciende <b>Permitir notificaciones</b>.</li><li>Agrega tu tarjeta a Wallet. Si pagas con la de plástico, enciende los avisos de la app de tu banco: también los leo.</li></ol></details>
+    ${E.con.avisos.length ? `<details><summary class="texto-2 peq" style="cursor:pointer;padding:6px 2px">Instalar otra vez</summary><p class="texto-2 peq">Si lo borraste o cambiaste de iPhone. Al reinstalar, iOS lo deja apagado y hay que encenderlo de nuevo.</p>${instalar('', 'Instalar otra vez', '')}</details>` : ''}
     <details><summary class="texto-2 peq" style="cursor:pointer;padding:6px 2px">Mi enlace</summary>
       <p class="texto-3 peq">Tu enlace es personal y sólo permite agregar pagos, no verlos. Si alguien más lo tuvo, crea otro y vuelve a instalar.</p>
       <button class="btn ancho" data-acc="renovarEnlace">Crear un enlace nuevo</button></details>`;
@@ -121,6 +129,13 @@ function hojaConectarHtml() {
 
 const ACC_CONECTAR = {
   copiarDato: async (d) => { try { await navigator.clipboard.writeText(d.k === 'enlace' ? enlaceTel() : 'app={not_app_name}\n{not_title}\n{notification}'); avisar('Copiado'); } catch { avisar('No se pudo copiar'); } },
+  yaEncendi: async () => {
+    try {
+      const r = await fetch(enlaceTel(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"encendido":"si"}' });
+      if (!r.ok) throw new Error();
+      await cargarConexion(); E.lineaLista = true; abrirHojaIgual(); repintar();
+    } catch { avisar('No se pudo guardar. Revisa tu internet.'); }
+  },
   conectarTel: () => { E.con = null; hojaConectar(); },
   renovarEnlace: async () => {
     if (!confirm('El enlace anterior dejará de funcionar. ¿Crear uno nuevo?')) return;

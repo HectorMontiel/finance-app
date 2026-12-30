@@ -51,6 +51,7 @@ Deno.serve(async (req) => {
     const a = await tomar(k, tipo);
     if (req.method === "POST") return json({ listo: !!a });
     if (!a) return new Response("No hay un atajo listo. Regresa a Mis Finanzas e intenta otra vez.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    await sb.rpc("atajo_bajado", { k });
     return new Response(Uint8Array.from(atob(a), (x) => x.charCodeAt(0)), { headers: {
       "Content-Type": "application/octet-stream", "Content-Disposition": `attachment; filename="${NOMBRE[tipo]}.shortcut"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
   } catch (e) {

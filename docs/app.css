@@ -953,3 +953,11 @@ label.btn { cursor: pointer; } label.btn:has(+ input:focus-visible) { outline: 3
 .con-ojo { position: relative; } .con-ojo input { padding-right: 52px; } .con-ojo button { position: absolute; right: 2px; top: 2px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; color: var(--texto-2); } .con-ojo button svg { width: 21px; height: 21px; }
 .clave-es { padding: 14px 16px; margin: 0 0 12px; border-radius: 16px; background: var(--sup-2); } .clave-es small { display: block; font-size: 13px; color: var(--texto-2); } .clave-es b { display: block; margin-top: 2px; font-size: 18px; line-height: 1.25; } .clave-es p { margin: 5px 0 0; font-size: 14.5px; line-height: 1.4; color: var(--texto-2); } .clave-es q { display: block; margin-top: 8px; font-size: 13.5px; line-height: 1.4; color: var(--texto-2); overflow-wrap: anywhere; }
 .clave-ok { display: flex; align-items: center; gap: 8px; margin: 0 2px 12px; font-size: 14.5px; color: var(--bien); } .clave-ok svg { width: 18px; height: 18px; }
+
+/* Los dos recuadros de la app Atajos, como se ven en el iPhone */
+.recuadros { display: grid; gap: 8px; margin: 12px 0; padding: 12px; border-radius: 16px; background: #0b0b0d; color: #fff; font-size: 13.5px; }
+.recuadros > div { padding: 8px; border: 1.5px dashed #55555c; border-radius: 14px; }
+.recuadros span { display: block; padding: 9px 12px; border-radius: 12px; background: #2c2c30; box-shadow: 0 0 0 2px #ffb340; font-weight: 600; }
+.recuadros p { margin: 8px 4px 2px; color: #d5d5da; } .recuadros p b { color: #5aa9ff; font-weight: 600; }
+.falta-enc > b { font-size: 16px; } .falta-enc p { margin: 6px 0 0; }
+.falta-enc a.btn.primario { background: var(--texto); color: var(--fondo); }

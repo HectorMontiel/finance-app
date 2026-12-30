@@ -25,6 +25,11 @@ Deno.serve(async (req) => {
       // MacroDroid manda texto simple: el primer renglón dice la app («app=BBVA»).
       const a = crudo.match(/^app=(.*)\n/); cuerpo = a ? { app: a[1].trim(), texto: crudo.slice(a[0].length) } : { texto: crudo };
     }
+    // Tocó «Ya están encendidos»: el atajo no puede verlo, así que se le cree y no se le vuelve a pedir.
+    if (cuerpo.encendido === "si") {
+      await sb.from("avisos").insert({ user_id: uid, via: "atajo", resultado: "encendido", mov_id: null, texto: null });
+      return json({ ok: true, resultado: "listo" });
+    }
     // El atajo usa un solo enlace: la vía se reconoce por lo que trae.
     const lleno = (k: string) => String(cuerpo[k] ?? "").trim() !== "";
     const vacio = !Object.keys(cuerpo).some(lleno);
@@ -49,6 +54,12 @@ Deno.serve(async (req) => {
       const { data } = await sb.rpc("quitar_rechazado", { uid, monto: r.m, xbanco: r.banco });
       mov_id = data || null;
     } else if (r.estado === "sin_entender") texto = crudo.slice(0, 400);
+    // Prueba a mano: ¿ya entró una compra, o ya dijo que está encendido, desde que lo bajó? Al reinstalar iOS lo apaga otra vez.
+    if (via === "atajo" && resultado === "prueba") {
+      const { data: b } = await sb.from("atajos_listos").select("bajado").eq("user_id", uid).not("bajado", "is", null).order("bajado", { ascending: false }).limit(1);
+      const { data: ya } = await sb.from("avisos").select("id").eq("user_id", uid).neq("resultado", "prueba").gt("creado", b?.[0]?.bajado || "2000-01-01").limit(1);
+      if (ya?.length) resultado = "listo";
+    }
     await sb.from("avisos").insert({ user_id: uid, via: via === "wallet_app" ? "wallet" : via, resultado, mov_id, texto });
     await sb.from("enlaces").update({ ultimo: new Date().toISOString() }).eq("user_id", uid);
     return json({ ok: true, resultado });
