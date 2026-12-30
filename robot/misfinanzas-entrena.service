@@ -1,0 +1,28 @@
+# Entrenamiento semanal: visita los portales de portales.txt sin enviar nada y guarda sus caminos. Instalar o actualizar: robot/instalar.sh
+[Unit]
+Description=Mis Finanzas: entrena al robot de facturas
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=misfinanzas
+WorkingDirectory=/opt/misfinanzas-robot
+EnvironmentFile=/etc/misfinanzas-robot.env
+Environment=ROBOT_NAVEGADOR=chrome HOME=/var/lib/misfinanzas-robot PYTHONUNBUFFERED=1
+ExecStart=/opt/misfinanzas-robot/venv/bin/python /opt/misfinanzas-robot/simular.py /opt/misfinanzas-robot/portales.txt /var/lib/misfinanzas-robot/entreno.jsonl 2 --aprende
+StateDirectory=misfinanzas-robot
+TimeoutStartSec=5h
+MemoryMax=1800M
+CPUQuota=100%
+Nice=15
+# Sólo internet: nada de la red interna del servidor (salvo el que resuelve los nombres)
+IPAddressAllow=127.0.0.53
+IPAddressDeny=127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 ::1/128 fc00::/7 fe80::/10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+# De /opt sólo ve su carpeta y el navegador
+TemporaryFileSystem=/opt:ro
+BindReadOnlyPaths=/opt/misfinanzas-robot /opt/google

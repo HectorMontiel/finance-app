@@ -150,31 +150,6 @@ def unico(enlace=""):
                        "WFSerializationType": "WFContentPredicateTableTemplate"}}}], 4251333119, enlace)
 
 
-def llenar():
-    """«Llenar factura»: se usa desde Compartir en Safari. Toma los datos que la app copió y llena la página abierta.
-    No envía el formulario ni toca el captcha: eso lo hace la persona. No lleva cuenta, direcciones ni claves."""
-    robot = DESTINO.parents[1] / "robot"
-    js = (robot / "llenador.js").read_text(encoding="utf-8")
-    mapas = {t["url"].split("/")[2]: t["mapa"] for t in json.loads((robot / "tiendas.json").read_text(encoding="utf-8")).values() if t.get("mapa")}
-    # El portapapeles llega codificado como dirección: no puede cerrar las comillas ni ejecutarse, sólo se lee como datos.
-    antes = "(function(){try{" + js + "\nvar D;try{D=JSON.parse(decodeURIComponent(\""
-    despues = ("\"));}catch(e){D=null}\nif(!D||D.mf!==1){completion('Primero toca \"Copiar y abrir\" en Mis Finanzas y vuelve a intentarlo.');return}\n"
-               "var r=llenarFactura(D," + json.dumps(mapas) + "[location.hostname]);\n"
-               "completion(r.puestos.length?('Listo: '+r.puestos.length+' datos puestos. Revisa, '+(r.captcha?'marca el captcha ':'')+'y toca el boton de la tienda. Si sale otra pantalla con datos, repite.'):'Aqui no hay nada que llenar. Avanza a la pantalla con los datos y repite.');"
-               "}catch(e){completion('Esta pagina no se dejo llenar. Usa Copiar en Mis Finanzas.')}})();")
-    assert (antes + despues).isascii(), "el atajo cuenta posiciones: el código va sin acentos"
-    w = atajo([
-        accion("getclipboard", UUID=ident("porta")),
-        accion("urlencode", UUID=ident("codificado"), WFEncodeMode="Encode", WFInput=texto(salida("porta"))),
-        accion("runjavascriptonwebpage", UUID=ident("js"), WFInput={"Value": ENTRADA, "WFSerializationType": "WFTextTokenAttachment"},
-               WFJavaScript=texto(antes, salida("codificado"), despues)),
-        accion("notification", WFNotificationActionTitle="Mis Finanzas", WFNotificationActionBody=texto(salida("js")), WFNotificationActionSound=False),
-    ], [], 4282601983)
-    w["WFWorkflowActions"].pop(0)  # sin enlace: no habla con ningún servidor
-    w.update(WFWorkflowTypes=["ActionExtension"], WFWorkflowImportQuestions=[], WFWorkflowInputContentItemClasses=["WFSafariWebPageContentItem"])
-    return w
-
-
 def firmar(w):
     d = plistlib.dumps(w, fmt=plistlib.FMT_XML)  # el binario daba 502
     assert not re.search(rb"supabase|otxg|[0-9a-f]{64}", d), "Lo que se firma no debe llevar direcciones ni claves"
@@ -199,7 +174,7 @@ if __name__ == "__main__":
     P = {n: plistlib.dumps(f("__ENLACE__"), fmt=plistlib.FMT_XML).decode() for n, f in (("nuevo", unico), ("clasico", apple_pay))}
     (DESTINO.parents[1] / "supabase/functions/_comun/plantillas_atajo.ts").write_text(
         "// Lo escribe atajo/crear.py. No editar a mano.\nexport const VERSION = %d;\nexport const PLANTILLAS: Record<string, string> = " % VERSION + json.dumps(P, ensure_ascii=False) + ";\n", encoding="utf-8")
-    for nombre, w in (("Mis Finanzas", unico()), ("Mis Finanzas clasico", apple_pay()), ("Llenar factura", llenar())):
+    for nombre, w in (("Mis Finanzas", unico()), ("Mis Finanzas clasico", apple_pay())):
         if len(sys.argv) > 1 and sys.argv[1] != nombre:  # python atajo/crear.py "Mis Finanzas"
             continue
         s = firmar(w)

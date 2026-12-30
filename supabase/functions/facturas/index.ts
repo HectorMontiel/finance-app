@@ -2,7 +2,7 @@
 // Nunca pide ni recibe la contraseña del SAT ni la e.firma.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { CORS, json } from "../_comun/finanzas.ts";
-import { comprobar, datosRobot, TIENDAS_ROBOT } from "../_comun/facturas.ts";
+import { comprobar, datosRobot, urlRobot } from "../_comun/facturas.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 /** Sólo la página del validador de QR del SAT, con sus tres datos. */
@@ -28,17 +28,17 @@ Deno.serve(async (req) => {
       if (/no se le ha emitido/i.test(t)) return json({ error: "El SAT no encontró esa cédula. Descarga una constancia nueva." }, 404);
       return json({ texto: t.slice(0, 8000) });
     }
-    // La persona pide que el robot haga ésta. Sólo una suya, de una tienda que sabe llenar, y que no esté ya en marcha.
+    // La persona pide que el robot haga ésta. Sólo una suya, con la dirección donde se factura, y que no esté ya en marcha.
     if (b.accion === "robot") {
-      const id = String(b.id || ""), uso = String(b.uso || ""), reg = String(b.reg || "");
+      const id = String(b.id || ""), uso = String(b.uso || ""), reg = String(b.reg || ""), url = urlRobot(b.url);
       if (!/^[0-9a-f-]{36}$/i.test(id) || !/^[A-Z]{1,2}\d\d$/.test(uso) || !/^\d{3}$/.test(reg)) return json({ error: "No entendí" }, 400);
       const [{ data: f }, { data: p }, { data: r }] = await Promise.all([sb.from("facturas").select("id,estado,tienda,f,total,datos").eq("id", id).eq("user_id", uid).maybeSingle(), sb.from("perfiles").select("fiscal:ajustes->fiscal").eq("user_id", uid).maybeSingle(), sb.from("facturas_robot").select("estado").eq("id", id).maybeSingle()]);
-      if (!f || f.estado !== "por" || !TIENDAS_ROBOT.includes(f.tienda || "")) return json({ error: "Esa factura no se puede pedir sola." }, 400);
+      if (!f || f.estado !== "por" || !url) return json({ error: "Esa factura no se puede pedir sola." }, 400);
       if (!datosRobot(f, p?.fiscal, uso, reg)) return json({ error: "Faltan datos del ticket o los tuyos." }, 400);
-      if (r && ["cola", "haciendo"].includes(r.estado)) return json({ ok: true });
+      if (r && ["cola", "haciendo", "mano"].includes(r.estado)) return json({ ok: true });
       if (["revisar", "lista"].includes(r?.estado || "") && b.otra !== true) return json({ error: "Esa pudo haber salido. Revisa tu correo antes de pedirla otra vez." }, 409);
       const { data: n } = await sb.rpc("contar_entrada", { kk: "rb" + uid }); if ((n || 0) > 40) return json({ error: "Son demasiadas por hoy. Sigue mañana." }, 429);
-      const { error } = await sb.from("facturas_robot").upsert({ id, user_id: uid, tienda: f.tienda, uso, reg, estado: "cola", motivo: null, detalle: null, creado: new Date().toISOString(), tomado: null, fin: null }); if (error) throw new Error(error.message);
+      const { error } = await sb.from("facturas_robot").upsert({ id, user_id: uid, tienda: f.tienda || null, url, uso, reg, estado: "cola", motivo: null, detalle: null, creado: new Date().toISOString(), tomado: null, fin: null }); if (error) throw new Error(error.message);
       return json({ ok: true });
     }
     if (b.accion === "sat") return json({ revisadas: await comprobar(sb, uid, 15) });

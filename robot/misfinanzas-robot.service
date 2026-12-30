@@ -13,9 +13,12 @@ ExecStart=/opt/misfinanzas-robot/venv/bin/python /opt/misfinanzas-robot/robot.py
 StateDirectory=misfinanzas-robot
 Restart=always
 RestartSec=20
-MemoryMax=1500M
-CPUQuota=100%
+MemoryMax=2500M
+CPUQuota=150%
 Nice=10
+# Sólo internet: nada de la red interna del servidor (salvo el que resuelve los nombres)
+IPAddressAllow=127.0.0.53
+IPAddressDeny=127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 ::1/128 fc00::/7 fe80::/10
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict

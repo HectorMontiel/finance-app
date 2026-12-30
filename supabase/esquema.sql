@@ -759,13 +759,80 @@ drop policy if exists "robot propio" on public.facturas_robot;
 create policy "robot propio" on public.facturas_robot for select to authenticated using (user_id = (select auth.uid()));
 drop policy if exists "robot cancelar" on public.facturas_robot;
 create policy "robot cancelar" on public.facturas_robot for delete to authenticated using (user_id = (select auth.uid()) and estado = 'cola');
+/* Desde la v43 sirve para cualquier tienda: basta la dirección que trae el ticket. «mano»: la página espera a la persona (captcha). */
+alter table public.facturas_robot alter column tienda drop not null;
+alter table public.facturas_robot add column if not exists url text;
+alter table public.facturas_robot drop constraint if exists facturas_robot_url_check;
+alter table public.facturas_robot add constraint facturas_robot_url_check check (length(url) <= 300 and url ~ '^https?://');
+alter table public.facturas_robot drop constraint if exists facturas_robot_estado_check;
+alter table public.facturas_robot add constraint facturas_robot_estado_check check (estado in ('cola', 'haciendo', 'mano', 'lista', 'ayuda', 'revisar'));
+drop index if exists public.facturas_robot_cola;
+create index if not exists facturas_robot_fila on public.facturas_robot (creado) where estado in ('cola', 'haciendo', 'mano');
 /* Entrega la siguiente. Una que se quedó a medias NO se repite: pudo haber salido y sería una factura doble. */
-create or replace function public.tomar_factura() returns table (id uuid, user_id uuid, tienda text, uso text, reg text) language plpgsql security definer set search_path = '' as $$
+drop function if exists public.tomar_factura();
+create function public.tomar_factura() returns table (id uuid, user_id uuid, tienda text, url text, uso text, reg text) language plpgsql security definer set search_path = '' as $$
 begin
-  update public.facturas_robot r set estado = 'revisar', motivo = 'corte', fin = now() where r.estado = 'haciendo' and r.tomado < now() - interval '15 minutes';
+  update public.facturas_robot r set estado = 'revisar', motivo = 'corte', fin = now() where r.estado in ('haciendo', 'mano') and r.tomado < now() - interval '35 minutes';
+  delete from public.robot_pantalla p where p.visto < now() - interval '10 minutes';
   return query update public.facturas_robot r set estado = 'haciendo', tomado = now()
     where r.id = (select x.id from public.facturas_robot x where x.estado = 'cola' order by x.creado limit 1 for update skip locked)
-    returning r.id, r.user_id, r.tienda, r.uso, r.reg;
+    returning r.id, r.user_id, r.tienda, r.url, r.uso, r.reg;
 end $$;
 revoke all on function public.tomar_factura() from public, anon, authenticated;
 grant execute on function public.tomar_factura() to service_role;
+
+/* La pantalla en vivo mientras la persona ayuda. Sólo ella la ve y se borra al terminar. */
+create table if not exists public.robot_pantalla (
+  id uuid primary key references public.facturas_robot(id) on delete cascade, user_id uuid not null references auth.users(id) on delete cascade,
+  n int not null default 0, img text check (length(img) <= 900000), w int not null, h int not null, toques jsonb not null default '[]', visto timestamptz not null default now()
+);
+create index if not exists robot_pantalla_usuario on public.robot_pantalla (user_id);
+alter table public.robot_pantalla enable row level security;
+revoke all on public.robot_pantalla from anon, authenticated;
+/* La app: trae la imagen sólo si cambió desde la que ya tiene. */
+create or replace function public.ver_robot(q uuid, tengo int) returns table (n int, img text, w int, h int) language sql stable security definer set search_path = '' as $$
+  select p.n, case when p.n > coalesce(tengo, 0) then p.img end, p.w, p.h from public.robot_pantalla p where p.id = q and p.user_id = auth.uid();
+$$;
+/* La app: lo que la persona tocó o escribió. */
+create or replace function public.tocar_robot(q uuid, t jsonb) returns boolean language plpgsql security definer set search_path = '' as $$
+begin
+  if jsonb_typeof(t) <> 'object' or length(t::text) > 400 or coalesce(t->>'t', '') not in ('toca', 'mueve', 'escribe', 'borra', 'sigue', 'deja') then return false; end if;
+  update public.robot_pantalla p set toques = p.toques || jsonb_build_array(t) where p.id = q and p.user_id = auth.uid() and jsonb_array_length(p.toques) < 40;
+  return found;
+end $$;
+/* El robot: deja la imagen y se lleva los toques, en un solo paso para que no se pierda ninguno. */
+create or replace function public.mirar_robot(q uuid, i text, an int, al int) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare v jsonb; u uuid;
+begin
+  select r.user_id into u from public.facturas_robot r where r.id = q and r.estado in ('haciendo', 'mano'); if u is null then return null; end if;
+  select p.toques into v from public.robot_pantalla p where p.id = q for update;
+  insert into public.robot_pantalla as p (id, user_id, n, img, w, h) values (q, u, 1, i, coalesce(an, 460), coalesce(al, 820))
+    on conflict (id) do update set n = p.n + (i is not null)::int, img = coalesce(i, p.img), w = coalesce(an, p.w), h = coalesce(al, p.h), toques = '[]', visto = now();
+  return coalesce(v, '[]');
+end $$;
+revoke all on function public.ver_robot(uuid, int), public.tocar_robot(uuid, jsonb), public.mirar_robot(uuid, text, int, int) from public, anon, authenticated;
+grant execute on function public.ver_robot(uuid, int), public.tocar_robot(uuid, jsonb) to authenticated;
+grant execute on function public.mirar_robot(uuid, text, int, int) to service_role;
+
+/* Lo que el robot aprende de cada página. Nada de personas: sólo por dónde se entra, qué casilla es cada dato y cómo le fue. */
+create table if not exists public.robot_memoria (
+  sitio text primary key check (length(sitio) <= 120), camino jsonb not null default '[]', mapa jsonb not null default '{}', orden jsonb not null default '[]',
+  bien int not null default 0, mal int not null default 0, -- mal: seguidas sin lograrlo
+  motivo text check (length(motivo) <= 30), visto timestamptz not null default now()
+);
+alter table public.robot_memoria enable row level security;
+revoke all on public.robot_memoria from anon, authenticated;
+grant select on public.robot_memoria to authenticated;
+drop policy if exists "memoria del robot" on public.robot_memoria;
+create policy "memoria del robot" on public.robot_memoria for select to authenticated using (true);
+/* Suma lo nuevo a lo que ya sabía. ok nulo: llegó bien pero el ticket no pasó, no cuenta a favor ni en contra. Si falla dos veces seguidas con lo aprendido, lo olvida y vuelve a explorar. */
+create or replace function public.aprender_robot(s text, ok boolean, mo text, ca jsonb, ma jsonb, o jsonb) returns void language sql security definer set search_path = '' as $$
+  insert into public.robot_memoria as r (sitio, camino, mapa, orden, bien, mal, motivo) values (s, coalesce(ca, '[]'), coalesce(ma, '{}'), coalesce(o, '[]'), coalesce(ok, false)::int, (not coalesce(ok, true))::int, mo)
+  on conflict (sitio) do update set
+    camino = case when ca is not null then ca when ok is false and r.mal >= 1 then '[]' else r.camino end,
+    mapa = case when ma is not null then r.mapa || ma when ok is false and r.mal >= 1 then '{}' else r.mapa end,
+    orden = case when o is not null then o when ok is false and r.mal >= 1 then '[]' else r.orden end,
+    bien = r.bien + coalesce(ok, false)::int, mal = case when ok then 0 when ok is null then r.mal else r.mal + 1 end, motivo = mo, visto = now();
+$$;
+revoke all on function public.aprender_robot(text, boolean, text, jsonb, jsonb, jsonb) from public, anon, authenticated;
+grant execute on function public.aprender_robot(text, boolean, text, jsonb, jsonb, jsonb) to service_role;

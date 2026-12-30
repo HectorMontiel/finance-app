@@ -1,0 +1,9 @@
+[Unit]
+Description=Mis Finanzas: entrenamiento semanal del robot
+
+[Timer]
+OnCalendar=Sun *-*-* 08:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
