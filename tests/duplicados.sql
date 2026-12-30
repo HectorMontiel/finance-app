@@ -24,7 +24,7 @@ begin
     ('N','12:31',30,'RETIRO','4021','{"banco":"santander"}','2026-12-24','retiro','nuevo','un retiro no es una compra');
   for r in select to_jsonb(p) from paso p order by orden loop
     k := r->>'orden';
-    n := (public.guardar_movimiento(u, jsonb_build_object('id', 't' || k, 'f', r->>'f', 'h', r->>'h', 'm', r->'m', 'tipo', r->>'tipo', 'c', r->>'c', 'tj', r->>'tj', 'clave', 'C:' || (r->>'c'), 'cat_auto', 'otros', 'fmt', case when r->>'fuente' = 'C' then 'A' else r->>'fuente' end, 'extra', r->'ex'), r->>'fuente')->>'estado' = r->>'espera')::int;
+    n := (public.guardar_movimiento(u, jsonb_build_object('id', 't' || k, 'f', r->>'f', 'h', r->>'h', 'm', r->'m', 'tipo', r->>'tipo', 'c', r->>'c', 'tj', r->>'tj', 'clave', 'C:' || (r->>'c') || '-PRUEBA', 'cat_auto', 'otros', 'fmt', case when r->>'fuente' = 'C' then 'A' else r->>'fuente' end, 'extra', r->'ex'), r->>'fuente')->>'estado' = r->>'espera')::int;
     if n <> 1 then raise exception 'FALLA paso %: % (esperaba %)', k, r->>'que', r->>'espera'; end if;
   end loop;
   -- El primero quedó con lo mejor de cada aviso y la tarjeta aprendida

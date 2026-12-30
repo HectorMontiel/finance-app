@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
       if (error) throw new Error(error.message);
       resultado = data.estado; mov_id = data.id;
       if (r.ficha && r.mov.tj) await altaTarjeta(sb, uid, r.mov.tj, r.ficha);
-      if (resultado === "nuevo" && r.mov.tipo === "compra" && !r.mov.extra?.revisar) // la IA lo ve en la pasada nocturna
+      if ((resultado === "nuevo" || data.nombre) && r.mov.tipo === "compra" && !r.mov.extra?.revisar) // la IA lo ve en la pasada nocturna
         await sb.from("diccionario").upsert({ clave: r.mov.clave, cat: r.mov.cat_auto, fuente: "regla", ejemplo: r.mov.c }, { onConflict: "clave", ignoreDuplicates: true });
     } else if (r.estado === "rechazado") {
       const { data } = await sb.rpc("quitar_rechazado", { uid, monto: r.m, xbanco: r.banco });

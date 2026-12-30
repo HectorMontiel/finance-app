@@ -176,6 +176,15 @@ alter table public.perfiles add column if not exists creditos jsonb;
 -- Línea de crédito que avisó el banco: [{"banco":"nu","num":"1234","m":15000,"f":"2026-04-01"}]
 alter table public.perfiles add column if not exists lineas jsonb not null default '[]'::jsonb;
 
+/* Qué tan útil es el nombre de un comercio: manda el que ya se sabe qué es. */
+create or replace function public.peso_nombre(c text, xclave text, cat text, fuente text) returns int
+language sql stable security definer set search_path = '' as $$
+  select case when c is null or c = 'COMERCIO SIN NOMBRE' then -1 else
+    case when coalesce((select d.cat from public.diccionario d where d.clave = xclave), cat, 'otros') <> 'otros' then 4 else 0 end
+    + case fuente when 'C' then 2 when 'N' then 0 else 1 end end;
+$$;
+revoke all on function public.peso_nombre(text, text, text, text) from public, anon, authenticated;
+
 /* Guarda un movimiento o lo une con el mismo pago que ya llegó por otra vía.
    Vías (extra.fuentes): W Apple Pay al pagar, V notificación de Wallet, N notificación del banco, C correo.
    Cada vía avisa una vez por pago: dos avisos de la MISMA vía son dos pagos; de vías distintas, con el
@@ -191,7 +200,7 @@ declare
   xbanco text := coalesce(ex->>'banco', case when fuente = 'C' then 'santander' end);
   xf date := (x->>'f')::date;
   xh text := nullif(x->>'h', '');
-  resuelta text; supuesta text; nex jsonb; ntj text;
+  resuelta text; supuesta text; nex jsonb; ntj text; gana boolean; otro text;
 begin
   perform pg_advisory_xact_lock(hashtextextended(uid::text, 13));
   if fuente = 'C' and exists (select 1 from public.movimientos where user_id = uid and (id = x->>'id' or extra->>'correo' = x->>'id')) then
@@ -258,20 +267,30 @@ begin
 
   -- Es el mismo pago. Manda el dato más completo: correo > notificación del banco > Wallet.
   nex := coalesce(q.extra, '{}'::jsonb);
+  -- Un mismo pago trae nombres distintos («OPERADORAENTRE» el banco, «NOVIBET» Wallet): gana el que dice qué
+  -- compraste, o sea el que ya tiene categoría; si empatan, correo > Wallet > notificación. El otro se guarda.
+  gana := public.peso_nombre(x->>'c', x->>'clave', x->>'cat_auto', fuente)
+        > public.peso_nombre(q.c, q.clave, q.cat_auto, case when position('C' in coalesce(q.extra->>'fuentes', 'C')) > 0 then 'C' when q.fmt in ('W', 'V') then 'V' else 'N' end);
+  if q.clave <> x->>'clave' then
+    otro := case when gana then q.c else x->>'c' end;
+    if otro <> 'COMERCIO SIN NOMBRE' and (gana or not nex ? 'otro') then nex := nex || jsonb_build_object('otro', otro); end if;
+  end if;
   if xtj ~ '^\d{3,4}$' and (q.tj is null or q.tj !~ '^\d{4}$' or nex ? 'sup') then ntj := xtj; nex := nex - 'sup';
   else ntj := coalesce(q.tj, xtj, supuesta, left(cartera, 24)); end if;
   if fuente = 'C' then
     nex := (nex - 'revisar' - 'montos' - 'texto') || (case when nex ? 'revisar' then ex else ex - 'revisar' - 'montos' - 'texto' end) || jsonb_build_object('correo', x->>'id');
-    update public.movimientos set f = xf, h = coalesce(xh, q.h), c = x->>'c', clave = x->>'clave', cat_auto = x->>'cat_auto', fmt = x->>'fmt' where user_id = uid and id = q.id;
+    update public.movimientos set f = xf, h = coalesce(xh, q.h), fmt = x->>'fmt' where user_id = uid and id = q.id;
   else
     if nex ? 'revisar' and not ex ? 'revisar' then
       nex := nex - 'revisar' - 'montos' - 'texto';
-      if q.c = 'COMERCIO SIN NOMBRE' then update public.movimientos set c = x->>'c', clave = x->>'clave', cat_auto = x->>'cat_auto' where user_id = uid and id = q.id; end if;
     end if;
     nex := (ex - 'revisar' - 'montos' - 'texto') || nex || jsonb_build_object('t' || fuente, extract(epoch from now())::bigint::text);
   end if;
   nex := nex || jsonb_build_object('fuentes', coalesce(q.extra->>'fuentes', 'C') || fuente);
   update public.movimientos set tj = ntj, extra = nex where user_id = uid and id = q.id;
+  if gana then
+    update public.movimientos set c = x->>'c', clave = x->>'clave', cat_auto = x->>'cat_auto', fmt = x->>'fmt' where user_id = uid and id = q.id;
+  end if;
 
   -- Ya se sabe qué tarjeta es ese nombre de Wallet: se corrigen los pagos anteriores.
   cartera := nex->>'cartera';
@@ -279,7 +298,7 @@ begin
      (select count(distinct m.tj) from public.movimientos m where m.user_id = uid and m.extra->>'cartera' = cartera and m.tj ~ '^\d{3,4}$' and not m.extra ? 'sup') = 1 then
     update public.movimientos set tj = ntj, extra = extra - 'sup' where user_id = uid and extra->>'cartera' = cartera and (tj !~ '^\d{3,4}$' or extra ? 'sup');
   end if;
-  return jsonb_build_object('estado', 'junto', 'id', q.id);
+  return jsonb_build_object('estado', 'junto', 'id', q.id, 'nombre', gana);
 end $$;
 
 /* El banco avisó que un pago NO pasó: se quita el que sólo había dicho Apple Pay. */
