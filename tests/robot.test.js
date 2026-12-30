@@ -22,3 +22,10 @@ test('lo que falta del ticket: el folio cuenta con cualquiera de sus nombres', (
 test('el llenador no envía ni toca casillas, y va sin acentos', () => {
   const j = lee('robot/llenador.js'); assert.ok(/^[\x00-\x7f]*$/.test(j)); assert.ok(!/\.submit\(|\.click\(|fetch\(|XMLHttp|sendBeacon/.test(j));
 });
+test('la app, Android y el robot usan el mismo llenador', () => {
+  const a = lee('robot/llenador.js').replace(/\r/g, ''); for (const f of ['docs/llenador.js', 'android/app/src/main/assets/llenador.js']) assert.equal(lee(f).replace(/\r/g, ''), a, f);
+});
+test('el botón de la barra es código válido y trae el llenador completo', () => {
+  const C = vm.createContext({ encodeURIComponent }); vm.runInContext(lee('docs/robot.js').match(/const botonBarra = [\s\S]*?\)\(\)`\)\}`;/)[0].replace('const', 'var'), C);
+  const b = C.botonBarra(lee('docs/llenador.js')); assert.ok(b.startsWith('javascript:')); const j = decodeURIComponent(b.slice(11)); new vm.Script(j); assert.ok(j.includes('function llenarFactura') && !/\.submit\(|\.click\(|fetch\(/.test(j));
+});

@@ -80,7 +80,7 @@ aviso("a4", "Compra aprobada", "Compra de $77.00 en CINE con tu tarjeta terminac
 time.sleep(4); estado["codigo"] = 200
 sh(f"cmd jobscheduler run -f {PKG} 1")
 ve("si el servidor falla, lo guarda y lo manda después", espera(lambda: any("77.00" in x["texto"] for x in llego)))
-sh("svc wifi disable; svc data disable"); time.sleep(3)
+time.sleep(3); sh("svc wifi disable; svc data disable"); time.sleep(3)
 aviso("a5", "Compra aprobada", "Compra de $33.00 en CAFE con tu tarjeta terminacion 1234")
 time.sleep(3); ve("sin internet espera", not any("33.00" in x["texto"] for x in llego))
 sh("svc wifi enable; svc data enable")

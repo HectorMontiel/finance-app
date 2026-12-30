@@ -1,8 +1,7 @@
 https://facturacion.oxxogas.com/
 https://www4.oxxo.com/facturacionElectronica-web/views/layout/inicio.do
 https://www.e7-eleven.com.mx/facturacion/KPortalExterno/
-https://facturacion.walmartmexico.com.mx/
-https://www.cityclub.com.mx/facturacion-electronica.html
+https://facturacion-clientes.walmart.com/ticket
 https://www.soriana.com/facturacion-login
 https://www.masfacturaweb.com.mx/chedraui/chedraui_mfw.aspx
 https://www.lacomer.com.mx/emision-cfdiwebangular/#/lacomer
@@ -11,7 +10,6 @@ https://www3.costco.com.mx/facturacion
 https://aplicaciones.casaley.com.mx/facturacionelectronica/CapturaFacturacion.aspx
 https://www.smartnfinal.com.mx/facturacion/
 https://facturacion.waldos.com/
-https://www.farmaciasguadalajara.com/facturacion-electronica
 https://fahorro.masfacturaweb.com.mx/creafactura
 https://e-facturate.com/benavides/
 https://emision-sanpablo-portal-auto-prod.pegasotecnologia.mx/
@@ -32,11 +30,9 @@ https://www.facturacionmcdonalds.com.mx/
 https://clientes.facturassubway.mx/
 https://efactura.toks.com.mx/
 https://cinepolis.cdc.origon.cloud/facturacion
-https://tarjetapetro-7.com.mx:8443/KPortalExterno/
 https://gasolineriabp.com.mx/facturagasbpme/
 https://g500network.com/facturacion-en-linea/
 https://facturacioncapufe.com.mx/Capufe/
-https://apps.pase.com.mx/fc/
 https://factura.grupoado.com.mx/FETFS/
 https://factura.volaris.com/
 https://facturacion.vivaaerobus.com/
@@ -193,7 +189,6 @@ https://factura.laeuropea.com.mx/cfdi/facturador
 https://factura.petco.com.mx
 https://factura.repsol.com.mx/facturacionrepsol/Default.aspx
 https://factura.volaris.com
-https://facturacion-clientes.walmart.com
 https://facturacion.alsuper.com
 https://facturacion.appskurigage.com
 https://facturacion.aqsa.mx/express
@@ -238,7 +233,6 @@ https://facturacion.steren.com.mx
 https://facturacion.supermercadossmart.com
 https://facturacion.usfuel.com.mx
 https://facturacion.waldos.com
-https://facturacion.walmartmexico.com.mx
 https://facturacioncapufe.com.mx
 https://facturacionclientes.liverpool.com.mx
 https://facturacionelectronica.dhl.com/cfd_dhl

@@ -154,13 +154,14 @@ public class Facturar extends Activity {
         if (solo && otra()) { boton.setText(R.string.llenar_aqui); decir(getString(R.string.otra)); return; }
         boton.setText(R.string.llenar);
         try { datos.put("respeta", solo); } catch (JSONException e) { return; }
-        web.evaluateJavascript("(function(){" + llenador + ";try{var r=llenarFactura(" + datos + ",{});r.clave=[].some.call(document.querySelectorAll('input[type=password]'),function(e){return e.getBoundingClientRect().width>0});return r}catch(e){return null}})()", r -> {
+        web.evaluateJavascript("(function(){" + llenador + ";try{var r=llenarFactura(" + datos + ",{});r.clave=[].some.call(document.querySelectorAll('input[type=password]'),function(e){return e.getBoundingClientRect().width>0});r.cerrada=!r.puestos.length&&/you have been blocked|access denied|acceso denegado|error 1020/i.test(document.title+' '+document.body.innerText.slice(0,600));return r}catch(e){return null}})()", r -> {
             if (web == null) return;
             try { contar(new JSONObject(r)); } catch (JSONException e) { /* la página iba cambiando */ }
         });
     }
     private void contar(JSONObject r) {
         String si = nombres(r.optJSONArray("puestos")), no = nombres(r.optJSONArray("faltan"));
+        if (r.optBoolean("cerrada")) { decir(getString(R.string.cerrada)); fallo = true; return; }
         boolean clave = r.optBoolean("clave"), cap = r.optBoolean("captcha");
         if (si.isEmpty() && no.isEmpty() || clave && !si.contains(",")) { decir(getString(clave ? R.string.entra : R.string.avanza)); return; }
         List<String> t = new ArrayList<>();

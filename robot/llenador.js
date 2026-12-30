@@ -76,6 +76,7 @@ function llenarFactura(D, mapa) {
     puestos.push(k);
   }
   if (D.respeta && antes && antes !== document.body && antes !== document.activeElement) antes.focus({ preventScroll: true }); // no le quita su casilla a quien esta escribiendo
+  else if (D.respeta && antes === document.body && document.activeElement !== antes) document.activeElement.blur(); // y no abre el teclado
   const listo = [...document.querySelectorAll('[name=g-recaptcha-response],[name=h-captcha-response],[name=cf-turnstile-response]')].some((e) => e.value);
   const captcha = !listo && [...document.querySelectorAll('iframe[src*="recaptcha"][src*="anchor"],iframe[src*="hcaptcha"],iframe[src*="challenges.cloudflare"],.g-recaptcha,[id*="aptcha" i],[name*="aptcha" i],img[src*="aptcha" i]')].some((e) => visible(e) && !/size=invisible/.test(e.src || '') && !e.closest('.grecaptcha-badge'));
   return { puestos: [...new Set(puestos)], faltan: [...new Set(faltan)], otros, captcha };

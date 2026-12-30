@@ -5,9 +5,9 @@
 const robots = () => E.robot || (E.robot = {});
 const enMarcha = (r) => !!r && ['cola', 'haciendo', 'mano'].includes(r.estado);
 const POR_QUE = {
-  captcha: ['Pide comprobar que eres una persona', 'Ese paso te toca a ti. Pídela otra vez con la app abierta: te enseño la pantalla y sigo yo.'], bloqueo: ['Su página no deja entrar al robot', 'Esta tienda sólo acepta que entres tú. Copia tus datos y pégalos en su página.'],
+  captcha: ['Pide comprobar que eres una persona', 'Ese paso te toca a ti. Pídela otra vez con la app abierta: te enseño la pantalla y sigo yo.'], bloqueo: ['Su página no deja entrar al robot', 'Esta tienda sólo acepta que entres tú.'],
   rechazo: ['La página no la aceptó', ''], yafacturada: ['Ese ticket ya estaba facturado', 'Busca la factura en tu correo o pídele a la tienda que te la reenvíe.'],
-  falta: ['Falta un dato', 'Revisa los datos de tu ticket y los tuyos.'], cuenta: ['Pide tener cuenta en su página', 'Tu contraseña no se la doy a nadie, ni al robot. Entra tú y copia los datos.'],
+  falta: ['Falta un dato', 'Revisa los datos de tu ticket y los tuyos.'], cuenta: ['Pide tener cuenta en su página', 'Entra tú: tu contraseña no la pido ni la guardo.'],
   direccion: ['Esa dirección no abre', 'Revísala en tu ticket y corrígela.'], caida: ['Su página no abrió', 'Puede estar caída. Intenta más tarde.'],
   atorado: ['No pude pasar de una pantalla', 'No se hizo ninguna factura. Intenta con la app abierta para ayudarme en ese paso.'], cambio: ['Su página cambió', 'No encontré dónde escribir. No se hizo ninguna factura.'], fallo: ['Se interrumpió', 'No se hizo ninguna factura.'],
 };
@@ -75,15 +75,39 @@ function verRobot(f) {
     }
   })();
 }
+/* ── En tu propio aparato: abres la página de la tienda y tus datos se escriben solos. Para las que no dejan entrar al robot. ── */
+const APK_LLENA = 2, enCompu = () => !esAndroid() && !esIOS() && !(navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
+const cargaLlenar = (f, u, v, L) => { const F = fiscalMio(); return { u: u.href, D: { campos: f.datos.campos || {}, total: f.total ? f.total.toFixed(2) : '', fecha: f.f || '', hora: f.datos.h || '', rfc: F.rfc, nombre: F.nombre, cp: F.cp, correo: F.correo, reg: String(v.reg), uso: v.uso, comercio: f.comercio || '' }, L: L.map((x) => [x[0], String(x[2] || x[1])]) }; };
+/* El botón de la barra de favoritos: lee lo que la app copió y lo escribe en la página abierta. No envía nada. */
+const botonBarra = (js) => `javascript:${encodeURIComponent(`(async()=>{${js}
+let t='';try{t=await navigator.clipboard.readText()}catch(e){}
+if(t.slice(0,3)!=='MF1')t=prompt('Pega aqui tus datos (Ctrl+V) y acepta')||'';
+if(t.slice(0,3)!=='MF1')return alert('Primero toca "Copiar y abrir" en Mis Finanzas.');
+const r=llenarFactura(JSON.parse(t.slice(3)),{});
+alert(r.puestos.length?'Listo: escribi '+r.puestos.length+' datos. Revisa y continua.'+(r.captcha?' El captcha te toca a ti.':''):'Aqui no hay casillas que llenar. Avanza y toca otra vez.')})()`)}`;
+async function ponerBoton() { const a = $('#llBoton'); if (!a) return; try { if (!E.llenador) { const r = await fetch('llenador.js?v=44'); if (!r.ok) throw 0; E.llenador = await r.text(); } a.href = botonBarra(E.llenador); } catch { a.replaceWith('No se pudo preparar. Abre esto otra vez.'); } }
+function cuerpoAparato(f, u, v, L, n, copiar) {
+  const quien = n ? `la página de ${esc(n)}` : 'su página', mano = `<details class="como-ec"><summary>Copiar los datos yo</summary>${copiar}</details>`;
+  if (E.facFuera === f.id) return `<div class="fa-espera">${ic('i-lista')}<b>¿Ya la pediste?</b><span>Si la página dijo que salió, márcala.</span></div><button class="btn primario ancho" data-acc="facPedida">${ic('i-check')}Sí, ya la pedí</button><button class="btn ancho" style="margin-top:8px" data-acc="llOtra">Todavía no</button>`;
+  if (!u || u.protocol !== 'https:') return copiar;
+  if (esAndroid()) {
+    const A = apkDatos();
+    if (A && A.v >= APK_LLENA) return `<a class="btn primario ancho" data-acc="llAbre" href="intent://facturar?n=${A.n}&d=${encodeURIComponent(JSON.stringify(cargaLlenar(f, u, v, L))).replace(/'/g, '%27')}#Intent;scheme=misfinanzas;package=${PAQUETE};end">${ic('i-chispa')}Abrir y llenar</a><p class="texto-2 peq" style="margin:8px 2px 0">Abro ${quien} aquí y escribo tus datos. Tú revisas y tocas el botón final.</p>${mano}`;
+    return `<a class="btn primario ancho" href="${APK_URL}" download>${ic('i-descargar')}${A ? 'Actualizar la app' : 'Descargar la app'}</a><p class="texto-2 peq" style="margin:8px 2px 0">Con ${A ? 'la versión nueva' : 'la app para Android'} abro ${quien} y escribo tus datos por ti.</p>${mano}`;
+  }
+  if (enCompu()) { setTimeout(ponerBoton); return `<button class="btn primario ancho" data-acc="llCopia">${ic('i-enviar')}Copiar y abrir</button><p class="texto-2 peq" style="margin:8px 2px 0">Se abre ${quien}. Ahí toca <b>Llenar factura</b> en tu barra de favoritos.</p><details class="como-ec"${leer('mf_barra') ? '' : ' open'}><summary>Poner el botón (una sola vez)</summary><p class="texto-2 peq">Arrastra esto a tu barra de favoritos. Si no la ves, aprieta <b>Ctrl + Mayús + B</b>.</p><a class="btn ancho" id="llBoton" draggable="true">Llenar factura</a></details>${mano}`; }
+  return copiar;
+}
 /* Lo que se ve al pedir una factura con página propia. */
-function cuerpoPortal(f, t, u, v, copiar) {
-  const r = robots()[f.id], falta = faltaDelTicket(f.tienda, f.datos.campos), n = (t && t.n) || (u ? u.hostname.replace(/^www\d?\./, '') : ''), yo = copiar;
+function cuerpoPortal(f, t, u, v, copiar, L) {
+  const r = robots()[f.id], falta = faltaDelTicket(f.tienda, f.datos.campos), n = (t && t.n) || (u ? u.hostname.replace(/^www\d?\./, '') : ''), facil = t && t.facil ? `<div class="fa-prob" style="margin-top:12px"><b>${esc(t.facil[0])}</b><span>${esc(t.facil[1])}</span></div><a class="btn ancho" style="margin-top:8px" href="${esc(t.facil[2])}" target="_blank" rel="noopener">${ic('i-enviar')}Abrir WhatsApp</a>` : '', yo = cuerpoAparato(f, u, v, L, n, copiar) + facil;
   if (r && r.estado === 'mano') { setTimeout(() => verRobot(f)); return cuerpoMano(f, r); }
   if (enMarcha(r)) return `<div class="fa-espera" data-robot="${esc(f.id)}"><span class="gira" style="display:inline-block">${ic('i-actualizar')}</span><b>${r.estado === 'cola' ? 'En la fila' : `Llenando la página de ${esc(n)}`}</b><span>Tarda uno o dos minutos. Puedes cerrar la app: te aviso si tienes los avisos encendidos.</span></div>${r.estado === 'cola' ? '<button class="btn ancho" data-acc="facRobotNo">Cancelar</button>' : ''}`;
+  if (E.facFuera === f.id) return yo;
   if (r && ['revisar', 'lista'].includes(r.estado)) return `<div class="fa-prob mal"><b>Puede que ya haya salido</b><span>Pedí la factura, pero la página no confirmó. Revisa tu correo antes de pedirla otra vez, para no tener dos.</span></div>${subirArch('faLlegoB', 'btn primario ancho', `${ic('i-mas')}Ya me llegó: subirla`)}<button class="btn ancho" style="margin-top:8px" data-acc="facRobotOtra">No llegó, pedirla otra vez</button>`;
   const q = r && r.estado === 'ayuda' ? POR_QUE[r.motivo] || POR_QUE.atorado : null, aviso = q ? `<div class="fa-prob mal" style="margin-bottom:12px"><b>${esc(q[0])}</b><span>${esc(r.motivo === 'rechazo' && r.detalle ? `Dice: «${r.detalle}». Compara los datos con tu ticket.` : q[1])}</span></div>` : '';
   if (r && r.estado === 'ayuda' && ['bloqueo', 'cuenta', 'yafacturada'].includes(r.motivo)) return `${aviso}${yo}`;
-  const no = !r && noSePuede(f); if (no) return `<div class="fa-prob mal" style="margin-bottom:12px"><b>${esc(POR_QUE[no][0])}</b><span>${esc(POR_QUE[no][1])}</span></div>${yo}<button class="enlace" style="display:block;margin:12px auto 0" data-acc="facRobot">Intentar por mí de todos modos</button>`;
+  const no = !r && noSePuede(f); if (no) return `${enCompu() || esAndroid() ? '' : `<div class="fa-prob mal" style="margin-bottom:12px"><b>${esc(POR_QUE[no][0])}</b><span>${esc(POR_QUE[no][1])}</span></div>`}${yo}<button class="enlace" style="display:block;margin:12px auto 0" data-acc="facRobot">Intentar por mí de todos modos</button>`;
   const nada = !Object.values(f.datos.campos || {}).some(Boolean); if (nada) falta.push('ticket');
   if (falta.length || !fiscalMio().correo || !f.total || !f.f) return `${aviso}<div class="fa-espera">${ic('i-lista')}<b>Falta ${esc(falta.length ? falta.map((k) => CAMPO[k][0].replace(/^(?!TC|TR|ID|Web)./, (x) => x.toLowerCase())).join(' y ') : !f.total ? 'el total' : !f.f ? 'la fecha' : 'tu correo')}</b><span>Con eso la pido por ti.</span></div><button class="btn primario ancho" data-acc="${falta.length || !f.total || !f.f ? 'facEditar' : 'facDatos'}">Ponerlo</button><details class="como-ec"><summary>Prefiero hacerlo yo</summary>${yo}</details>`;
   return `${aviso}<button class="btn primario ancho" data-acc="facRobot">${ic('i-chispa')}${q ? 'Intentar otra vez' : 'Pedirla por mí'}</button><p class="texto-2 peq" style="margin:8px 2px 0">Escribo tus datos fiscales y los del ticket en la página de ${esc(n)}, acepto sus condiciones y pido la factura a tu nombre. Si pide un captcha, te enseño la pantalla aquí.${u && u.protocol === 'http:' ? ' <b>Ojo:</b> esa página no protege lo que se le escribe.' : ''}</p><details class="como-ec"><summary>Prefiero hacerlo yo</summary>${yo}</details>`;
@@ -99,5 +123,8 @@ const ACC_ROBOT = {
   rbEscribe: async () => { const i = $('#rbTxt'), v = i.value; if (!v) return; if (await tocarRobot(E.facTmp.id, { t: 'escribe', v })) i.value = ''; else avisar('No se pudo. Intenta otra vez.'); },
   rbBorra: () => { tocarRobot(E.facTmp.id, { t: 'borra' }); },
   rbSigue: async (d, b) => { b.disabled = true; if (await tocarRobot(E.facTmp.id, { t: 'sigue' })) { robots()[E.facTmp.id].estado = 'haciendo'; hojaPedir(E.facTmp); } else { b.disabled = false; avisar('No se pudo. Intenta otra vez.'); } },
+  llAbre: (d, b) => { const f = E.facTmp; location.href = b.href; setTimeout(() => { E.facFuera = f.id; if (E.facTmp === f && !$('#hoja').hidden) hojaPedir(f); }, 1500); }, // al regresar pregunta si ya salió
+  llOtra: () => { E.facFuera = null; hojaPedir(E.facTmp); },
+  llCopia: async () => { const f = E.facTmp, t = tiendaF(f.tienda), v = veredicto(f), u = enlaceSeguro((t && t.url) || f.datos.url); if (!await copiarTxt(`MF1${JSON.stringify(cargaLlenar(f, u, v, listaCopiar(f, v)).D)}`)) return; guardar('mf_barra', '1'); window.open(u.href, '_blank', 'noopener'); E.facFuera = f.id; hojaPedir(f); },
   rbDeja: async () => { await tocarRobot(E.facTmp.id, { t: 'deja' }); cerrarHoja(); },
 };

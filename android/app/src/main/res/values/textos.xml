@@ -36,6 +36,7 @@
     <string name="toca_casilla">Primero toca la casilla donde va</string>
     <string name="chips">¿Quedó una casilla vacía? Tócala y elige el dato:</string>
     <string name="no_abre">La página no abrió. Revisa tu internet y toca «Volver a llenar».</string>
+    <string name="cerrada">La tienda no aceptó esta conexión. Cambia de wifi a datos, o al revés, y toca «Volver a llenar».</string>
     <string name="descarga">Descargando. Después súbela en Mis Finanzas.</string>
     <string name="al_correo">Ese archivo no se puede guardar desde aquí. Pide que te llegue al correo.</string>
     <string name="dueno" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://hectormontiel.github.io\"}}]</string>

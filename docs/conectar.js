@@ -19,7 +19,7 @@ async function cargarConexion() {
   if (E.con.ultimo && !E.telListo) { E.telListo = true; E.telUltimo = E.con.ultimo; repintar(); } // quita el aviso de Inicio
 }
 /* ── Android ────────────────────────────────────────────────────────────── */
-const PAQUETE = 'io.github.hectormontiel.misfinanzas', APK_ACTUAL = 1, APK_URL = 'android/MisFinanzas.apk';
+const PAQUETE = 'io.github.hectormontiel.misfinanzas', APK_ACTUAL = 2, APK_URL = 'android/MisFinanzas.apk';
 /* La app de Android abre esta página con su versión y su pase después de «#»: eso no viaja a ningún servidor. */
 function leerApk() {
   const q = new URLSearchParams(location.hash.slice(1));
