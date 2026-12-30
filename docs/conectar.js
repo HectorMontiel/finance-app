@@ -88,7 +88,7 @@ function abrirHojaIgual() { $('#hoja').innerHTML = `<div class="asa"></div>${hoj
 function estadoConexion() {
   const A = E.con.avisos;
   if (!A.length) return `<div class="con-estado"><i></i><span><b>Todavía no llega nada</b><small>Aquí dirá «Conectado» cuando quede listo.</small></span></div>`;
-  if (telCallado()) return `<div class="con-estado"><i></i><span><b>Dejó de avisar</b><small>Último aviso ${haceCuanto(A[0].creado)}. Desde entonces hiciste ${telCallado()} compras y ninguna llegó por aquí.</small></span></div>${esAndroid() ? '' : '<button class="btn primario ancho" data-acc="repararAtajo" style="margin:4px 0 14px">Repararlo</button>'}`;
+  if (telCallado()) return `<div class="con-estado"><i></i><span><b>Dejó de avisar</b><small>Último aviso ${haceCuanto(A[0].creado)}. Desde entonces hiciste ${telCallado()} compras y ninguna llegó por aquí.${esAndroid() ? '' : ' Instálalo otra vez: ya trae todo puesto.'}</small></span></div>`;
   return `<div class="con-estado ok"><i></i><span><b>${A.some((a) => a.resultado !== 'prueba') ? 'Funcionando' : `Tu ${esAndroid() ? 'Android' : 'iPhone'} ya se comunica`}</b><small>Último aviso ${haceCuanto(A[0].creado)}</small></span></div>
     <details class="con-lista"><summary>Lo último que llegó</summary>${A.map((a) => `<div><span>${esc(VIAS[a.via] || 'Aviso')}${a.texto ? `<small>${esc(a.texto)}</small>` : ''}</span><b class="${a.resultado === 'sin_entender' ? 'mal' : ''}">${esc(RESULTADOS[a.resultado] || a.resultado)}</b><small>${haceCuanto(a.creado)}</small></div>`).join('')}</details>`;
 }
@@ -96,48 +96,28 @@ function estadoConexion() {
 /* La app instalada muestra las descargas en blanco: el botón abre Safari, que sí sabe instalar. */
 const instalar = (que, txt, clase = 'primario') => {
   const u = new URL(`instalar.html${que}#k=${E.con.clave}`, location.href).href; // después de # no viaja a ningún servidor
-  return `<a class="btn ${clase} ancho" data-instala href="${esIOS() && esApp() ? u.replace(/^https:/, 'x-safari-https:') : u}"${esApp() ? '' : ' target="_blank" rel="noopener"'}>${ic('i-descargar')}${txt}</a>`;
+  return `<a class="btn ${clase} ancho" href="${esIOS() && esApp() ? u.replace(/^https:/, 'x-safari-https:') : u}"${esApp() ? '' : ' target="_blank" rel="noopener"'}>${ic('i-descargar')}${txt}</a>`;
 };
 
 function hojaConectarHtml() {
   if (esAndroid()) return conectarAndroidHtml();
   // Un solo atajo con dos disparadores: acercar el teléfono y las notificaciones de cobro.
-  const tocar = E.con.avisos.length > 0 && (E.con.pago || !E.con.linea || E.con.avisos.some((a) => a.via === 'apple_pay' || a.via === 'atajo')), viejo = tocar && !E.con.linea;
+  const tocar = E.con.avisos.length > 0 && (E.con.pago || !E.con.linea || E.con.avisos.some((a) => a.via === 'apple_pay' || a.via === 'atajo'));
   const mudo = telCallado() > 0, paso = (listo, t, txt) => `<div><i>${listo && !mudo ? ic('i-check') : ''}</i><span><b>${t}</b><small>${listo ? (mudo ? 'Hay que revisarlo' : 'Conectado') : txt}</small></span></div>`;
   return `${cabHoja('Conectar tu iPhone')}
     <div class="tarjeta con-paso lisa"><div class="${tocar && !mudo ? 'ya' : ''}">${paso(tocar, 'Cuando acercas el teléfono', 'Pagos con Apple Pay en tiendas')}</div>
       <div class="${E.con.linea && !mudo ? 'ya' : ''}">${paso(E.con.linea, 'Compras en línea y otros cobros', 'Notificaciones de Wallet, Banamex, BBVA y Santander')}</div>
-      ${tocar && E.con.linea ? instalar('', 'Descargar el atajo otra vez') : instalar('', viejo ? 'Instalar el nuevo' : 'Instalar')}</div>
-    <p class="texto-2 peq" style="margin:12px 2px 14px">${viejo ? 'Ahora es <b>un solo atajo</b> que detecta las dos cosas. Instálalo, enciéndelo y borra el «Mis Finanzas» anterior.' : 'Es un solo atajo. Una tarjeta nueva se agrega sola con su primer cobro.'} Los mensajes que dicen «código» se quedan en tu teléfono.</p>
-    ${E.con.avisos.length ? `<div id="conEstado">${estadoConexion()}</div>` : '<div id="conEstado"></div>'}
-    ${E.con.avisos.length && !(E.con.pago && E.con.linea) ? '<p class="texto-2 peq" style="margin:0 2px 18px">Si un cobro no entra: app Atajos (o «Shortcuts») → <b>Automatización</b> → abre cada una y revisa que esté encendida.</p>' : ''}
-    <details><summary class="texto-2 peq" style="cursor:pointer;padding:6px 2px">Tengo un problema</summary>
-      <p class="texto-2 peq"><b>No se abrió Safari:</b> ábrelo tú y entra a <b>${location.host + new URL('instalar.html', location.href).pathname}</b></p>
-      <p class="texto-2 peq"><b>Dice «No se especificó una URL»:</b> al atajo le falta tu enlace.</p>
-      <button class="btn ancho" data-acc="repararAtajo">Ponerle mi enlace</button><div style="height:10px"></div>
-      <p class="texto-3 peq" style="margin-top:12px">Tu enlace es personal y sólo permite agregar pagos, no verlos. Si alguien más lo tuvo, crea otro y vuelve a instalar.</p>
+      ${instalar('', E.con.avisos.length ? 'Instalar otra vez' : 'Instalar')}</div>
+    <p class="texto-2 peq" style="margin:12px 2px 14px">Se abre Safari con los pasos. El atajo ya trae tu cuenta: no copias nada ni tienes que regresar. Los mensajes que dicen «código» se quedan en tu teléfono.</p>
+    <div id="conEstado">${E.con.avisos.length ? estadoConexion() : ''}</div>
+    <details><summary class="texto-2 peq" style="cursor:pointer;padding:6px 2px">Mi enlace</summary>
+      <p class="texto-3 peq">Tu enlace es personal y sólo permite agregar pagos, no verlos. Si alguien más lo tuvo, crea otro y vuelve a instalar.</p>
       <button class="btn ancho" data-acc="renovarEnlace">Crear un enlace nuevo</button></details>`;
 }
 
-/* El atajo quedó sin enlace (o con uno viejo): se pega en su primer recuadro, sin reinstalar ni tocar las automatizaciones. */
-function repararHtml() {
-  const v = navigator.userAgent.match(/Version\/(\d+)/), n = encodeURIComponent(v && +v[1] < 27 ? 'Mis Finanzas clasico' : 'Mis Finanzas');
-  const paso = (t, txt, b = '') => `<li><div><b>${t}</b><p class="texto-2 peq" style="margin:2px 0 8px">${txt}</p>${b}</div></li>`;
-  return `${cabHoja('Repara tu atajo')}
-    <div class="tarjeta con-paso lisa" style="margin-bottom:18px"><b>¿Lo borraste?</b><p class="texto-2 peq" style="margin:2px 0 10px">Descárgalo otra vez y pega tu enlace cuando te lo pida.</p>${instalar('', 'Descargar el atajo')}</div>
-    <p class="texto-2 peq" style="margin:0 2px 6px"><b>¿Todavía lo tienes?</b> Sólo ponle tu enlace:</p><ol class="pasos">
-    ${paso('Copia tu enlace', 'Le dice al atajo a dónde mandar tus pagos.', '<button class="btn primario ancho" data-acc="copiarEnlaceTel">Copiar mi enlace</button>')}
-    ${paso('Pégalo en el atajo', 'Arriba del todo hay un recuadro <b>Texto</b>. Borra lo que tenga, pega ahí y toca la flecha para salir.', `<a class="btn ancho" href="shortcuts://open-shortcut?name=${n}">Abrir mi atajo</a>`)}
-    ${paso('Pruébalo', 'Si pregunta, elige <b>Permitir siempre</b>.', `<a class="btn ancho" href="shortcuts://run-shortcut?name=${n}">Probar</a>`)}
-    ${paso('Revisa que esté encendido', 'En Atajos toca <b>Automatización</b>, abre cada una de Mis Finanzas y elige <b>Ejecutar inmediatamente</b>.')}
-  </ol><button class="btn ancho" data-acc="conectarTel">Ver si ya llegó</button>`;
-}
-
 const ACC_CONECTAR = {
-  repararAtajo: () => abrirHoja(repararHtml()),
   copiarDato: async (d) => { try { await navigator.clipboard.writeText(d.k === 'enlace' ? enlaceTel() : 'app={not_app_name}\n{not_title}\n{notification}'); avisar('Copiado'); } catch { avisar('No se pudo copiar'); } },
   conectarTel: () => { E.con = null; hojaConectar(); },
-  copiarEnlaceTel: async () => { try { await navigator.clipboard.writeText(enlaceTel()); avisar('Enlace copiado'); } catch { avisar('No se pudo copiar'); } },
   renovarEnlace: async () => {
     if (!confirm('El enlace anterior dejará de funcionar. ¿Crear uno nuevo?')) return;
     const { error } = await sb.rpc('crear_enlace', { renovar: true });
@@ -145,8 +125,3 @@ const ACC_CONECTAR = {
     E.con = null; await hojaConectar(); avisar(esAndroid() ? 'Enlace nuevo: vuelve a tocar Conectar' : 'Enlace nuevo: vuelve a instalar el atajo');
   },
 };
-/* Se copia dentro del mismo toque que abre la descarga: si se espera, el iPhone no deja copiar. */
-document.addEventListener('click', (e) => {
-  if (!e.target.closest('[data-instala]') || !E.con) return;
-  navigator.clipboard.writeText(enlaceTel()).then(() => avisar('Enlace copiado: pégalo en Atajos'), () => avisar('No se copió: usa «Tengo un problema»'));
-});

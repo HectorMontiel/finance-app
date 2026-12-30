@@ -13,9 +13,9 @@ Deno.serve(async (req) => {
   try {
     const u = new URL(req.url), clave = u.searchParams.get("k") || "";
     if (!/^[a-f0-9]{64}$/.test(clave)) return json({ ok: false, mensaje: "El enlace está incompleto: cópialo otra vez desde la app." }, 401);
-    const { data: e } = await sb.from("enlaces").select("user_id").eq("clave", clave).maybeSingle();
-    if (!e) return json({ ok: false, mensaje: "Este enlace ya no sirve: copia el nuevo desde la app." }, 401);
-    const uid = e.user_id as string, de = u.searchParams.get("de") || "";
+    const { data: dueno } = await sb.rpc("dueno_enlace", { k: clave }); // el de la app o el que ya venía en su atajo
+    if (!dueno) return json({ ok: false, mensaje: "Este enlace ya no sirve: copia el nuevo desde la app." }, 401);
+    const uid = dueno as string, de = u.searchParams.get("de") || "";
     const { count } = await sb.from("avisos").select("id", { count: "exact", head: true }).eq("user_id", uid).gt("creado", new Date(Date.now() - 864e5).toISOString());
     if ((count || 0) >= 400) return json({ ok: false, mensaje: "Demasiados avisos hoy." }, 429);
 

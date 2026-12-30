@@ -660,3 +660,57 @@ drop trigger if exists tope_facturas on public.facturas;
 create trigger tope_facturas before insert on public.facturas for each row execute function public.tope_facturas();
 -- Hasta cuándo se revisó cada correo en busca de facturas.
 alter table public.perfiles add column if not exists facturas_visto jsonb not null default '{}'::jsonb;
+
+-- v37: atajos del iPhone ya firmados y con su enlace puesto. Se firman de antemano (tarda ~15 s y a veces falla) y se asignan
+-- al instante; quien firma no sabe de quién será cada uno. Sin dueño, el enlace no sirve para nada.
+create table if not exists public.atajos_listos (
+  clave text primary key check (clave ~ '^[a-f0-9]{64}$'),
+  tipo text not null check (tipo in ('nuevo', 'clasico')),
+  version int not null,
+  archivo text not null check (length(archivo) < 200000),
+  user_id uuid references auth.users(id) on delete cascade,
+  creado timestamptz not null default now(), tomado timestamptz
+);
+create index if not exists atajos_listos_usuario on public.atajos_listos (user_id);
+alter table public.atajos_listos enable row level security;
+revoke all on public.atajos_listos from anon, authenticated;
+
+create or replace function public.dueno_enlace(k text) returns uuid language sql stable security definer set search_path = '' as $$
+  select coalesce((select e.user_id from public.enlaces e where e.clave = k), (select a.user_id from public.atajos_listos a where a.clave = k));
+$$;
+revoke all on function public.dueno_enlace(text) from public, anon, authenticated;
+grant execute on function public.dueno_enlace(text) to service_role;
+
+-- El mismo atajo cada vez que lo vuelva a bajar; si hay versión nueva, uno nuevo (el anterior sigue sirviendo).
+create or replace function public.tomar_atajo(k text, xtipo text, xversion int) returns text
+language plpgsql security definer set search_path = '' as $$
+declare u uuid; r text;
+begin
+  select e.user_id into u from public.enlaces e where e.clave = k for update;
+  if u is null then return null; end if;
+  select a.archivo into r from public.atajos_listos a where a.user_id = u and a.tipo = xtipo and a.version = xversion limit 1;
+  if r is null then
+    update public.atajos_listos a set user_id = u, tomado = now()
+      where a.clave = (select b.clave from public.atajos_listos b where b.user_id is null and b.tipo = xtipo and b.version = xversion order by b.creado limit 1 for update skip locked)
+      returning a.archivo into r;
+  end if;
+  return r;
+end $$;
+revoke all on function public.tomar_atajo(text, text, int) from public, anon, authenticated;
+grant execute on function public.tomar_atajo(text, text, int) to service_role;
+
+create or replace function public.crear_enlace(renovar boolean default false) returns text
+language plpgsql security definer set search_path = '' as $$
+declare k text; nueva text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+begin
+  if auth.uid() is null then raise exception 'Inicia sesión'; end if;
+  insert into public.enlaces as e (user_id, clave) values (auth.uid(), nueva)
+    on conflict (user_id) do update set clave = case when renovar then excluded.clave else e.clave end
+    returning clave into k;
+  if renovar then delete from public.atajos_listos where user_id = auth.uid(); end if;
+  return k;
+end $$;
+revoke all on function public.crear_enlace(boolean) from public, anon;
+grant execute on function public.crear_enlace(boolean) to authenticated;
+-- Cada 10 minutos repone los que falten (si hay suficientes, no hace nada).
+select cron.schedule('atajos-finanzas', '*/10 * * * *', replace((select command from cron.job where jobname = 'sincronizar-finanzas'), '/sincronizar', '/atajo'));
