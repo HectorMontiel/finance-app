@@ -81,5 +81,6 @@ los avisos de un mismo pago que llegan por varias vías. Pruebas:
 
 ### v43: robot de facturas
 - `robot/robot.py` llena la página de cualquier tienda; `robot/llenador.js` reconoce las casillas. Instalar o actualizar: `sh robot/instalar.sh usuario@servidor llave`.
+- Las tiendas que no dejan entrar al servidor se facturan en el aparato de la persona: en Android `Facturar.java` abre la página y la llena; en computadora, el botón «Llenar factura». `robot/llenador.js` se copia igual a `docs/` y a `android/app/src/main/assets/`.
 - Aprende: `robot_memoria` guarda por página el camino, las casillas y los botones (nunca datos de personas). `misfinanzas-entrena.timer` visita cada domingo `robot/portales.txt` sin enviar nada.
 - Pruebas: `pytest tests/test_robot.py`, `python tests/sim_portales.py 100` (portales inventados; cuenta facturas dobles) y `python robot/simular.py lista.txt salida.jsonl` (portales reales, sin enviar).

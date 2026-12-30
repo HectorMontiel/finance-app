@@ -3,7 +3,7 @@ name: App de Android
 on:
   workflow_dispatch:
   push:
-    branches: [main, android-facturar]
+    branches: [main]
     paths: ["android/**", ".github/workflows/android.yml"]
 permissions: { contents: read }
 concurrency: { group: android, cancel-in-progress: true }
