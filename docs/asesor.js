@@ -120,7 +120,7 @@ const R_ASESOR = {
   queda() {
     if (!+E.aj.pago_monto) return { h: dichoQ('Primero dime cuánto te pagan y cada cuándo.') + '<button class="btn primario ancho" data-acc="editarPago">Poner mi pago</button>' };
     const S = periodosDelante(1)[0], p = periodo();
-    return { h: dichoQ(S.libre > 0 ? `Te quedan <b class="num">${fmt(S.libre)}</b> hasta el ${esc(fDia(p.fin))}: unos <b class="num">${fmt(S.libre / S.dias)}</b> al día.` : `Ya te pasaste por <b class="num">${fmt(-S.libre)}</b> y cobras el ${esc(fDia(p.fin))}.`) + datosQ([['Ya gastaste', fmt(S.gastado)], S.porCobrar ? ['Falta que se cobre', fmt(S.porCobrar)] : null, S.apartado ? ['Apartaste', fmt(S.apartado)] : null]), s: ['¿Qué me van a cobrar?', '¿Me alcanza para algo de $1,000?'] };
+    return { h: dichoQ(S.libre > 0 ? `Te quedan <b class="num">${fmt(S.libre)}</b> hasta el ${esc(fDia(p.fin))}: unos <b class="num">${fmt(S.libre / S.dias)}</b> al día.` : `Te quedan <b class="num">${fmt(loQueQueda(S).n)}</b> hasta el ${esc(fDia(p.fin))}. ${notaQueda(loQueQueda(S))}.`) + datosQ([['Ya gastaste', fmt(S.gastado)], S.porCobrar ? ['Falta que se cobre', fmt(S.porCobrar)] : null, S.apartado ? ['Apartaste', fmt(S.apartado)] : null]), s: ['¿Qué me van a cobrar?', '¿Me alcanza para algo de $1,000?'] };
   },
   viene() {
     const L = cargosPrevistos(iso(hoy()), iso(sumaDias(hoy(), 31)));

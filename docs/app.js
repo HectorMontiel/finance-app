@@ -257,7 +257,7 @@ function esperarPase(estado) {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
   $('#app').innerHTML = `<div class="bloqueo">
-    <img class="logo" src="icono.svg?v=33" alt="">
+    <img class="logo" src="icono.svg?v=34" alt="">
     <h1>Termina en Google</h1>
     <ol class="pasos">
       <li><span>Elige tu cuenta en la ventana que se abrió.</span></li>
@@ -304,7 +304,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function pantallaConfirmaPase(pase) {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=33" alt="" style="margin:0 auto 18px">
+  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=34" alt="" style="margin:0 auto 18px">
     <h1>¿Ves este número en tu app?</h1><b class="num-pase grande">${numeroPase(pase)}</b>
     <p>Debe ser igual al de <b>Mis Finanzas</b> en este mismo teléfono. Si alguien te mandó un enlace para llegar aquí, toca No.</p>
     <button class="btn primario ancho" data-acc="confirmarPase">Sí, es el mismo</button>
@@ -315,7 +315,7 @@ function pantallaVuelveALaApp() {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
   $('#app').innerHTML = `<div class="bloqueo centro">
-    <img class="logo" src="icono.svg?v=33" alt="" style="margin:0 auto 18px">
+    <img class="logo" src="icono.svg?v=34" alt="" style="margin:0 auto 18px">
     <h1>Listo, ya puedes volver</h1>
     <p>Cierra esta ventana con la <b>X</b> de arriba y regresa a <b>Mis Finanzas</b>: entrará sola.</p>
     <button class="btn primario ancho" data-acc="cerrarVentana">Cerrar esta ventana</button>
@@ -326,7 +326,7 @@ function pantallaVuelveALaApp() {
 async function cargarTodo() {
   const [perf, movs, dicc, tel, lin, bz] = await Promise.all([
     sb.from('perfiles').select('*').eq('user_id', E.usuario.id).maybeSingle(),
-    todas('movimientos', 'id,f,h,m,tipo,c,tj,clave,cat_auto,extra'),
+    todas('movimientos', 'id,f,h,m,tipo,c,tj,clave,cat_auto,fmt,extra'),
     todas('diccionario', 'clave,cat,sub,esencial,nombre,confianza,ia,creado'),
     sb.from('enlaces').select('ultimo').maybeSingle(),
     sb.from('avisos').select('id').neq('via', 'apple_pay').limit(1),
@@ -396,14 +396,18 @@ function preparar() {
   const X = sinSalir(base.filter((m) => { const c = aj.cambios[m.id] || {}; return !c.oculto && !(m.tipo === 'deposito' && (c.cat || aj.reglas[claveDe(m)]) === 'ingreso'); }), (E.perfil && E.perfil.tarjetas_banco) || {}, misNombres(), iso(hoy()));
   E.ocultos = base.filter((m) => (aj.cambios[m.id] || {}).oculto);
   E.rec = E.creds = null;
-  const listos = base.filter((m) => !(aj.cambios[m.id] || {}).oculto && tjFuera(m.tj) !== 2).flatMap((m) => {
+  // Lo que pagaste a una tarjeta cuyas compras nadie avisó también es gasto.
+  const mia = (m) => { const c = (aj.cambios[m.id] || {}).cat || aj.reglas[claveDe(m)]; return c ? c === 'propias' : X.por.has(m.id); };
+  const sinVer = comprasSinVer(base.filter((m) => !(aj.cambios[m.id] || {}).oculto), (E.perfil && E.perfil.tarjetas_banco) || {}, mia);
+  const listos = base.concat(sinVer).filter((m) => !(aj.cambios[m.id] || {}).oculto && tjFuera(m.tj) !== 2).flatMap((m) => {
     const sinD = !m.manual && sinDestino(m), k = sinD ? `T:SD:${m.id}` : claveDe(m); // sin destino, cada envío es distinto
     const cambio = aj.cambios[m.id] || {}, por = X.por.get(m.id) || '';
     const propia = por && !(por === 'sin' && aj.sinDestino === 'gasto') ? 'propias' : null;
     const d = E.dicc[k];
     // «Sin clasificar» no es una decisión: si después ya se sabe qué es, gana lo que se sabe.
-    const regla = aj.reglas[k] === 'otros' && d && d.cat !== 'otros' ? null : aj.reglas[k];
     const deCredito = creditoDeMov(m, k, avisados.de);
+    // Un crédito que marcaste «Servicios» antes de que existiera «Créditos» sigue siendo un crédito.
+    const regla = (aj.reglas[k] === 'otros' && d && d.cat !== 'otros') || (deCredito && ['otros', 'servicios', 'transferencias'].includes(aj.reglas[k])) ? null : aj.reglas[k];
     let cat = cambio.cat || regla || (deCredito && 'creditos') || propia || (d && d.cat) || m.cat_auto || m.cat || 'otros';
     const origen = cambio.cat || regla ? 'tu' : deCredito ? 'auto' : propia ? 'auto' : d ? (d.ia ? 'ia' : 'regla') : 'regla';
     if (m.tipo === 'deposito' && !CATS_INGRESO.includes(cat)) cat = 'ingreso';
@@ -412,11 +416,11 @@ function preparar() {
     // Aunque hayas confirmado la categoría, se conserva qué es exactamente (p. ej. gasolina).
     const posible = cambio.sub || aj.subs[k] || (d && d.cat === cat && d.sub) || (m.manual && /gasolin/i.test(m.c) ? 'gasolina' : '');
     // Un cobro que tú pusiste en Créditos también es un crédito, aunque no conozca a quien lo cobra.
-    const cr = cat !== 'creditos' ? null : deCredito || { g: `cr:${k}`, tipo: (aj.creditoTipo || {})[`cr:${k}`] || 'otro', n: '' };
+    const cr = cat !== 'creditos' ? (deCredito && !cambio.cat && cat !== 'propias' ? deCredito : null) : deCredito || { g: `cr:${k}`, tipo: (aj.creditoTipo || {})[`cr:${k}`] || 'otro', n: '' };
     const sub = cr ? tipoCr(cr.tipo).t.toLowerCase() : posible && (!SUBS[cat] || SUBS[cat].includes(posible)) ? posible : cat === 'otros' && d ? d.sub || '' : '';
     const esencial = cat === 'propias' || cat === 'otros' || m.tipo === 'deposito' ? null
       : (usaDicc || (d && d.cat === cat)) && d && d.esencial != null ? d.esencial : ESENCIAL[cat] ?? null;
-    const nombre = aj.nombres[k] || (deCredito && cr && (deCredito.n || m.fmt === 'CR') ? nombreCr(cr.tipo, deCredito.n) : '') || (d && d.nombre) || nombreDe(m, k);
+    const nombre = aj.nombres[k] || (deCredito && cr && (deCredito.n || m.fmt === 'CR') ? nombreCr(cr.tipo, deCredito.n) : '') || (d && d.nombre) || (m.pt ? `Compras con tu ${nombreTarjetaPt(m.tj)}` : nombreDe(m, k));
     const revisar = !!(m.extra && m.extra.revisar && !cambio.ok && !por), dev = cambio.dev || X.dev.get(m.id) || 0, efe = X.efe.get(m.id) || 0;
     const bruto = Math.max(0, redondo((cambio.m > 0 ? cambio.m : m.m) - dev - efe)), parte = m.tipo !== 'deposito' && cambio.parte >= 0 && cambio.parte <= bruto ? cambio.parte : null;
     const x = { ...m, m: parte ?? bruto, bruto, parte, dev, efe, por: propia && cat === 'propias' && origen === 'auto' ? por : '', sinD, original: m.m, revisar, k, cat, sub, esencial, origen, conf: d ? d.confianza : null, nota: cambio.nota || '', nombre, ...(cr ? { credito: cr.g, sub_cr: cr.tipo, cr_n: cr.n, crMio: !deCredito } : {}), g: nombre.toLowerCase() };
@@ -428,6 +432,7 @@ function preparar() {
   E.msiFut = listos.filter((m) => m.msi && m.f > hoyS);
   E.tarjetasVistas = [...new Set(E.movs.map((m) => m.tj).filter((t) => t && !tjFuera(t)).concat(tjAvisadas()))];
 }
+const nombreTarjetaPt = (tj) => { const f = fichaBanco(tj), b = BANCOS_N[f.banco] || 'tarjeta'; return E.aj.tarjetas[tj] || (/^cr[eé]dito$/i.test(f.n || 'crédito') ? b : `${b} ${f.n}`); };
 const esGasto = (m) => m.tipo !== 'deposito' && m.cat !== 'propias';
 const esIngreso = (m) => m.tipo === 'deposito' && m.cat !== 'propias';
 const gastos = (desde, hasta) => E.movs.filter((m) => esGasto(m) && (!desde || m.f >= desde) && (!hasta || m.f < hasta));
@@ -531,11 +536,12 @@ function pendientes() {
   if (porConf) pon('porConfirmar', 'i-alerta', `${porConf} ${porConf === 1 ? 'movimiento' : 'movimientos'} por confirmar`, 'Confírmalos con un toque', 'var(--aviso)');
   if (!E.telListo && !leer('mf_no_tel')) pon('conectarTel', 'i-tarjeta', esAndroid() ? 'Que tus pagos se anoten solos' : 'Conecta Apple Pay', esAndroid() ? 'Con los avisos de tus bancos y de tu cartera' : 'Cada pago entra al momento, con cualquier tarjeta', '', 'noTel');
   if (E.telListo && !E.lineaLista && esIOS() && !leer('mf_no_linea')) pon('conectarTel', 'i-tarjeta', 'Faltan tus compras en línea', 'Cambia al atajo nuevo: uno solo detecta todo', '', 'noLinea');
+  if (telCallado() && !E.demo) pon('conectarTel', 'i-alerta', `Tu ${esAndroid() ? 'Android' : 'iPhone'} dejó de avisar tus pagos`, `${telCallado()} compras y ninguna llegó por ahí. Se arregla en un minuto`, 'var(--aviso)');
   const roto = E.buzones.find((b) => b.estado === 'reconectar');
   if (roto) pon('conectarGmail', 'i-alerta', 'Vuelve a conectar tu correo', `${esc(roto.correo)} dejó de dar permiso`, 'var(--aviso)');
   if (!conCorreo() && !leer('mf_no_gmail')) pon(miGmail() ? 'conectarGmailYa' : 'conectarGmail', 'i-correo', miGmail() ? 'Falta leer a tus bancos en tu Gmail' : 'Conecta tu correo', miGmail() ? `Un toque y uso ${esc(miGmail())}` : 'Lee los avisos de tus bancos y trae tu historial', '', 'noGmail');
   const cortas = E.demo || leer('mf_no_hist') ? [] : tarjetasCortas(), ciegas = E.demo || leer('mf_no_hist') ? [] : sinVerCompras();
-  if (ciegas.length) pon('traerHistorial', 'i-descargar', `Falta lo que compraste con ${esc(ciegas.map((F) => F.nombre).join(' y '))}`, 'No me avisan cada compra. Sube tu estado de cuenta', '', 'noHist');
+  if (ciegas.length) pon('traerHistorial', 'i-descargar', ...faltaDetalle(ciegas), '', 'noHist');
   else if (cortas.length) { E.cortas = cortas.map((F) => F.tj); pon('traerCortas', 'i-descargar', cortas.length === 1 ? `Completa lo de tu ${esc(cortas[0].nombre)}` : `Completa ${cortas.length} tarjetas`, 'Sube su estado de cuenta y trae lo de antes', '', 'noHist'); }
   if (esIOS() && !esApp() && leer('mf_no_instalar') !== '1') pon('comoInstalar', 'i-descargar', 'Ponla en tu pantalla de inicio', 'Se abre como app y se queda con tu sesión', '', 'noInstalar');
   if (hayLlaves() && !E.demo && !cuentaSinCorreo() && !leer('mf_no_llave')) pon('misLlaves', 'i-candado', `Entra con ${LLAVE}`, 'Sin pasar por Google la próxima vez', '', 'noLlave');
@@ -875,7 +881,7 @@ function pagosRecurrentes() {
   const desde = ventana[3] + '-01';
   const hasta = mesK + '-01';
   const out = [];
-  for (const x of agrupar(gastos(desde, hasta).filter((m) => m.tipo === 'compra' && !m.msi), 'g')) {
+  for (const x of agrupar(gastos(desde, hasta).filter((m) => m.tipo === 'compra' && !m.msi && !m.pt), 'g')) {
     const porMes = {};
     for (const m of x.movs) porMes[mesDe(m.f)] = (porMes[mesDe(m.f)] || 0) + m.m;
     const vals = Object.values(porMes);
@@ -1531,8 +1537,8 @@ function cicloTarjeta(tj) {
   const anterior = new Date(corte.getFullYear(), corte.getMonth() - 1, dia);
   const previo = new Date(corte.getFullYear(), corte.getMonth() - 2, dia);
   const pagoDias = +c.pago || 20;
-  const enCurso = suma(gastos(iso(sumaDias(anterior, 1)), iso(sumaDias(corte, 1))).filter((m) => m.tj === tj));
-  const aPagar = suma(gastos(iso(sumaDias(previo, 1)), iso(sumaDias(anterior, 1))).filter((m) => m.tj === tj));
+  const enCurso = suma(gastos(iso(sumaDias(anterior, 1)), iso(sumaDias(corte, 1))).filter((m) => m.tj === tj && !m.pt));
+  const aPagar = suma(gastos(iso(sumaDias(previo, 1)), iso(sumaDias(anterior, 1))).filter((m) => m.tj === tj && !m.pt));
   const fechaPago = sumaDias(anterior, pagoDias);
   const D = debesBanco(tj), sano = D && !(E.aj.cortes || {})[tj]; // lo que dijo el banco vale más que mi suma
   if (sano) return { corte: iso(corte), enCurso, aPagar: D.m, fechaPago: D.vence || iso(fechaPago), pagoPasado: (D.vence || iso(fechaPago)) < iso(h) };
@@ -1753,8 +1759,8 @@ function hojaDetalle(id) {
     </div>
     ${cbDe(m) ? `<p class="centro" style="margin:-6px 0 14px"><span class="pildora bien">${ic('i-chispa')}Cashback estimado: ${fmt2(cbDe(m))}</span></p>` : ''}
     ${bloqueConfirmar(m)}
-    ${m.credito ? bloqueEsCredito(m) : bloqueMsi(m)}
-    ${bloqueFactura(m)}
+    ${m.pt ? `<button class="btn primario ancho" data-acc="traerHistorial" data-tj="${esc(m.tj)}">Ver cada compra con su estado</button>` : m.credito ? bloqueEsCredito(m) : bloqueMsi(m)}
+    ${m.pt ? '' : bloqueFactura(m)}
     ${esGasto(m) ? `<div class="hacer">${m.parte == null && !m.trozo ? `<button data-acc="dividir" data-id="${esc(m.id)}">${ic('i-grupo')}<span>Dividir con alguien</span></button>` : ''}${m.parte == null && !m.msi ? `<button data-acc="partes" data-id="${esc(m.id)}">${ic('i-grafica')}<span>${m.trozo ? 'Cambiar las partes' : 'Separar en partes'}</span></button>` : ''}${!m.trozo && !m.msi && !m.manual ? `<button data-acc="devolucion" data-id="${esc(m.id)}">${ic('i-actualizar')}<span>${m.dev ? 'Cambiar devolución' : 'Me devolvieron'}</span></button>` : ''}</div>` : ''}
     ${m.trozo ? `<h4>En qué se fue</h4><div class="pila alta">${m.trozo.partes.map((t) => `<i style="width:${((t.m / m.trozo.total) * 100).toFixed(1)}%;background:${CATS[t.cat].c}"></i>`).join('')}</div><div class="datos">${m.trozo.partes.map((t) => `<div><span><i class="pt" style="background:${CATS[t.cat].c}"></i>${esc(CATS[t.cat].n)}</span><b class="num">${fmt2(t.m)}</b></div>`).join('')}</div>` : ''}
     ${aFondo(m)}
@@ -1898,7 +1904,7 @@ function gruposPorRevisar() {
   const desde = E.aj.revisado_en || 0;
   const g = new Map();
   for (const m of E.movs) {
-    if (m.tipo !== 'compra' || m.origen === 'tu' || E.aj.revisados[m.k]) continue;
+    if (m.tipo !== 'compra' || m.pt || m.origen === 'tu' || E.aj.revisados[m.k]) continue;
     const d = E.dicc[m.k];
     const nuevo = d && Date.parse(d.creado) > desde;
     const dudoso = m.conf != null ? m.conf < 0.6 && m.sub !== 'persona' : m.cat === 'otros';
@@ -1912,6 +1918,7 @@ function gruposPorRevisar() {
 
 function etiquetaOrigen(m) {
   if (m.credito && m.origen === 'auto') return `${ic('i-check')}Pago de tu crédito`;
+  if (m.pt) return `${ic('i-tarjeta')}${POR_TXT.pt}`;
   if (m.origen === 'tu') return `${ic('i-check')}Lo corregiste tú`;
   if (m.origen === 'auto') return `${ic('c-propias')}${POR_TXT[m.por] || POR_TXT.cuenta}`;
   if (m.origen === 'ia') return `${ic('i-chispa')}Clasificado por IA${m.conf != null ? ` · ${Math.round(m.conf * 100)} % segura` : ''}${m.sub ? ` · ${esc(m.sub)}` : ''}${m.esencial != null ? ` · ${m.esencial ? 'necesario' : 'gusto'}` : ''}`;
@@ -2123,7 +2130,7 @@ function pantallaBloqueo(error) {
   $('#app').classList.add('sin-barra');
   const inv = leer('mf_invita');
   $('#app').innerHTML = `<div class="bloqueo portada">
-    <div class="marca"><img src="icono.svg?v=33" alt="">Mis Finanzas</div>
+    <div class="marca"><img src="icono.svg?v=34" alt="">Mis Finanzas</div>
     <h1>${inv ? 'Te invitaron a dividir gastos' : 'Sabe cuánto te queda antes de que lo gastes'}</h1>
     <p>${inv ? 'Entra para ver el grupo. Tus propios movimientos no los ve nadie más.' : 'Tus pagos se anotan solos y se resta lo que falta por cobrarse antes de tu próximo pago.'}</p>
     <div class="franja muestra" aria-hidden="true">${[34, 12, 58, 22, 40, 8, 74, 30, 18].map((v, i) => `<span class="d ${i === 8 ? 'hoy' : ''}"><i style="height:${v}%"></i></span>`).join('')}${[1, 2, 3, 4, 5].map((i) => `<span class="d fut">${i === 3 ? '<u></u>' : ''}<i style="height:32%"></i></span>`).join('')}<span class="cobro"><i>${ic('i-cartera')}</i></span></div>
@@ -2165,7 +2172,7 @@ const ICONO_MS = '<svg viewBox="0 0 21 21" style="width:18px;height:18px;stroke:
 const ICONO_G = '<svg viewBox="0 0 48 48" style="width:20px;height:20px;stroke:none"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 function pintarCargando(texto) {
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=33" alt="" style="margin:0 auto 18px"><p>${esc(texto)}</p></div>`;
+  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=34" alt="" style="margin:0 auto 18px"><p>${esc(texto)}</p></div>`;
 }
 function pantallaError(e) {
   $('#app').innerHTML = `<div class="bloqueo">${vacio('i-alerta', 'No se pudieron cargar tus datos', e.message || 'Revisa tu conexión.')}

@@ -81,18 +81,45 @@ function sinSalir(base, T, nombres, hoyS) {
   for (const m of salen) if (sinDestino(m) && m.tipo === 'transferencia' && !por.has(m.id) && [...otras].some((k) => k !== m.tj)) por.set(m.id, 'sin');
   return { por, dev, efe };
 }
+/**
+ * Le pagaste a tu tarjeta más de lo que le conozco: esa diferencia son compras que su banco no avisó. Cuentan el día que las pagaste,
+ * y se quitan solas en cuanto llega el detalle. Donde sí se ven las compras no se supone nada.
+ */
+function comprasSinVer(base, T, propia) {
+  const out = [], dias = (a, b) => Math.round((fecha(b) - fecha(a)) / 864e5), term = (m) => (m.extra && m.extra.dest) || (String(m.c).match(/·\s*(\d{4})\s*$/) || [])[1] || '';
+  for (const k in T) {
+    if (T[k].tipo !== 'credito') continue;
+    const nums = [k, T[k].num].filter((x) => /^\d{4}$/.test(x || '')), P = base.filter((m) => m.tipo === 'transferencia' && m.tj !== k && nums.includes(term(m)) && propia(m)).map((m) => ({ f: m.f, h: m.h, m: m.m }));
+    for (const p of [...(T[k].pagos || []), ...(T[k].pagado ? [T[k].pagado] : [])]) {
+      if (P.some((q) => Math.abs(q.m - p.m) < 0.01 && Math.abs(dias(q.f, p.f)) <= 3)) continue;
+      // Si ese envío ya se sumó como gasto, no se cuenta otra vez.
+      if (!base.some((m) => m.tipo !== 'deposito' && m.tj !== k && Math.abs(m.m - p.m) < 0.01 && Math.abs(dias(m.f, p.f)) <= 3 && !propia(m))) P.push({ f: p.f, h: '', m: p.m });
+    }
+    const C = base.filter((m) => m.tj === k && (m.tipo === 'compra' || m.tipo === 'retiro') && !propia(m)).map((m) => ({ f: m.f, r: m.m, x: m.fmt === 'X' })).sort((a, b) => a.f.localeCompare(b.f)), usado = {};
+    for (const p of P.sort((a, b) => a.f.localeCompare(b.f))) {
+      const V = C.filter((c) => dias(c.f, p.f) >= 0 && dias(c.f, p.f) <= 75); if (V.length > 4 || V.some((c) => c.x)) continue;
+      let falta = p.m; for (const c of V) { const q = Math.min(falta, c.r); c.r -= q; falta -= q; }
+      if (falta < 20) continue; // intereses o centavos
+      const id = `pt:${k}:${p.f}:${p.m}`, n = (usado[id] = (usado[id] || 0) + 1);
+      out.push({ id: n > 1 ? `${id}:${n}` : id, f: p.f, h: p.h || '', m: redondo(falta), tipo: 'compra', c: `COMPRAS CON ${T[k].banco.toUpperCase()} ${k}`, clave: `C:PT ${k}`, tj: k, cat_auto: 'otros', fmt: 'PT', pt: true });
+    }
+  }
+  return out;
+}
 const misNombres = () => [E.usuario && E.usuario.user_metadata && (E.usuario.user_metadata.full_name || E.usuario.user_metadata.name), E.perfil && E.perfil.nombre, E.aj.fiscal && E.aj.fiscal.nombre].filter(Boolean);
-const POR_TXT = { pago: 'Pago de tu tarjeta: no es un gasto nuevo', dice: 'Tu banco dice que es entre tus cuentas', ahorro: 'Lo apartaste: sigue siendo tuyo', nombre: 'Está a tu nombre', tarjeta: 'Va a una cuenta o tarjeta tuya', par: 'Salió de una cuenta tuya y entró en otra', cuenta: 'Detectado: cuenta a la que mandas y de la que recibes', devolucion: 'Devolución: ya se restó de tu gasto', credito: 'Abono a tu tarjeta: no es un ingreso', sin: 'Tu banco no dice a quién. No lo sumo como gasto' };
+const POR_TXT = { pago: 'Pago de tu tarjeta: no es un gasto nuevo', dice: 'Tu banco dice que es entre tus cuentas', ahorro: 'Lo apartaste: sigue siendo tuyo', nombre: 'Está a tu nombre', tarjeta: 'Va a una cuenta o tarjeta tuya', par: 'Salió de una cuenta tuya y entró en otra', cuenta: 'Detectado: cuenta a la que mandas y de la que recibes', devolucion: 'Devolución: ya se restó de tu gasto', credito: 'Abono a tu tarjeta: no es un ingreso', pt: 'Es lo que le pagaste a tu tarjeta: su banco no avisa cada compra', sin: 'Tu banco no dice a quién. No lo sumo como gasto' };
 
 /* ── Lo que no se sumó ──────────────────────────────────────────────────── */
 const enviosSin = () => E.movs.filter((m) => m.sinD && m.por === 'sin');
 const deBancos = (L) => [...new Set(L.map((m) => BANCOS_N[(m.extra && m.extra.banco) || fichaBanco(m.tj).banco] || 'Tu banco'))].join(' y ');
 /* Tarjetas de crédito que usas y cuyo banco no avisa cada compra: su gasto falta, no es cero. */
-const sinVerCompras = () => misTarjetas().filter((F) => { const f = fichaBanco(F.tj), D = debesBanco(F.tj); return !F.externa && f.tipo === 'credito' && (f.visto || '') >= iso(sumaDias(hoy(), -45)) && sinCompras(F.tj) && !(D && D.m <= 0 && !(f.pagado && f.pagado.f >= iso(sumaDias(hoy(), -45)))); });
+const sinVerCompras = () => misTarjetas().filter((F) => { const f = fichaBanco(F.tj), D = debesBanco(F.tj); return !F.externa && f.tipo === 'credito' && (pagadoSinVer(F.tj) || (f.visto || '') >= iso(sumaDias(hoy(), -45)) && sinCompras(F.tj) && !(D && D.m <= 0 && !(f.pagado && f.pagado.f >= iso(sumaDias(hoy(), -45))))); });
+const pagadoSinVer = (tj) => { const d = iso(sumaDias(hoy(), -45)); return suma(E.movs.filter((m) => m.pt && m.tj === tj && m.f >= d)); };
+const faltaDetalle = (F) => { const v = F.reduce((a, f) => a + pagadoSinVer(f.tj), 0), L = F.map((f) => nombreTarjetaPt(f.tj)), n = esc(L.length > 1 ? `${L.slice(0, -1).join(', ')} y ${L[L.length - 1]}` : L[0]); return v ? [`Falta el detalle de ${n}`, `Sumé los ${fmt(v)} que ${F.length > 1 ? 'les' : 'le'} pagaste. Sube su estado de cuenta y verás cada compra`] : [`Falta lo que compraste con ${n}`, 'No me avisan cada compra. Sube tu estado de cuenta']; };
 function avisoFlujo(k, tj) {
   const L = E.movs.filter((m) => m.cat === 'propias' && m.tipo !== 'deposito' && mesDe(m.f) === k && (!tj || m.tj === tj)), S = L.filter((m) => m.por === 'sin'), F = k === mesDe(iso(hoy())) && !tj ? sinVerCompras() : [];
   const fila = (acc, icono, t, s, x = '') => `<div class="llamado"><button class="toda" data-acc="${acc}" ${x}><span class="ic">${ic(icono)}</span><span><b>${t}</b><span>${s}</span></span></button>${ic('i-der')}</div>`;
-  return (F.length ? fila('traerHistorial', 'i-descargar', `Falta lo que compraste con ${esc(F.map((f) => f.nombre).join(' y '))}`, 'No me avisan cada compra. Sube tu estado de cuenta', `data-tj="${esc(F[0].tj)}"`) : '')
+  return (F.length ? fila('traerHistorial', 'i-descargar', ...faltaDetalle(F), `data-tj="${esc(F[0].tj)}"`) : '')
     + (L.length ? fila(S.length ? 'verSin' : 'verPropias', 'c-propias', `${fmt(suma(L))} no los sumé`, S.length && !E.aj.sinDestino ? `${esc(deBancos(S))} no dice a quién. Toca si alguno fue gasto` : 'Pagos de tus tarjetas y dinero entre tus cuentas', `data-mes="${k}"`) : '');
 }
 function hojaSin(k) {

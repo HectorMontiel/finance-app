@@ -68,7 +68,7 @@ function facEmp() {
   E.facE = { k, movs: E.movs, de, por }; return E.facE;
 }
 /* Cada compra una vez: a meses o en partes, la factura es una sola y por el total. */
-const comprasFac = () => E.movs.filter((m) => esGasto(m) && !m.credito && !/[#~]/.test(m.id));
+const comprasFac = () => E.movs.filter((m) => esGasto(m) && !m.credito && !m.pt && !/[#~]/.test(m.id));
 const saleSola = (id, f) => { const s = (fiscalMio().solas || {})[id]; return !!(s && f >= s); };
 const conConcepto = (m, f) => (f && f.datos && f.datos.concepto ? { ...m, concepto: f.datos.concepto } : (fiscalMio().que || {})[m.g] ? { ...m, concepto: fiscalMio().que[m.g] } : m);
 /* Lo que valdría la pena pedir este año y todavía no tienes. */

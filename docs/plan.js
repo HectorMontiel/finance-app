@@ -101,15 +101,21 @@ function franja(S) {
   }).join('');
   return `<div class="franja ${p.dias > 16 ? 'larga' : ''}" role="group" aria-label="Tu ${palabraPago()} día por día"><em style="bottom:calc(20px + (100% - 32px) * ${(ritmo / tope).toFixed(3)})"></em>${celdas}<span class="cobro"><i>${ic('i-cartera')}</i><span>${fecha(p.fin).getDate()}</span></span></div>`;
 }
+/* Lo que te queda, siempre en positivo: primero tu dinero libre, luego lo que ibas a ahorrar. `falta` es lo que ya no cabe en este pago. */
+function loQueQueda(x) {
+  const aho = Math.max(0, redondo((+E.aj.pago_monto || 0) - x.presu)), uso = Math.max(0, -x.libre);
+  return { n: Math.max(0, redondo(x.libre >= 0 ? x.libre : aho - uso)), uso: Math.min(uso, aho), aho, falta: Math.max(0, redondo(uso - aho)) };
+}
+const notaQueda = (Q) => (Q.falta ? `Lo que falta por cobrarse pasa tu pago por ${fmt(Q.falta)}` : Q.uso ? `Ya usas ${fmt(Q.uso)} de los ${fmt(Q.aho)} que querías ahorrar` : '');
 function heroe() {
-  const S = periodosDelante(1)[0], p = periodo(), porDia = Math.max(0, S.libre) / S.dias;
+  const S = periodosDelante(1)[0], p = periodo(), Q = loQueQueda(S), porDia = Q.n / S.dias;
   const partes = [S.porCobrar ? `${fmt(S.porCobrar)} de cobros que faltan` : '', S.apartado ? `${fmt(S.apartado)} que apartaste` : ''].filter(Boolean).join(' y ');
   return `<section class="tarjeta heroe">
-    <button class="heroe-b" data-acc="hojaCuenta"><span class="etiqueta">${S.libre >= 0 ? `Libre hasta tu pago del ${esc(fDia(p.fin))}` : 'Te pasaste de lo planeado'}</span>
-    <span class="cifra num" data-cuenta>${S.libre < 0 ? '−' : ''}${fmt(Math.abs(S.libre))}</span>
-    <span class="detalle">${S.libre > 0 ? `<b>${fmt(porDia)} al día</b> · ` : ''}${p.faltan === 1 ? 'mañana cobras' : `faltan ${p.faltan} días`}</span></button>
+    <button class="heroe-b" data-acc="hojaCuenta"><span class="etiqueta">${S.libre >= 0 ? 'Libre' : 'Te queda'} hasta tu pago del ${esc(fDia(p.fin))}</span>
+    <span class="cifra num" data-cuenta>${fmt(Q.n)}</span>
+    <span class="detalle">${Q.n > 0 ? `<b>${fmt(porDia)} al día</b> · ` : ''}${p.faltan === 1 ? 'mañana cobras' : `faltan ${p.faltan} días`}</span></button>
     ${franja(S)}
-    <div class="heroe-pie"><span>Llevas <b class="num">${fmt(S.gastado)}</b> de ${fmt(S.presu)}</span>${partes ? `<span>Ya resté ${partes}</span>` : ''}<button class="ver-de" data-acc="hojaCuenta">Ver de dónde sale ${ic('i-der')}</button></div>
+    <div class="heroe-pie">${notaQueda(Q) ? `<span>${notaQueda(Q)}</span>` : ''}<span>Llevas <b class="num">${fmt(S.gastado)}</b> de ${fmt(Q.uso ? +E.aj.pago_monto : S.presu)}</span>${partes ? `<span>Ya resté ${partes}</span>` : ''}<button class="ver-de" data-acc="hojaCuenta">Ver de dónde sale ${ic('i-der')}</button></div>
   </section>`;
 }
 
@@ -145,9 +151,9 @@ function vistaPlan() {
   return `${cab}
   <button class="asesor-btn" data-acc="alcanza"><span class="ic">${ic('i-chispa')}</span><span><b>¿Me alcanza?</b><small>Pon el precio, de contado o a meses, antes de comprar</small></span>${ic('i-der')}</button>
   <div class="seccion"><h2>Tus próximos pagos</h2></div>
-  <div class="tarjeta periodos">${P.map((x, i) => `<div class="per"><div class="arriba"><b>${i ? esc(cap(rangoTxt(x.inicio, x.fin))) : 'Ahora'}</b><span class="${x.libre < 0 ? 'sube' : ''}"><b class="num">${x.libre < 0 ? '−' : ''}${fmt(Math.abs(x.libre))}</b> ${x.libre < 0 ? 'de más' : 'libres'}</span></div>
+  <div class="tarjeta periodos">${P.map((x, i) => `<div class="per"><div class="arriba"><b>${i ? esc(cap(rangoTxt(x.inicio, x.fin))) : 'Ahora'}</b><span><b class="num">${fmt(loQueQueda(x).n)}</b> ${x.libre < 0 ? 'te quedan' : 'libres'}</span></div>
       <div class="pila" role="img" aria-label="Gastado ${fmt(x.gastado)}, comprometido ${fmt(x.porCobrar)}, ahorro y apartados ${fmt(ahorro + x.apartado)}, libre ${fmt(x.libre)}"><i class="pg" style="width:${pct(x.gastado)}"></i><i class="pc" style="width:${pct(x.porCobrar)}"></i><i class="pa" style="width:${pct(ahorro + x.apartado)}"></i></div>
-      <small>${x.libre > 0 ? `${fmt(x.libre / x.dias)} al día` : 'sin margen'}${x.porCobrar ? ` · ${fmt(x.porCobrar)} comprometidos` : ''}</small></div>`).join('')}
+      <small>${x.libre > 0 ? `${fmt(x.libre / x.dias)} al día` : notaQueda(loQueQueda(x)) || 'justo'}${x.porCobrar ? ` · ${fmt(x.porCobrar)} comprometidos` : ''}</small></div>`).join('')}
     <div class="leyenda"><span><i class="pg"></i>Gastado</span><span><i class="pc"></i>Comprometido</span><span><i class="pa"></i>Ahorro y apartados</span><span><i class="pl"></i>Libre</span></div></div>
   <div class="rejilla"><div>
   <div class="seccion"><h2>Lo que viene</h2><button class="enlace" data-acc="nuevoFijo">Agregar pago fijo</button></div>

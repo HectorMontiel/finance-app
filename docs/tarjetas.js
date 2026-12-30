@@ -80,7 +80,7 @@ const tjAvisadas = () => { const d = iso(sumaDias(hoy(), -200)); return Object.k
 /* La terminación que se supo después: los avisos con ese número son de la misma tarjeta. */
 function mismaTj() { const T = (E.perfil && E.perfil.tarjetas_banco) || {}, o = {}; for (const k in T) if (T[k].num && T[k].num !== k && !T[T[k].num]) o[T[k].num] = k; return o; }
 /* Su banco no avisa las compras: lo que falta no se puede dar por cero. */
-const sinCompras = (tj) => { const f = fichaBanco(tj), d = iso(sumaDias(hoy(), -45)); return !!f.visto && !E.movs.some((m) => m.tj === tj && m.f >= d && !m.manual); };
+const sinCompras = (tj) => { const f = fichaBanco(tj), d = iso(sumaDias(hoy(), -45)); return !!f.visto && !E.movs.some((m) => m.tj === tj && m.f >= d && !m.manual && !m.pt); };
 const corteDe = (tj) => { const mio = (E.aj.cortes || {})[tj], f = fichaBanco(tj); return mio && +mio.corte ? mio : f.corte ? { corte: f.corte, pago: f.dias || 20 } : null; };
 /* Lo que el banco dijo que debes: vale hasta que venza o avise que ya pagaste. */
 function debesBanco(tj) {

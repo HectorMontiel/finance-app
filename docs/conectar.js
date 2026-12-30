@@ -4,7 +4,7 @@
 const VIAS = { atajo: 'Prueba', apple_pay: 'Apple Pay', wallet: 'Notificación de Wallet', santander: 'App de Santander', bbva: 'App de BBVA', banamex: 'App de Banamex', banco: 'Notificación', cartera: 'Cartera del teléfono' };
 const FUENTES = { W: 'Apple Pay', V: 'Wallet', N: 'notificación del banco', C: 'correo' };
 const RESULTADOS = { nuevo: 'pago guardado', junto: 'mismo pago, no se repitió', repetido: 'repetido, no se contó', prueba: 'prueba recibida', ignorado: 'no era un pago', rechazado: 'pago rechazado, no se contó', sin_entender: 'no se entendió' };
-const fuentesDe = (m) => (m.manual ? '' : [...String((m.extra && m.extra.fuentes) || 'C')].map((x) => FUENTES[x]).filter(Boolean).join(', '));
+const fuentesDe = (m) => (m.manual || m.pt ? '' : [...String((m.extra && m.extra.fuentes) || 'C')].map((x) => FUENTES[x]).filter(Boolean).join(', '));
 
 async function cargarConexion() {
   const [e, a, p, l] = await Promise.all([
@@ -54,6 +54,12 @@ const botonesEnlace = (que) => `<p class="texto-3 peq">Tu enlace es personal y s
 
 const enlaceTel = () => `${SUPA_URL}/functions/v1/avisos?k=${E.con.clave}`;
 
+/* El teléfono quedó conectado, pero hubo compras y ninguna llegó por ahí: algo se apagó. */
+function telCallado() {
+  if (!E.telListo || !E.telUltimo) return 0;
+  const t = iso(new Date(E.telUltimo)), n = E.movs.filter((m) => m.tipo === 'compra' && m.f > t && !m.manual && !m.pt && !m.msi && !m.credito && m.fmt !== 'X' && m.fmt !== 'P' && !/[WVN]/.test((m.extra && m.extra.fuentes) || '')).length;
+  return n >= 5 && difDias(fecha(t), hoy()) >= 3 ? n : 0;
+}
 let vigiaCon = null;
 async function hojaConectar() {
   if (!E.con) {
@@ -82,6 +88,7 @@ function abrirHojaIgual() { $('#hoja').innerHTML = `<div class="asa"></div>${hoj
 function estadoConexion() {
   const A = E.con.avisos;
   if (!A.length) return `<div class="con-estado"><i></i><span><b>Todavía no llega nada</b><small>Aquí dirá «Conectado» cuando quede listo.</small></span></div>`;
+  if (telCallado()) return `<div class="con-estado"><i></i><span><b>Dejó de avisar</b><small>Último aviso ${haceCuanto(A[0].creado)}. Desde entonces hiciste ${telCallado()} compras y ninguna llegó por aquí.</small></span></div>${esAndroid() ? '' : `<ol class="pasos-md"><li>Abre la app <b>Atajos</b> y toca <b>Automatización</b>.</li><li>Abre cada una de <b>Mis Finanzas</b> y elige <b>Ejecutar inmediatamente</b>.</li><li>Si no hay ninguna, toca <b>Volver a instalar</b>.</li></ol>${instalar('', 'Volver a instalar', '')}<div style="height:14px"></div>`}`;
   return `<div class="con-estado ok"><i></i><span><b>${A.some((a) => a.resultado !== 'prueba') ? 'Funcionando' : `Tu ${esAndroid() ? 'Android' : 'iPhone'} ya se comunica`}</b><small>Último aviso ${haceCuanto(A[0].creado)}</small></span></div>
     <details class="con-lista"><summary>Lo último que llegó</summary>${A.map((a) => `<div><span>${esc(VIAS[a.via] || 'Aviso')}${a.texto ? `<small>${esc(a.texto)}</small>` : ''}</span><b class="${a.resultado === 'sin_entender' ? 'mal' : ''}">${esc(RESULTADOS[a.resultado] || a.resultado)}</b><small>${haceCuanto(a.creado)}</small></div>`).join('')}</details>`;
 }

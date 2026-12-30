@@ -74,3 +74,15 @@ test('mil combinaciones al azar: nunca se toca una compra y lo que sale es lo qu
     const pares = B.filter((m) => x.por.get(m.id) === 'par'), sale = pares.filter((m) => m.tipo === 'transferencia').reduce((a, m) => a + m.m, 0), entra = pares.filter((m) => m.tipo === 'deposito').reduce((a, m) => a + m.m, 0); assert.equal(sale, entra);
   }
 });
+test('lo que pagas a una tarjeta que no avisa sus compras cuenta como gasto, y se quita al llegar el detalle', () => {
+  const W = vm.runInContext('comprasSinVer', c), B = { 7788: { banco: 'bbva', tipo: 'credito' }, 5555: { banco: 'nu', tipo: 'debito' } }, ve = (L, t = B, p = (m) => m.tipo === 'transferencia') => W(L, t, p).map((x) => [x.tj, x.m]);
+  const pago = (m, f = '2026-12-15', x = {}) => mov('transferencia', m, { c: 'BBVA MEXICO ·7788', f, ...x }), com = (m, f, x = {}) => mov('compra', m, { tj: '7788', f, ...x });
+  assert.deepEqual(ve([pago(550)]), [['7788', 550]]);
+  assert.deepEqual(ve([com(648, '2026-12-01'), pago(656)]), [], 'ya se veía esa compra; lo demás son centavos');
+  assert.deepEqual(ve([com(200, '2026-12-01'), pago(500), pago(300, '2026-12-20')]), [['7788', 300], ['7788', 300]], 'una compra no tapa dos pagos');
+  assert.deepEqual(ve([com(10, '2026-12-01', { fmt: 'X' }), pago(500)]), [], 'con su estado de cuenta no se supone nada');
+  assert.deepEqual(ve([pago(500, '2026-12-15', { c: 'NU MEXICO ·5555' })]), [], 'a una cuenta de débito es dinero tuyo');
+  assert.deepEqual(ve([pago(500)], B, () => false), [], 'si dijiste que fue gasto, no se suma otra vez');
+  const P = { NU: { banco: 'nu', tipo: 'credito', pagos: [{ f: '2026-12-15', m: 339 }], pagado: { f: '2026-12-15', m: 339 } } };
+  assert.deepEqual(ve([], P), [['NU', 339]]); assert.deepEqual(ve([mov('transferencia', 339, { c: 'X', f: '2026-12-14' })], P, () => false), []);
+});

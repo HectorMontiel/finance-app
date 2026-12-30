@@ -56,3 +56,12 @@ test('estado de cuenta de un crédito: saldo, mensualidad, plazo y sin inventar 
   c.R2 = hoja([[[30, 'BANORTE']], [[30, 'Estado de cuenta Crédito Hipotecario']], [[30, 'Del 1 al 30 de noviembre de 2026']], [[30, 'Saldo insoluto de capital'], [220, 'Pago mensual'], [380, 'Plazo']], [[30, '$1,234,567.89'], [220, '$12,345.67'], [380, '240 meses']], [[30, 'Pagos realizados'], [220, '14']], [[30, 'Número de crédito: 0001234567']], [[30, 'Tasa anual fija 10.5 %']], [[30, 'Seguro de vida y seguro de daños a la vivienda']]]);
   const q = js("leerEstado(R2, 'x.pdf')").prestamo; assert.deepEqual([q.banco, q.tipo, q.falta, q.cuota, q.van, q.de], ['banorte', 'hipotecario', 1234567.89, 12345.67, 14, 240]);
 });
+test('historial: numera cada pago y dice cuál no avisó el banco; el recibo que toca no cuenta como pagado', () => {
+  js(`E.aj = { deudas: [{ id: 'd', g: 'cr:bbva:automotriz', tipo: 'automotriz', banco: 'bbva', n: '', falta: 190000, cuota: 5000, dia: 4, van: 24, de: 72, vanAl: '2026-12-16', al: '2026-12-16' }] }; E.creds = null;
+    E.perfil = { creditos: { a: { banco: 'bbva', tipo: 'automotriz', num: '9999', van: 21, de: 72, f: '2026-10-01', m: 5000, pagos: [] } } };
+    E.movs = ['2026-11-30', '2026-10-30', '2026-10-01', '2026-07-31'].map((f, i) => ({ id: 'h' + i, tipo: 'compra', f, m: 5000 + i, c: 'PROCREDIT', credito: 'cr:bbva:automotriz', sub_cr: 'automotriz', cr_n: 'BBVA' }))`);
+  const x = js('creditos()[0]'); assert.deepEqual([x.van, x.quedan, x.dia, x.sigue], [23, 49, 30, '2026-12-30']);
+  assert.deepEqual([...js("pagosCr(creditos()[0]).map((p) => p.n + ' ' + p.k + ' ' + (p.m ? p.m.m : '-'))")], ['23 2026-11 5000', '22 2026-10 5001', '21 2026-10 5002', '20 2026-08 -', '19 2026-07 5003']);
+  assert.equal(js("mesCr('2026-10-01', 30)"), '2026-09'); assert.equal(js("mesCr('2026-10-04', 4)"), '2026-10');
+  assert.equal(js("creditoDeMov({ id: 'z', tipo: 'transferencia', c: 'COMPARTAMOS ·1234' }, 'T:z', new Map())"), null, 'mandar dinero a una cuenta de Compartamos no es un préstamo');
+});
