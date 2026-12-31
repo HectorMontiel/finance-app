@@ -25,7 +25,7 @@ function dobles(movs, desde) {
 }
 function hallazgos() {
   const d = masDias(iso(hoy()), -LEY_DIAS), R = reclamos(), out = [], pon = (t, m, s) => { if (!R[m.id] && !out.some((x) => x.m.id === m.id)) out.push({ t, m, s }); };
-  for (const { m, otra } of dobles(E.movs, d)) pon('doble', m, `Dos veces el ${fDia(m.f)}: ${otra.h} y ${m.h}`);
+  for (const { m, otra } of dobles(E.movs, d)) if (!(E.aj.cambios[m.id] || {}).dos) pon('doble', m, `Dos veces el ${fDia(m.f)}: ${otra.h} y ${m.h}`);
   for (const x of suscripciones()) if (x.baja) for (const m of x.movs) if (m.f > x.baja && m.f >= d) pon('baja', m, `La cancelaste el ${fDia(x.baja)} y te volvió a cobrar`);
   for (const m of E.movs) if (m.f >= d && esGasto(m) && m.m >= 20 && !m.credito && ES_COMISION.test(m.c)) pon('comision', m, `Tu banco te la cobró el ${fDia(m.f)}`);
   return out;
@@ -220,7 +220,7 @@ function garantias(M = E.movs, h = iso(hoy())) {
   const L = [], d = masDias(h, -90);
   for (const m of M) {
     if (m.f < d) break;
-    if (m.tipo !== 'compra' || m.m < 200 || (m.msi && m.msi.i > 1) || (m.trozo && m.trozo.i > 1) || m.dev >= m.m) continue;
+    if (m.tipo !== 'compra' || (typeof prestada === 'function' && M === E.movs && prestada(m)) || m.m < 200 || (m.msi && m.msi.i > 1) || (m.trozo && m.trozo.i > 1) || m.dev >= m.m) continue;
     const linea = m.sub === 'tienda en línea' || EN_LINEA.test(`${m.nombre} ${m.c}`);
     if (!(m.cat === 'compras' && CON_GARANTIA.includes(m.sub)) && !(linea && m.cat === 'compras')) continue;
     const dev = linea ? masHabiles(m.f, 5) : '', gar = masDias(m.f, 90);
@@ -256,6 +256,7 @@ function vistaDinero() {
   ${X.H.length ? `<div class="seccion"><h2>Revisa estos cobros</h2></div><div class="tarjeta plana completa">${X.H.map((x) => fila('reclamar', `data-id="${esc(x.m.id)}" data-t="${x.t}"`, 'var(--critico)', 'i-alerta', esc(x.m.nombre), esc(x.s), fmt2(totalMov(x.m)))).join('')}</div>` : ''}
   ${reclamosL.length ? `<div class="seccion"><h2>Tus reclamos</h2></div><div class="tarjeta plana completa">${reclamosL.map((x) => fila('reclamar', `data-id="${esc(x.id)}"`, x.s.e === 'gane' ? 'var(--bien)' : 'var(--aviso)', x.s.e === 'gane' ? 'i-check' : 'i-calendario', esc(x.r.n), EST[x.s.e], fmt2(x.r.m))).join('')}</div>` : ''}
   ${!X.H.length && !reclamosL.length ? `<div class="seccion"><h2>Reclamos</h2></div><div class="tarjeta">${vacio('i-check', 'No veo cobros raros', 'Reviso cobros dobles, comisiones y suscripciones canceladas')}</div>` : ''}
+  ${(() => { const n = paresCobro().length + (E.dudosos || []).length; return n ? `<div class="tarjeta plana completa" style="margin-top:12px">${fila('pares', '', 'var(--aviso)', 'i-alerta', '¿Uno o dos cobros?', `${n} que ${n === 1 ? 'parece repetido' : 'parecen repetidos'} en tu historial`)}</div>` : ''; })()}
   <p class="texto-3 peq" style="margin:10px 4px">¿Otro cobro que no reconoces? Ábrelo en Gastos y toca «Reclamar».</p>${av ? `<button class="enlace mas-p" data-acc="irAlertas">Ver ${av} ${av === 1 ? 'aviso' : 'avisos'} de tus cargos</button>` : ''}</div><div>
   ${fugas.length ? `<div class="seccion"><h2>Por dónde se te va</h2><span class="texto-3 peq">al mes</span></div><div class="tarjeta plana">${fugas.map((x) => fila(x[1], x[2], x[3], x[4], x[5], x[6], fmt(x[0]))).join('')}</div>` : ''}
   <button class="enlace mas-p" data-acc="aAhorrar">Más formas de gastar menos</button>${tarjetaGasolina()}</div></div>`;

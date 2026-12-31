@@ -112,6 +112,8 @@ function productoDe(tj) {
   if (!deSantander && !banco && ms.length && !/^\d+$/.test(tj)) return 'sinbanco';
   const compras = ms.filter((m) => m.tipo === 'compra');
   if (compras.length < ms.length / 2) return 'cuenta';
+  // El banco ya dijo cuál es.
+  if (propio) return ficha.tipo === 'debito' ? 'debito' : /^LikeU/.test(propio) ? 'likeu' : /^Unique/.test(propio) ? 'puntos' : 'santander';
   // Se reconoce por lo que devuelve en farmacias y restaurantes (6/5 % crédito, 3/2 % débito).
   const tasas = compras.filter((m) => cbDe(m) && ['restaurantes', 'farmacias'].includes(giroDe(m))).map((m) => (100 * cbDe(m)) / m.original);
   if (tasas.length) return mediana(tasas) >= 4 ? 'likeu' : 'debito';
@@ -125,8 +127,11 @@ function fichaTarjeta(tj) {
   let p = PRODUCTOS[prod];
   const bk = ficha.banco || (prod === 'nueva' && ((E.movs.find((m) => m.tj === tj && m.extra && m.extra.banco) || { extra: {} }).extra.banco)) || '';
   if (prod === 'nueva') p = { ...p, color: COLOR_DE[bk] || p.color, banco: BANCOS_N[bk] || 'Otro banco', n: ficha.n || 'Tarjeta', tipo: ficha.tipo === 'debito' ? 'Débito' : 'Crédito' };
+  // Su nombre sale solo de lo que dice el banco: «Nómina digital», «Fiesta Rewards Oro». El que tú pongas siempre manda.
+  else if (!mia && ficha.n && (ficha.nf || ficha.dig)) p = { ...p, n: ficha.n, tipo: ficha.tipo === 'debito' ? 'Débito' : prod === 'cuenta' ? p.tipo : 'Crédito' };
+  if (!mia && ficha.dig && !/digital/i.test(p.n)) p = { ...p, n: `${p.n} digital` };
   // Beneficios investigados: los comprobados en la página del banco corrigen la tabla; los demás sólo la completan.
-  const busca = BUSCA[prod] || (prod === 'nueva' && bk && ficha.n && !['Crédito', 'Débito'].includes(ficha.n) ? [bk, ficha.n] : null);
+  const busca = BUSCA[prod] || ((prod === 'nueva' || prod === 'santander') && bk && ficha.n && !['Crédito', 'Débito'].includes(ficha.n) ? [bk, ficha.n] : null);
   const ben = busca ? (E.benef || {})[claveProd(...busca)] : null;
   if (ben && ben.estado !== 'sin_datos') {
     const of = (ben.fuentes || []).some((f) => f.oficial), t = ben.tasas || {};
@@ -233,7 +238,6 @@ function panelTarjeta(tj) {
   const kHoy = mesDe(iso(hoy())), k = mesTj(tj);
   const ms = E.movs.filter((m) => m.tj === tj && esGasto(m) && mesDe(m.f) === k);
   const cb = cbDelMes(tj, k), g = suma(ms), pasado = sumaCb(E.movs.filter((m) => m.tj === tj && mesDe(m.f) === k)) > cb, hayCb = E.movs.some((m) => m.tj === tj && cbDe(m)) || F.tope > 0;
-  const cats = agrupar(ms, 'cat').slice(0, 5);
   const meses = [5, 4, 3, 2, 1, 0].map((i) => mesMas(kHoy, -i));
   const serie = meses.map((x) => ({ x, v: cbDelMes(tj, x) })), maxCb = Math.max(1, ...serie.map((s) => s.v));
   const anio = cbEntre(kHoy.slice(0, 4) + '-01', kHoy, tj);
@@ -253,8 +257,8 @@ function panelTarjeta(tj) {
         ${F.tope ? `<span class="tope"><i style="width:${(frac * 100).toFixed(1)}%"></i></span><span class="de">${pasado ? `llegaste al tope de ${fmt(F.tope)}` : `de ${fmt(F.tope)} al mes`}</span>` : `<span class="de">${g ? ((100 * cb) / g).toFixed(1) : 0} % de lo gastado</span>`}</div>`
     : `<div class="tarjeta panel-g"><span class="et">Cashback</span><span class="cifra-t">No da</span><span class="de">en esta tarjeta</span></div>`}
     </div>
-    ${cats.length ? `<div class="seccion"><h2>En qué la usas</h2></div><div class="tarjeta plana">${cats.map((c) => { const C = CATS[c.k] || CATS.otros; const v = c.total; return `<button class="cat-fila" data-acc="movsTarjeta" data-tj="${esc(tj)}" data-cat="${esc(c.k)}" style="--c:${C.c}"><span class="cat-ic chico">${ic('c-' + c.k)}</span><span class="cuerpo"><span class="arriba"><b>${esc(C.n)}</b><span class="monto num">${fmt(v)}</span></span><span class="barrita"><i style="width:${g ? ((100 * v) / g).toFixed(1) : 0}%"></i></span></span></button>`; }).join('')}</div>` : ''}
-    ${ms.length ? `<div class="seccion"><h2>Últimos con esta tarjeta</h2><button class="enlace" data-acc="movsTarjeta" data-tj="${esc(tj)}">Ver todos</button></div><div class="tarjeta plana">${ms.slice(0, 5).map(filaMov).join('')}</div>` : `<div class="tarjeta" style="margin-top:12px">${vacio('i-tarjeta', 'Sin movimientos este mes', '')}</div>`}`;
+    ${numerosDe(ms, k)}${bloqueCambio(k, tj)}${bloqueDesglose(ms, { desde: `${k}-01`, hasta: `${mesMas(k, 1)}-01` }, tj)}
+    ${ms.length ? `<div class="seccion"><h2>Movimientos</h2><button class="enlace" data-acc="movsTarjeta" data-tj="${esc(tj)}" data-todo="1">Todo el historial</button></div>${ms.length > 1 ? segOrden(E.tjOrden, 'ordenTj') : ''}${listaOrdenada(ms, E.tjOrden, tj, E.tjTodos ? 0 : 15)}${ms.length > 15 ? `<button class="btn ancho" style="margin-top:10px" data-acc="tjTodos">${E.tjTodos ? 'Ver menos' : `Ver los ${ms.length}`}</button>` : ''}` : `<div class="tarjeta" style="margin-top:12px">${vacio('i-tarjeta', 'Sin movimientos este mes', '')}</div>`}`;
 }
 
 function bloqueBeneficios(F) {

@@ -28,6 +28,17 @@ def corre(b, ancho, tema):
     # tarjetas: por nombre, y sus pestañas
     t('#barra [data-ir=tarjetas]').click(); t('#puntos .chip:nth-child(2)').click(); g.wait_for_timeout(300); assert g.evaluate("E.tj===document.querySelector('#puntos .on').dataset.tj")
     for v in ['benef', 'mas', 'gastos']: t(f'[data-acc=tjVer][data-v={v}]').click()
+    # ordenar y desglosar, en la tarjeta y en la lista; el día se abre
+    g.evaluate("E.tj=E.movs.find(m=>m.tj!=='EFECTIVO'&&esGasto(m)).tj; E.tjMes=mesDe(iso(hoy())); repintar()")
+    for v in ['com', 'dias', 'tam', 'cat']: t(f'[data-acc=dsgV][data-v={v}]').click(); assert g.locator('.cat-fila .det').count()
+    if g.locator('[data-acc=ordenTj]').count(): t('[data-acc=ordenTj][data-v=mayor]').click(); assert 'on' in t('[data-acc=ordenTj][data-v=mayor]').get_attribute('class')
+    assert g.evaluate('document.documentElement.scrollWidth') <= ancho; g.screenshot(path=f'{__import__("tempfile").gettempdir()}/tj_{ancho}.png', full_page=True)
+    t('#barra [data-ir=movimientos]').click(); monto = "[...document.querySelectorAll('.fila .monto')].filter(x=>!x.closest('#hoja')).map(x=>parseFloat(x.textContent.replace(/[^0-9.]/g,'')))"
+    g.evaluate("E.f.q=''; E.f.desde=null; E.f.tj=null; E.f.cat=null; E.f.todo=true; repintar()")
+    t('[data-acc=ordenMov][data-v=menor]').click(); M = g.evaluate(monto); assert len(M) > 5 and M == sorted(M), M[:9]
+    t('[data-acc=ordenMov][data-v=mayor]').click(); M = g.evaluate(monto); assert M == sorted(M, reverse=True); g.screenshot(path=f'{__import__("tempfile").gettempdir()}/ord_{ancho}.png')
+    t('[data-acc=ordenMov][data-v=""]').click(); t('button.dia').click(); assert not ver()[1]; t('#hoja [data-acc=cerrar]').click()
+    t('[data-acc=pestGastos][data-v=resumen]').click(); assert g.evaluate('document.documentElement.scrollWidth') <= ancho; g.screenshot(path=f'{__import__("tempfile").gettempdir()}/res_{ancho}.png', full_page=True)
     chicos = g.evaluate("[...document.querySelectorAll('#barra button')].filter(b=>b.getBoundingClientRect().height<44).length"); assert not chicos
     g.screenshot(path=f'{__import__("tempfile").gettempdir()}/nav_{ancho}_{tema}.png'); assert not err, err; print(ancho, tema, 'bien'); c.close()
 with sync_playwright() as p:

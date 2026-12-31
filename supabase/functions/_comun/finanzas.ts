@@ -166,7 +166,12 @@ function porFormato(t: string, id: string, asunto = "", llegada = ""): Mov | nul
 export const ORDEN: Record<string, number> = { A: 0, D: 1, C: 2, U: 3, B: 4, T: 0, S: 1, R: 0, Q: 1, G: 8 };
 const minutos = (h?: string | null) => (h ? +h.slice(0, 2) * 60 + +h.slice(3, 5) : null);
 export function esDuplicado(x: Mov, p: Mov): boolean {
-  if (x.tipo !== p.tipo || x.fmt === p.fmt || x.f !== p.f || Math.abs(x.m - p.m) > 0.004) return false;
+  if (x.tipo !== p.tipo || x.f !== p.f || Math.abs(x.m - p.m) > 0.004) return false;
+  const e = x.extra || {}, q = p.extra || {}, igual = (k: string) => !!e[k] && e[k] === q[k], otra = (k: string) => !!e[k] && !!q[k] && e[k] !== q[k];
+  if (igual("aut") || igual("ras")) return true;
+  if (otra("aut") || otra("ras")) return false; // el banco les dio folio distinto: son dos
+  // Mismo formato: sólo es repetido si coincide hasta el segundo; dos cobros iguales nunca caen en el mismo.
+  if (x.fmt === p.fmt) return igual("seg") && x.h === p.h && x.c === p.c && (x.tj || "") === (p.tj || "");
   const a = x.tj || "", b = p.tj || "";
   if (a && b && !a.endsWith(b) && !b.endsWith(a) && x.fmt !== "U" && p.fmt !== "U") return false;
   if (x.tipo === "transferencia" && x.c.slice(-4) !== p.c.slice(-4)) return false;

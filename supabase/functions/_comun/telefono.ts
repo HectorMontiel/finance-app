@@ -1,4 +1,5 @@
 // Entiende lo que manda el teléfono (iPhone o Android): el pago de Apple Pay o el texto de una notificación.
+import { conHuella, huella } from "./huella.ts";
 import { PATRONES } from "./reglas.ts";
 import { leerGeneral } from "./general.ts";
 import { categorizarRegla, claveDe, type Mov } from "./finanzas.ts";
@@ -118,7 +119,7 @@ export function leerTelefono(cuerpo: Record<string, unknown>, via: string, ahora
     const mov: Mov = { id, f: ff, h: hh, m: v, tipo: cajero ? "retiro" : "compra", c: cajero ? "RETIRO EN CAJERO" : limpia(b[2]), tj: b[4], fmt: "N", extra: { banco: "banamex" } };
     mov.cat_auto = categorizarRegla(mov.c, mov.tipo);
     mov.clave = claveDe(mov);
-    return { estado: "mov", mov, fuente: "N", ficha };
+    return { estado: "mov", mov: conHuella(mov, todo), fuente: "N", ficha };
   }
   const conTarjeta = TJ.test(todo);
   if ((PROMO.test(todo) && !conTarjeta) || PAGO_TARJETA.test(todo) || !GASTO.test(todo)) return { estado: "ignorado" };
@@ -129,7 +130,9 @@ export function leerTelefono(cuerpo: Record<string, unknown>, via: string, ahora
   if (!g) return { estado: "sin_entender" };
   const retiro = /retir/i.test(todo) && !/compra/i.test(todo);
   const extra: Record<string, string> = {};
-  const lugar = retiro ? "RETIRO EN CAJERO" : limpia(plano.match(EN)?.[1] || (g.c === "COMERCIO SIN NOMBRE" ? "" : g.c));
+  // «CON TARJETA DE CRÉDITO **1234, EL» no es un comercio.
+  const esLugar = (c = "") => (/^(?:con |de |a |tu |la )*tarjeta\b|\*{2}\s*\d{3,4}/i.test(c.trim()) ? "" : c);
+  const lugar = retiro ? "RETIRO EN CAJERO" : limpia(esLugar(plano.match(EN)?.[1]) || (g.c === "COMERCIO SIN NOMBRE" ? "" : esLugar(g.c)));
   const duda = (g.extra.revisar || "").split(",").filter((x) => x && x !== "fecha" && x !== "tipo" && x !== "comercio");
   if (!lugar) duda.push("comercio");
   if (duda.length) Object.assign(extra, { revisar: duda.join(","), montos: g.extra.montos || g.m.toFixed(2), texto: plano.slice(0, 400) });
@@ -143,5 +146,6 @@ export function leerTelefono(cuerpo: Record<string, unknown>, via: string, ahora
   // Si el aviso nombra la tarjeta, se da de alta sola con su nombre.
   const nom = plano.match(/tarjeta (?:de (?:cr[eé]dito|d[eé]bito) )?([a-záéíóúñ ]{3,30}?)\s*(?:terminaci[oó]n|terminada en|\*|•|\d{4})/i)?.[1] || "";
   const ficha = banco && /^\d{3,4}$/.test(mov.tj || "") ? fichaDe(banco, `${/d[eé]bito/i.test(plano) ? "DEBITO " : ""}${nom.replace(/\b(con|en|tu|su|terminaci[oó]n)\b.*/i, "")}`) : undefined;
-  return { estado: "mov", mov, fuente: "N", ficha };
+  // La hora es la de llegada, no la del cobro: aquí sólo sirve el folio.
+  return { estado: "mov", mov: { ...mov, extra: { ...huella(todo), ...extra } }, fuente: "N", ficha };
 }

@@ -185,11 +185,31 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.peso_nombre(text, text, text, text) from public, anon, authenticated;
 
+/* ¿Dos nombres son el mismo lugar? «MERCADOPAGO *AMOKAFE» y «AMOKAFÉ, QUERÉTARO, QRO» sí.
+   Sólo se usa cuando monto y tarjeta ya coinciden. Se ignoran la ciudad, la pasarela y las palabras de relleno. */
+create or replace function public.palabras_comercio(c text) returns text[]
+language sql immutable set search_path = '' as $$
+  select coalesce(array_agg(p), '{}') from regexp_split_to_table(
+    translate(upper(split_part(coalesce(c, ''), ',', 1)), 'ÁÉÍÓÚÜÑÀÈÌÒÙ', 'AEIOUUNAEIOU'), '[^A-Z0-9]+') p
+  where length(p) >= 4 and p !~ '^\d+$' and p <> all ('{MERCADOPAGO,MERPAGO,MERCADO,PAGO,PAGOS,PAYPAL,CLIP,CLIPMX,PAYU,OPENPAY,CONEKTA,ZETTLE,STRIPE,PAYMNTZ,BZPAY,SYSPAGO,REST,RESTAURANTE,SUCURSAL,TIENDA,TIENDAS,SERVICIO,SERVICIOS,COMERCIAL,COMERCIO,NOMBRE,OPERADORA,GRUPO,MEXICO,MEXICANA,SAPI,CENTRO,PLAZA,QUERETARO,LEON,GUADALAJARA,MONTERREY,PUEBLA,CDMX,TARJETA,CREDITO,DEBITO,FARMACIA,FARMACIAS,GASOLINERA,HOTEL,SUPER}'::text[]);
+$$;
+create or replace function public.mismo_lugar(a text, b text) returns boolean
+language sql immutable set search_path = '' as $$
+  select exists (select 1 from unnest(public.palabras_comercio(a)) x, unnest(public.palabras_comercio(b)) y
+      where x = y or (least(length(x), length(y)) >= 5 and (starts_with(x, y) or starts_with(y, x))))
+    or (select length(least(j, k)) > 0 and least(length(j), length(k)) >= 6 and (position(j in k) > 0 or position(k in j) > 0)
+        from (select array_to_string(public.palabras_comercio(a), '') j, array_to_string(public.palabras_comercio(b), '') k) z);
+$$;
+revoke all on function public.palabras_comercio(text), public.mismo_lugar(text, text) from public, anon, authenticated;
+
 /* Guarda un movimiento o lo une con el mismo pago que ya llegó por otra vía.
    Vías (extra.fuentes): W Apple Pay al pagar, V notificación de Wallet, N notificación del banco, C correo.
    Cada vía avisa una vez por pago: dos avisos de la MISMA vía son dos pagos; de vías distintas, con el
    mismo monto, casi a la misma hora y con tarjeta compatible, son uno. El candado evita que dos avisos
-   simultáneos se guarden dos veces. */
+   simultáneos se guarden dos veces.
+   Wallet a veces avisa HORAS después y con otro nombre: si es la misma tarjeta y el mismo lugar se une hasta
+   24 h después. Si el nombre no lo aclara, se guarda con revisar = 'doble': la app NO lo suma y pregunta.
+   En cuanto el banco avisa de ese pago, la duda se quita sola. */
 create or replace function public.guardar_movimiento(uid uuid, x jsonb, fuente text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -200,11 +220,25 @@ declare
   xbanco text := coalesce(ex->>'banco', case when fuente = 'C' then 'santander' end);
   xf date := (x->>'f')::date;
   xh text := nullif(x->>'h', '');
-  resuelta text; supuesta text; nex jsonb; ntj text; gana boolean; otro text;
+  resuelta text; supuesta text; nex jsonb; ntj text; gana boolean; otro text; duda text; mismo text;
 begin
   perform pg_advisory_xact_lock(hashtextextended(uid::text, 13));
   if fuente = 'C' and exists (select 1 from public.movimientos where user_id = uid and (id = x->>'id' or extra->>'correo' = x->>'id')) then
     return jsonb_build_object('estado', 'repetido', 'id', x->>'id');
+  end if;
+
+  -- La huella manda: mismo folio, rastreo o segundo exacto = el mismo cobro; folios distintos = dos cobros.
+  if ex ?| array['aut', 'ras'] then
+    select m.id, coalesce(m.extra->>'fuentes', 'C') into mismo, otro from public.movimientos m
+      where m.user_id = uid and m.m = (x->>'m')::numeric and m.tipo = x->>'tipo' and m.f between xf - 5 and xf + 5
+        and (m.extra->>'aut' = ex->>'aut' or m.extra->>'ras' = ex->>'ras') order by abs(m.f - xf) limit 1;
+    if mismo is not null and position(fuente in otro) > 0 then return jsonb_build_object('estado', 'repetido', 'id', mismo); end if;
+  end if;
+  if fuente = 'C' and ex ? 'seg' and mismo is null then
+    select m.id into otro from public.movimientos m where m.user_id = uid and m.f = xf and m.h = xh and m.extra->>'seg' = ex->>'seg'
+      and m.m = (x->>'m')::numeric and m.tipo = x->>'tipo' and m.c = x->>'c' and m.tj is not distinct from xtj and m.fmt = x->>'fmt'
+      and position('C' in coalesce(m.extra->>'fuentes', 'C')) > 0 and coalesce(m.extra->>'aut', '') = coalesce(ex->>'aut', '') limit 1;
+    if found then return jsonb_build_object('estado', 'repetido', 'id', otro); end if;
   end if;
 
   -- Wallet da el nombre de la tarjeta, no su terminación: lo que tú dijiste o lo ya aprendido.
@@ -238,31 +272,59 @@ begin
     select * into q from public.movimientos m where m.user_id = uid and m.tipo = x->>'tipo' and m.m = (x->>'m')::numeric
       and position(fuente in coalesce(m.extra->>'fuentes', 'C')) > 0 and (m.clave = x->>'clave' or fuente <> 'W')
       and (m.extra->>('t' || fuente))::numeric > extract(epoch from now()) - 90
+      and coalesce(m.extra->>'aut', ex->>'aut', '') = coalesce(ex->>'aut', m.extra->>'aut', '')
       and (m.tj is not distinct from xtj or m.tj !~ '^\d{3,4}$' or m.extra ? 'sup' or xtj is null)
       order by m.creado desc limit 1;
     if found then return jsonb_build_object('estado', 'repetido', 'id', q.id); end if;
   end if;
 
-  select m.* into q from public.movimientos m
-  where m.user_id = uid and m.f between xf - 1 and xf + 1 and m.tipo = x->>'tipo' and m.m = (x->>'m')::numeric
+  if mismo is not null then select m.* into q from public.movimientos m where m.user_id = uid and m.id = mismo;
+  else select m.* into q from public.movimientos m
+  where m.user_id = uid and coalesce(m.extra->>'aut', ex->>'aut', '') = coalesce(ex->>'aut', m.extra->>'aut', '') and m.f between xf - 1 and xf + 3 and m.tipo = x->>'tipo' and m.m = (x->>'m')::numeric
     and position(fuente in coalesce(m.extra->>'fuentes', 'C')) = 0
-    and case when m.h is null or xh is null then m.f = xf
+    and case when m.h is null or xh is null then m.f = xf or (m.fmt = 'X' and m.f - xf between 0 and 3) -- el estado de cuenta trae la fecha de cargo
+        -- Aviso atrasado de Wallet, o el correo de un pago que Wallet avisó tarde
+        when (right(m.tj, 3) = right(coalesce(xtj, supuesta), 3) or m.extra->>'banco' = xbanco)
+          and (public.mismo_lugar(m.c, x->>'c') or public.mismo_lugar(m.extra->>'otro', x->>'c'))
+          and ((fuente in ('W', 'V') and (xf + xh::time) - (m.f + m.h::time) between interval '0' and interval '24 hours')
+            or (fuente = 'C' and m.extra->>'fuentes' ~ '^[WV]+$' and (m.f + m.h::time) - (xf + xh::time) between interval '0' and interval '24 hours')) then true
         else abs(extract(epoch from (m.f + m.h::time) - (xf + xh::time))) <= case when m.clave = x->>'clave' then 10800 else 900 end end
     and (xtj is null or m.tj is null or m.tj !~ '^\d{3,4}$' or coalesce(m.extra ? 'sup', false) or right(m.tj, 3) = right(xtj, 3))
     and (xbanco is null or coalesce(m.extra->>'banco', case when position('C' in coalesce(m.extra->>'fuentes', 'C')) > 0 then 'santander' end, xbanco) = xbanco)
   order by coalesce(right(m.tj, 3) = right(xtj, 3), false) desc, (m.clave = x->>'clave') desc,
     abs(coalesce(extract(epoch from (m.f + m.h::time) - (xf + xh::time)), 0))
   limit 1;
+  end if;
 
-  if not found then
+  if q.id is null then
     ex := ex || jsonb_build_object('fuentes', fuente);
     if fuente <> 'C' then ex := ex || jsonb_build_object('t' || fuente, extract(epoch from now())::bigint::text); end if;
     if xtj is null and supuesta is not null then ex := ex || '{"sup":"1"}'::jsonb; end if;
     xtj := coalesce(xtj, supuesta, left(cartera, 24));
+    -- Sólo lo dijo Wallet y hay un cobro igual que el banco ya avisó: puede ser el mismo.
+    if fuente in ('W', 'V') and xh is not null then
+      select m.id into duda from public.movimientos m
+      where m.user_id = uid and m.f between xf - 3 and xf and m.h is not null and m.tipo = x->>'tipo' and m.m = (x->>'m')::numeric
+        and coalesce(m.extra->>'fuentes', 'C') ~ '[CN]'
+        and (right(m.tj, 3) = right(xtj, 3) or (m.tj !~ '^\d{3,4}$' and m.extra->>'banco' = xbanco))
+        and (xf + xh::time) - (m.f + m.h::time) between interval '0' and
+          case when public.mismo_lugar(m.c, x->>'c') or public.mismo_lugar(m.extra->>'otro', x->>'c') then interval '72 hours' else interval '24 hours' end
+      order by m.f desc, m.h desc limit 1;
+      if duda is not null then ex := (ex - 'montos' - 'texto') || jsonb_build_object('revisar', 'doble', 'doble', duda); end if;
+    end if;
     insert into public.movimientos (user_id, id, f, h, m, tipo, c, tj, clave, cat_auto, fmt, extra)
     values (uid, x->>'id', xf, xh, (x->>'m')::numeric, x->>'tipo', x->>'c', xtj, x->>'clave', x->>'cat_auto', x->>'fmt', ex)
     on conflict (user_id, id) do nothing;
-    return jsonb_build_object('estado', 'nuevo', 'id', x->>'id');
+    -- Al revés: Wallet avisó tarde y el correo se leyó después.
+    if fuente = 'C' and xh is not null then
+      update public.movimientos m set extra = m.extra || jsonb_build_object('revisar', 'doble', 'doble', x->>'id')
+      where m.user_id = uid and m.id = (select o.id from public.movimientos o
+        where o.user_id = uid and o.id <> x->>'id' and o.f between xf and xf + 1 and o.h is not null and o.tipo = x->>'tipo' and o.m = (x->>'m')::numeric
+          and o.extra->>'fuentes' ~ '^[WV]+$' and not o.extra ? 'revisar' and right(o.tj, 3) = right(xtj, 3)
+          and (o.f + o.h::time) - (xf + xh::time) between interval '0' and interval '24 hours'
+        order by o.f, o.h limit 1);
+    end if;
+    return jsonb_build_object('estado', 'nuevo', 'id', x->>'id') || case when duda is null then '{}'::jsonb else jsonb_build_object('duda', duda) end;
   end if;
 
   -- Es el mismo pago. Manda el dato más completo: correo > notificación del banco > Wallet.
@@ -281,11 +343,12 @@ begin
     nex := (nex - 'revisar' - 'montos' - 'texto') || (case when nex ? 'revisar' then ex else ex - 'revisar' - 'montos' - 'texto' end) || jsonb_build_object('correo', x->>'id');
     update public.movimientos set f = xf, h = coalesce(xh, q.h), fmt = x->>'fmt' where user_id = uid and id = q.id;
   else
-    if nex ? 'revisar' and not ex ? 'revisar' then
+    if nex ? 'revisar' and not ex ? 'revisar' and (nex->>'revisar' <> 'doble' or fuente = 'N') then
       nex := nex - 'revisar' - 'montos' - 'texto';
     end if;
     nex := (ex - 'revisar' - 'montos' - 'texto') || nex || jsonb_build_object('t' || fuente, extract(epoch from now())::bigint::text);
   end if;
+  if nex->>'revisar' is distinct from 'doble' then nex := nex - 'doble'; end if;
   nex := nex || jsonb_build_object('fuentes', coalesce(q.extra->>'fuentes', 'C') || fuente);
   update public.movimientos set tj = ntj, extra = nex where user_id = uid and id = q.id;
   if gana then

@@ -1,13 +1,17 @@
 // Lee los correos nuevos de Santander, Banamex y BBVA de cada usuario, los guarda y clasifica.
 // - Con la sesión del usuario: procesa una tanda suya y dice cuántos faltan (la app repite hasta 0).
 // - Con la cabecera x-cron: recorre a todos los usuarios con Gmail conectado (lo nuevo de cada uno).
+import { conHuella } from "../_comun/huella.ts";
+import { type Nombre, nombresEn, ponerNombres } from "../_comun/nombres.ts";
+import { EMISORES } from "../_comun/dominios.ts";
+import { investigar } from "../_comun/alta.ts";
 import { comprobar, deBytes, guardarXml, idsXmlGmail, xmlDeGmail } from "../_comun/facturas.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { CORS, type Mov, ORDEN, categorizarRegla, claveDe, consultasGmail, esDuplicado, esGasolina, json, parsear, sinEntender } from "../_comun/finanzas.ts";
 import { accesoGmail, type Correo, espera, listarIds, pdfDe, traer } from "../_comun/gmail.ts";
 import { abrirBuzon, type Buzon, type FilaBuzon } from "../_comun/buzon.ts";
 import { CONSULTAS_OTROS, leerOtro, otroBanco, sinPagosDeTarjeta, tarjetasDe } from "../_comun/bancos.ts";
-import { CONSULTA_CREDITOS, type AvisoCredito, juntarCreditos, leerCredito, PRESTAN, subCredito } from "../_comun/creditos.ts";
+import { CONSULTA_CREDITOS, type AvisoCredito, juntarCreditos, leerCredito, PRESTAN, prestaDe, subCredito } from "../_comun/creditos.ts";
 import { type AvisoTj, CONSULTAS_TJ, DOMINIOS_TJ, leerAvisoTj, ponerAvisos, sinAjenas } from "../_comun/avisos_tj.ts";
 import { esIncremento, juntarLineas, leerIncremento, leerLinea, type Linea, textoPdf } from "../_comun/lineas.ts";
 
@@ -170,11 +174,11 @@ async function otrosBancos(uid: string, F: Fuente, vistos: Set<string>): Promise
   const ids = await F.otros();
   const correos = await F.traer(ids.filter((i) => !vistos.has(i)).slice(0, 120));
   if (!correos.length) return 0;
-  const leidos = correos.map((c) => { const b = otroBanco(c.de); return b ? leerOtro(b, c.texto, c.id, c.asunto, c.llegada) : { movs: [] }; });
+  const leidos = correos.map((c) => { const b = otroBanco(c.de); if (!b) return { movs: [] }; const o = leerOtro(b, c.texto, c.id, c.asunto, c.llegada); return { ...o, movs: o.movs.map((m) => conHuella(m, c.texto)) }; });
   const tarjetas = Object.assign({}, ...correos.map((c) => { const b = otroBanco(c.de); return b ? tarjetasDe(b, c.texto) : {}; }));
   if (Object.keys(tarjetas).length) {
     const { data: p } = await sb.from("perfiles").select("tarjetas_banco").eq("user_id", uid).maybeSingle();
-    await sb.from("perfiles").update({ tarjetas_banco: { ...(p?.tarjetas_banco || {}), ...tarjetas } }).eq("user_id", uid);
+    await sb.from("perfiles").update({ tarjetas_banco: { ...(p?.tarjetas_banco || {}), ...Object.fromEntries(Object.entries(tarjetas).map(([k, v]) => { const y = p?.tarjetas_banco?.[k]; return [k, { ...(y || {}), ...(v as object), ...(y?.nf ? { n: y.n } : {}) }]; })) } }).eq("user_id", uid);
   }
   const movs = sinPagosDeTarjeta(leidos);
   const n = await guardarMovs(uid, movs);
@@ -186,6 +190,40 @@ async function otrosBancos(uid: string, F: Fuente, vistos: Set<string>): Promise
   const con = new Set(movs.map((m) => m.id));
   await sb.from("correos").upsert(correos.map((c) => ({ user_id: uid, msg_id: c.id, estado: con.has(c.id) ? "ok" : "ignorado" })), { onConflict: "user_id,msg_id" });
   return n;
+}
+
+/** Lo que estos correos dicen de cómo se llama cada tarjeta. */
+async function aprenderNombres(uid: string, correos: Correo[], tjDe: (c: Correo) => string | undefined = () => undefined, revisadas: string[] = []) {
+  const por: Record<string, Nombre[]> = {};
+  for (const c of [...correos].sort((a, b) => a.llegada.localeCompare(b.llegada))) { const b = prestaDe(c.de) || (/@(?:[\w-]+\.)*santander\.com\.mx(?![\w.-])/i.test(c.de) ? "santander" : null); if (b) (por[b] ||= []).push(...nombresEn(c.texto, tjDe(c))); }
+  if (!Object.values(por).some((x) => x.length) && !revisadas.length) return;
+  const { data: p } = await sb.from("perfiles").select("tarjetas_banco").eq("user_id", uid).maybeSingle();
+  // deno-lint-ignore no-explicit-any
+  let F: Record<string, any> = p?.tarjetas_banco || {}; const antes = JSON.stringify(F), nuevas: string[] = [], hoy = new Date().toISOString().slice(0, 10);
+  for (const [b, xs] of Object.entries(por)) { const o = ponerNombres(F, b, xs); F = o.fichas; nuevas.push(...o.nuevas); }
+  for (const k of revisadas) { const q = F[k] ? k : Object.keys(F).find((x) => F[x].num === k); if (q) F[q] = { ...F[q], nb: hoy }; }
+  if (JSON.stringify(F) === antes) return;
+  const { error } = await sb.from("perfiles").update({ tarjetas_banco: F }).eq("user_id", uid); if (error) throw new Error(error.message);
+  investigar([...new Set(nuevas)].map((k) => ({ banco: F[k].banco, n: F[k].n })).filter((x) => !/^(Crédito|Débito|Nómina)$/.test(x.n)));
+}
+
+/** Tarjeta que aún no tiene nombre: se busca en los correos viejos de su banco. Se repite cada 30 días por si ya lo dijo. */
+async function nombrarTarjetas(uid: string, F: Fuente) {
+  if (!F.buscar) return;
+  const { data: p } = await sb.from("perfiles").select("tarjetas_banco").eq("user_id", uid).maybeSingle();
+  const dia = (n: number) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  const { data: ms } = await sb.from("movimientos").select("tj,banco:extra->>banco").eq("user_id", uid).eq("tipo", "compra").gte("f", dia(400)).limit(3000);
+  // deno-lint-ignore no-explicit-any
+  const T: Record<string, any> = p?.tarjetas_banco || {}, de: Record<string, string> = {};
+  for (const m of (ms || []) as { tj: string; banco: string | null }[]) if (/^\d{4}$/.test(m.tj || "") && !T[m.tj]) de[m.tj] = m.banco || "santander";
+  for (const k in T) { const n = /^\d{4}$/.test(k) ? k : T[k].num; if (/^\d{4}$/.test(n || "")) de[n] = T[k].banco; }
+  const faltan = Object.keys(de).filter((n) => { const f = T[n] || Object.values(T).find((x) => x.num === n); return EMISORES[de[n]] && !(f && (f.nf === 2 || (f.nb || "") > dia(30))); }).slice(0, 6), correos: Record<string, Correo> = {}, dueno: Record<string, string> = {};
+  for (const n of faltan) {
+    const q = `{${EMISORES[de[n]].map((d) => `from:${d}`).join(" ")}} "${n}"`;
+    const ids = [...(await F.buscar(`${q} -subject:{compra retiro transferencia deposito depósito pago}`)).slice(0, 30), ...(await F.buscar(`${q} subject:compra`)).slice(0, 3)];
+    for (const c of await F.traer(ids.filter((i) => !correos[i]))) { correos[c.id] = c; if (/compra ha sido registrada/i.test(c.asunto)) dueno[c.id] = n; }
+  }
+  if (faltan.length) await aprenderNombres(uid, Object.values(correos), (c) => dueno[c.id], faltan);
 }
 
 /** Pagos de créditos de auto, casa, personales… y la línea de tus tarjetas. Se guardan en tu perfil; la app los une con el movimiento que ya tenías. */
@@ -207,10 +245,11 @@ async function tarjetasDeCorreo(uid: string, F: Fuente, vistos: Set<string>): Pr
   if (!ids.length) { if (!todo) await sb.from("correos").upsert({ user_id: uid, msg_id: listo, estado: "ignorado" }, { onConflict: "user_id,msg_id" }); return 0; }
   const { data: p } = await sb.from("perfiles").select("nombre,tarjetas_banco").eq("user_id", uid).maybeSingle();
   const { data: au } = await sb.auth.admin.getUserById(uid), yo = String(au?.user?.user_metadata?.full_name || au?.user?.user_metadata?.name || p?.nombre || "");
-  const correos = await F.traer(ids), leidos = correos.map((c) => leerAvisoTj(c.de, c.asunto, c.texto, c.llegada, c.id, yo)).filter(Boolean) as AvisoTj[], otros: string[] = [];
+  const correos = await F.traer(ids), leidos = correos.map((c) => { const a = leerAvisoTj(c.de, c.asunto, c.texto, c.llegada, c.id, yo); return a && a.mov ? { ...a, mov: conHuella(a.mov, c.texto) } : a; }).filter(Boolean) as AvisoTj[], otros: string[] = [];
   for (const n of new Set(leidos.filter((x) => x.ajena && x.num).map((x) => x.num!))) { const { data } = await sb.from("movimientos").select("id").eq("user_id", uid).eq("tj", n).or("fmt.is.null,fmt.neq.O").limit(1); if (data?.length) otros.push(n); }
   const avisos = sinAjenas(p?.tarjetas_banco || {}, leidos, otros);
   if (avisos.length) { const { error } = await sb.from("perfiles").update({ tarjetas_banco: ponerAvisos(p?.tarjetas_banco || {}, avisos) }).eq("user_id", uid); if (error) throw new Error(error.message); }
+  await aprenderNombres(uid, correos);
   const n = await guardarMovs(uid, avisos.map((x) => x.mov).filter(Boolean) as Mov[]);
   await sb.from("correos").upsert(correos.map((c) => ({ user_id: uid, msg_id: marca(c.id), estado: "ignorado" })), { onConflict: "user_id,msg_id" });
   return n;
@@ -231,10 +270,10 @@ async function facturasDeCorreo(uid: string, F: Fuente) {
 }
 
 /** De dónde salen los correos: Gmail u otro buzón (iCloud, Yahoo, Outlook…). Lo demás es igual para todos. */
-interface Fuente { pre: string; completo: boolean; listar(dias: number | null): Promise<string[]>; otros(): Promise<string[]>; creditos(dias: number | null): Promise<string[]>; tarjetas(dias: number): Promise<string[]>; traer(ids: string[]): Promise<Correo[]>; pdf(id: string): Promise<Uint8Array | null>; xmls(dias: number): Promise<string[]>; listo(): Promise<void>; cerrar(): void }
+interface Fuente { pre: string; completo: boolean; listar(dias: number | null): Promise<string[]>; otros(): Promise<string[]>; creditos(dias: number | null): Promise<string[]>; tarjetas(dias: number): Promise<string[]>; buscar?(q: string): Promise<string[]>; traer(ids: string[]): Promise<Correo[]>; pdf(id: string): Promise<Uint8Array | null>; xmls(dias: number): Promise<string[]>; listo(): Promise<void>; cerrar(): void }
 const varias = async (at: string, qs: string[]) => { const ids: string[] = []; for (const q of qs) ids.push(...await listarIds(at, q)); return ids; };
 const deGmail = (uid: string, at: string, completo: boolean): Fuente => ({
-  pre: "", completo, listar: (d) => varias(at, consultasGmail(d)), otros: () => varias(at, CONSULTAS_OTROS), creditos: (d) => listarIds(at, CONSULTA_CREDITOS + (d ? ` newer_than:${d}d` : "")), tarjetas: async (d) => [...new Set(await varias(at, CONSULTAS_TJ.map((q) => `${q} newer_than:${d}d`)))], traer: (ids) => traer(at, ids), pdf: (id) => pdfDe(at, id), xmls: async (d) => xmlDeGmail(at, (await idsXmlGmail(at, d)).slice(0, 250)),
+  pre: "", completo, buscar: (q) => listarIds(at, q), listar: (d) => varias(at, consultasGmail(d)), otros: () => varias(at, CONSULTAS_OTROS), creditos: (d) => listarIds(at, CONSULTA_CREDITOS + (d ? ` newer_than:${d}d` : "")), tarjetas: async (d) => [...new Set(await varias(at, CONSULTAS_TJ.map((q) => `${q} newer_than:${d}d`)))], traer: (ids) => traer(at, ids), pdf: (id) => pdfDe(at, id), xmls: async (d) => xmlDeGmail(at, (await idsXmlGmail(at, d)).slice(0, 250)),
   listo: async () => { await sb.from("perfiles").update({ historial_completo: true }).eq("user_id", uid); }, cerrar: () => {},
 });
 const deBuzon = (f: FilaBuzon, b: Buzon): Fuente => ({
@@ -291,7 +330,7 @@ async function leerFuente(uid: string, F: Fuente, lote: number) {
   const { data: ctas } = await sb.from("movimientos").select("tj").eq("user_id", uid).in("tipo", ["transferencia", "deposito"]).order("f", { ascending: false }).limit(500);
   const cuentas = [...new Set((ctas || []).map((x) => x.tj as string).filter((x) => x?.length === 4))];
   for (const c of correos) {
-    const m = parsear(c.texto, c.id, c.asunto, c.llegada, c.de);
+    const leido = parsear(c.texto, c.id, c.asunto, c.llegada, c.de), m = leido && conHuella(leido, c.texto);
     if (!m) {
       estados.push({ user_id: uid, msg_id: c.id, estado: sinEntender(c.de, c.asunto, c.texto) ? "no" : "ignorado" });
       continue;
@@ -327,12 +366,14 @@ async function leerFuente(uid: string, F: Fuente, lote: number) {
 
   let nuevosMovs = await guardarMovs(uid, guardar);
   if (estados.length) await sb.from("correos").upsert(estados, { onConflict: "user_id,msg_id" });
+  try { const tjs = new Map(movs.map((m) => [m.id, m.tj])); await aprenderNombres(uid, correos, (c) => tjs.get(c.id)); } catch (e) { console.error("nombres", String(e)); }
 
   const pendientes = Math.max(0, nuevos.length - correos.length);
   if (!pendientes) {
     try { nuevosMovs += await otrosBancos(uid, F, vistos); } catch (e) { console.error("otros bancos", String(e)); }
     try { await creditosDeCorreo(uid, F, vistos); } catch (e) { console.error("créditos", String(e)); }
     try { nuevosMovs += await tarjetasDeCorreo(uid, F, vistos); } catch (e) { console.error("tarjetas", String(e)); }
+    try { await nombrarTarjetas(uid, F); } catch (e) { console.error("nombrar", String(e)); }
     try { await facturasDeCorreo(uid, F); } catch (e) { console.error("facturas", String(e)); }
     await sb.rpc("revisar_sin_confirmar", { uid });
   }

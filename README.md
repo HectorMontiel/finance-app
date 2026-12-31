@@ -96,3 +96,9 @@ los avisos de un mismo pago que llegan por varias vías. Pruebas:
 - `docs/dinero.js`: garantías y devoluciones (arts. 56 y 77 LFPC).
 - Menú: Hoy, Gastos (lista y análisis en una fila de pestañas), Ahorra, Plan, Tarjetas. El botón de atrás del teléfono regresa a la pantalla anterior.
 - Pruebas: `tests/super.test.js`, `tests/navegacion.py` (con el sitio local en el puerto 8650).
+
+### v47: un pago, una vez; y saber qué hacer con lo que gastas
+- `supabase/functions/_comun/huella.ts`: la huella de cada cobro (`extra.aut` autorización, `extra.ras` rastreo o folio, `extra.seg` segundo exacto). `guardar_movimiento` une dos avisos con la misma huella y nunca une dos con folios distintos. Apple Pay puede avisar horas después y con otro nombre: se une si es la misma tarjeta, monto y lugar; si no es seguro queda `extra.revisar = 'doble'`, no se cuenta y la app pregunta. Pruebas: `tests/duplicados.sql`, `tests/huella.test.ts`.
+- `supabase/functions/_comun/nombres.ts`: el nombre de cada tarjeta sale de lo que escribe su banco junto a la terminación (LikeU, Fiesta Rewards Oro, Nómina, digital). `sincronizar` lo aprende de cada correo y, si falta, busca la terminación en los correos viejos cada 30 días. El nombre que pone la persona siempre manda.
+- `docs/desglose.js`: ordenar por monto, total de cada día, desglose por tarjeta (en qué, dónde, días, tamaño), «Lo que veo» (compara con los tres meses anteriores al mismo día y dice la causa) y «¿Uno o dos cobros?».
+- Facturas: «Presté mi tarjeta» (cuenta como gasto; sin factura ni garantía). El robot elige la estación en portales con listas de Materialize (Mobil).

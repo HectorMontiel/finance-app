@@ -55,5 +55,51 @@ begin
   perform public.revisar_sin_confirmar(u);
   select count(*) into n from public.movimientos where user_id = u and extra->>'revisar' = 'cobro';
   if n <> 1 then raise exception 'FALLA sin confirmar: %', n; end if;
+  -- Wallet avisa horas después y con otro nombre (caso real del 30-dic-2026)
+  create temp table tarde (orden serial, dia text, h text, fuente text, m numeric, c text, tj text, espera text, duda boolean, que text) on commit drop;
+  insert into tarde (dia, h, fuente, m, c, tj, espera, duda, que) values
+    ('2026-12-10','21:56','N',517,'COMERCIO SIN NOMBRE','4021','nuevo',false,'notificación del banco'),
+    ('2026-12-10','21:56','C',517,'MERCADOPAGO *AMOKAFE','4021','junto',false,'correo'),
+    ('2026-12-11','01:41','V',517,'AMOKAFÉ, QUERÉTARO, QRO',null,'junto',false,'Wallet 3 h 45 después con otro nombre'),
+    ('2026-12-11','03:00','V',517,'AMOKAFÉ, QUERÉTARO, QRO',null,'nuevo',true,'Wallet repite otra vez: duda, no se suma'),
+    ('2026-12-12','10:00','C',88,'GRUPO XYZ SA','4021','nuevo',false,'correo con razón social'),
+    ('2026-12-12','14:00','V',88,'LA ESQUINA',null,'nuevo',true,'Wallet tarde y el nombre no se parece'),
+    ('2026-12-12','14:01','C',88,'LA ESQUINA','4021','junto',false,'el banco confirma que sí era otro: se quita la duda'),
+    ('2026-12-13','09:30','V',61,'CAFE LUNA',null,'nuevo',false,'Wallet tarde, el correo aún no se lee'),
+    ('2026-12-13','07:00','C',61,'MERCADOPAGO *LUNA','4021','junto',false,'el correo de ese pago'),
+    ('2026-12-14','08:00','C',45,'OXXO UNO','4021','nuevo',false,'café del lunes con la tarjeta'),
+    ('2026-12-15','07:30','V',45,'OXXO UNO',null,'junto',false,'al otro día con el teléfono, antes del correo'),
+    ('2026-12-15','07:30','C',45,'OXXO UNO','4021','nuevo',false,'llega su correo: son dos pagos'),
+    ('2026-12-16','12:00','V',72,'PANADERIA SOL',null,'nuevo',false,'Wallet avisó tarde'),
+    ('2026-12-16','09:00','C',72,'INVERSIONES ABC','4021','nuevo',false,'mismo monto y nombre que no se parece'),
+    ('2026-12-17','12:00','V',45,'TAQUERIA DIEZ',null,'nuevo',false,'dos días después, otro lugar: es otro pago');
+  for r in select to_jsonb(p) from tarde p order by orden loop
+    r := r || jsonb_build_object('res', public.guardar_movimiento(u, jsonb_build_object('id', 'z' || (r->>'orden'), 'f', r->>'dia', 'h', r->>'h', 'm', r->'m', 'tipo', 'compra', 'c', r->>'c', 'tj', r->>'tj', 'clave', 'C:' || (r->>'c'), 'cat_auto', 'otros', 'fmt', case when r->>'fuente' = 'C' then 'A' else r->>'fuente' end,
+      'extra', case when r->>'fuente' = 'V' then '{"cartera":"Like U","banco":"santander"}' else '{"banco":"santander"}' end::jsonb), r->>'fuente'));
+    update public.movimientos set extra = extra || '{"tV":"0"}' where user_id = u and extra ? 'tV';
+    if r->'res'->>'estado' <> r->>'espera' or (r->'res' ? 'duda') <> (r->>'duda')::boolean then raise exception 'FALLA tarde %: % → %', r->>'orden', r->>'que', r->'res'; end if;
+  end loop;
+  select string_agg(id || coalesce(':' || (extra->>'doble'), ''), ',' order by id) into k from public.movimientos where user_id = u and extra->>'revisar' = 'doble';
+  if k <> 'z13:z14,z4:z1' then raise exception 'FALLA dudas: %', k; end if;
+  -- Un pago de estado de cuenta (fecha de cargo) y después su correo
+  insert into public.movimientos (user_id, id, f, m, tipo, c, tj, clave, cat_auto, fmt, extra) values (u, 'ximp', '2026-12-20', 333, 'compra', 'LIBRERIA', '4021', 'C:LIBRERIA', 'otros', 'X', '{"fuentes":"X"}');
+  if public.guardar_movimiento(u, '{"id":"zx","f":"2026-12-18","h":"10:00","m":333,"tipo":"compra","c":"LIBRERIA","tj":"4021","clave":"C:LIBRERIA","fmt":"A","extra":{}}', 'C')->>'estado' <> 'junto' then raise exception 'FALLA estado de cuenta'; end if;
+  -- La huella: folio, rastreo y segundo exacto
+  create temp table hue (orden serial, fuente text, h text, tipo text, ex jsonb, espera text, que text) on commit drop;
+  insert into hue (fuente, h, tipo, ex, espera, que) values
+    ('N','12:00','compra','{"aut":"272846","banco":"banamex"}','nuevo','con folio'),
+    ('N','12:00','compra','{"aut":"272899","banco":"banamex"}','nuevo','mismo monto y minuto, otro folio: son dos'),
+    ('N','12:05','compra','{"aut":"272846","banco":"banamex"}','repetido','el mismo folio otra vez'),
+    ('C','18:00','compra','{"aut":"272899","banco":"banamex"}','junto','correo horas después con el folio del segundo'),
+    ('C','20:10','compra','{"seg":"01"}','nuevo','20:10:01'),
+    ('C','20:10','compra','{"seg":"30"}','nuevo','20:10:30: otro cobro igual'),
+    ('C','20:10','compra','{"seg":"30"}','repetido','el banco mandó dos veces el correo de las 20:10:30'),
+    ('C','09:22','deposito','{"ras":"085902355570335344"}','nuevo','depósito'),
+    ('C','09:22','deposito','{"ras":"085902361180335341"}','nuevo','otro depósito igual, otro rastreo'),
+    ('C','09:23','deposito','{"ras":"085902361180335341"}','repetido','mismo rastreo');
+  for r in select to_jsonb(p) from hue p order by orden loop
+    k := public.guardar_movimiento(u, jsonb_build_object('id', 'h' || (r->>'orden'), 'f', '2026-12-05', 'h', r->>'h', 'm', 1234, 'tipo', r->>'tipo', 'c', 'TIENDA AZUL', 'tj', case when r->'ex' ? 'banco' then '5591' else '4021' end, 'clave', 'C:TIENDA AZUL', 'cat_auto', 'otros', 'fmt', case when r->>'fuente' = 'C' then 'A' else 'N' end, 'extra', r->'ex'), r->>'fuente')->>'estado';
+    if k <> r->>'espera' then raise exception 'FALLA huella %: % → %', r->>'orden', r->>'que', k; end if;
+  end loop;
   raise exception 'todo bien';
 end $$;

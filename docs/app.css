@@ -999,3 +999,10 @@ label.btn { cursor: pointer; } label.btn:has(+ input:focus-visible) { outline: 3
 .herra button { min-width: 0; grid-template-columns: 40px minmax(0, 1fr); } .herra { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 370px) { .herra button { grid-template-columns: 34px minmax(0, 1fr); } }
 @media (min-width: 900px) { .herra { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* v47: ordenar, días que se abren y desglose */
+button.dia { width: 100%; align-items: center; text-align: left; min-height: 44px; } .dia svg { width: 14px; height: 14px; vertical-align: -2px; margin-left: 4px; opacity: .6; }
+.seg.orden { margin: 14px 0 2px; } .seg.orden button { font-size: 13px; padding: 0 4px; } .cat-fila .det { display: block; color: var(--texto-3); font-size: 12.5px; margin-top: 5px; }
+button.mosaico { text-align: left; } .mosaico .de { overflow: hidden; text-overflow: ellipsis; }
+.par { margin-bottom: 10px; } .par-a { display: flex; justify-content: space-between; gap: 12px; } .par-a small { display: block; color: var(--texto-3); font-size: 13px; margin-top: 2px; }
+.fila.larga .t1, .fila.larga .t2 { white-space: normal; }

@@ -20,7 +20,9 @@ function llenarFactura(D, mapa) {
   ];
   const hondo = (sel, d) => { const L = [...d.querySelectorAll(sel)]; if (L.length < 400) for (const x of d.querySelectorAll('*')) if (x.shadowRoot) L.push(...hondo(sel, x.shadowRoot)); return L; }; // tambien dentro de los componentes
   const visible = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden'; };
-  const propio = (e) => sin([(e.labels && e.labels[0] && e.labels[0].innerText) || '', e.getAttribute('aria-label'), e.placeholder, e.getAttribute('formcontrolname'), e.name, e.id].join(' '));
+  const tapada = (e) => e.tagName === 'SELECT' && !!e.parentElement && /select-wrapper/.test(e.parentElement.className) && visible(e.parentElement); // Materialize esconde la lista y pinta otra encima
+  const rotulo = (e) => { const c = tapada(e) && e.closest('.input-field'), l = c && c.querySelector('label'); return l ? l.innerText : ''; };
+  const propio = (e) => sin([rotulo(e), (e.labels && e.labels[0] && e.labels[0].innerText) || '', e.getAttribute('aria-label'), e.placeholder, e.getAttribute('formcontrolname'), e.name, e.id].join(' '));
   const cerca = (e) => { // el letrero suelto de al lado o de arriba
     for (let x = e, i = 0; x && i < 4; i++, x = x.parentElement) { let a = x.previousElementSibling; while (a && !a.innerText) a = a.previousElementSibling; if (a && a.innerText && a.innerText.trim().length < 60 && !a.querySelector('input,select')) return sin(a.innerText); }
     // o la pregunta de una pantalla con una sola casilla: "Escriba su numero de ticket"
@@ -56,7 +58,7 @@ function llenarFactura(D, mapa) {
   const deMapa = new Map(); for (const [s, k] of Object.entries(mapa || {})) { const e = document.querySelector(s); if (e) deMapa.set(e, k); }
   for (const e of hondo('input,select,textarea', document)) {
     if (e.disabled || ['hidden', 'password', 'checkbox', 'radio', 'button', 'submit', 'image', 'file', 'reset'].includes(e.type)) continue;
-    const m = deMapa.get(e); if (!m && !visible(e)) continue;
+    const m = deMapa.get(e); if (!m && !visible(e) && !tapada(e)) continue;
     let k = m || porOpciones(e) || cual(propio(e)); if (k == null) k = cual(cerca(e)); if (k == null && e.type === 'date') k = 'fecha';
     if (e.type === 'search' && !['rfc', 'ticket', 'folio', 'folioF', 'barras'].includes(k)) continue;
     if (!k) { if (!e.value && k == null) otros.push((propio(e) + ' / ' + cerca(e)).slice(0, 120)); continue; }

@@ -10,7 +10,13 @@ export async function altaTarjeta(sb: SupabaseClient, uid: string, tj: string, f
   if (Object.keys(todas).length >= 30) return;
   await sb.from("perfiles").update({ tarjetas_banco: { ...todas, [tj]: { ...ya, ...f } } }).eq("user_id", uid);
   if (generica(f.n)) return;
-  const ir = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/beneficios`, { method: "POST", headers: { "Content-Type": "application/json", "x-cron": Deno.env.get("CRON_SECRET") || "" }, body: JSON.stringify({ prods: [{ banco: f.banco, n: f.n }] }) }).then((r) => r.body?.cancel()).catch(() => {});
+  investigar([{ banco: f.banco, n: f.n }]);
+}
+
+/** Busca los beneficios de productos recién conocidos, sin hacer esperar a nadie. */
+export function investigar(prods: { banco: string; n: string }[]) {
+  if (!prods.length) return;
+  const ir = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/beneficios`, { method: "POST", headers: { "Content-Type": "application/json", "x-cron": Deno.env.get("CRON_SECRET") || "" }, body: JSON.stringify({ prods }) }).then((r) => r.body?.cancel()).catch(() => {});
   // deno-lint-ignore no-explicit-any
   (globalThis as any).EdgeRuntime?.waitUntil?.(ir);
 }
