@@ -84,3 +84,8 @@ los avisos de un mismo pago que llegan por varias vías. Pruebas:
 - Las tiendas que no dejan entrar al servidor se facturan en el aparato de la persona: en Android `Facturar.java` abre la página y la llena; en computadora, el botón «Llenar factura». `robot/llenador.js` se copia igual a `docs/` y a `android/app/src/main/assets/`.
 - Aprende: `robot_memoria` guarda por página el camino, las casillas y los botones (nunca datos de personas). `misfinanzas-entrena.timer` visita cada domingo `robot/portales.txt` sin enviar nada.
 - Pruebas: `pytest tests/test_robot.py`, `python tests/sim_portales.py 100` (portales inventados; cuenta facturas dobles) y `python robot/simular.py lista.txt salida.jsonl` (portales reales, sin enviar).
+
+### v45: dinero a tu favor
+- `docs/dinero.js`: cobros dobles, comisiones y suscripciones que siguen cobrando; carta de aclaración en PDF (art. 23 LTOSF: 90 días para reclamar, 45 para que contesten) con seguimiento y recordatorios; liquidez a un mes; comparación de cada compra del día. Se guarda en `ajustes` (`reclamos`, `bajas`, `saldo`, `liqYa`).
+- `docs/gasolina.js` y la función `gasolina` (cron 11:23 y 23:23 UTC): copia lugares y precios que publica la Comisión Nacional de Energía a `gasolineras`; el teléfono pide su cuadro de ~11 km y calcula distancias y ahorro.
+- Pruebas: `tests/dinero.test.js`, `tests/gasolina.test.ts`.

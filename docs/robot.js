@@ -85,7 +85,7 @@ if(t.slice(0,3)!=='MF1')t=prompt('Pega aqui tus datos (Ctrl+V) y acepta')||'';
 if(t.slice(0,3)!=='MF1')return alert('Primero toca "Copiar y abrir" en Mis Finanzas.');
 const r=llenarFactura(JSON.parse(t.slice(3)),{});
 alert(r.puestos.length?'Listo: escribi '+r.puestos.length+' datos. Revisa y continua.'+(r.captcha?' El captcha te toca a ti.':''):'Aqui no hay casillas que llenar. Avanza y toca otra vez.')})()`)}`;
-async function ponerBoton() { const a = $('#llBoton'); if (!a) return; try { if (!E.llenador) { const r = await fetch('llenador.js?v=44'); if (!r.ok) throw 0; E.llenador = await r.text(); } a.href = botonBarra(E.llenador); } catch { a.replaceWith('No se pudo preparar. Abre esto otra vez.'); } }
+async function ponerBoton() { const a = $('#llBoton'); if (!a) return; try { if (!E.llenador) { const r = await fetch('llenador.js?v=45'); if (!r.ok) throw 0; E.llenador = await r.text(); } a.href = botonBarra(E.llenador); } catch { a.replaceWith('No se pudo preparar. Abre esto otra vez.'); } }
 function cuerpoAparato(f, u, v, L, n, copiar) {
   const quien = n ? `la página de ${esc(n)}` : 'su página', mano = `<details class="como-ec"><summary>Copiar los datos yo</summary>${copiar}</details>`;
   if (E.facFuera === f.id) return `<div class="fa-espera">${ic('i-lista')}<b>¿Ya la pediste?</b><span>Si la página dijo que salió, márcala.</span></div><button class="btn primario ancho" data-acc="facPedida">${ic('i-check')}Sí, ya la pedí</button><button class="btn ancho" style="margin-top:8px" data-acc="llOtra">Todavía no</button>`;

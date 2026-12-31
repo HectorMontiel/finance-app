@@ -836,3 +836,31 @@ create or replace function public.aprender_robot(s text, ok boolean, mo text, ca
 $$;
 revoke all on function public.aprender_robot(text, boolean, text, jsonb, jsonb, jsonb) from public, anon, authenticated;
 grant execute on function public.aprender_robot(text, boolean, text, jsonb, jsonb, jsonb) to service_role;
+
+-- ── v45: gasolineras. Precios públicos de la Comisión Nacional de Energía; nada de ninguna persona. ──
+create table if not exists public.gasolineras (
+  id int primary key, n text not null, lat double precision not null, lon double precision not null,
+  r numeric(5,2), p numeric(5,2), d numeric(5,2),
+  celda int not null,                    -- cuadro de una décima de grado (~11 km): lo único que dice el teléfono
+  visto timestamptz not null default now()
+);
+create index if not exists gasolineras_celda on public.gasolineras (celda);
+alter table public.gasolineras enable row level security;
+revoke all on public.gasolineras from anon, authenticated;
+grant select on public.gasolineras to authenticated;
+drop policy if exists "gasolineras legibles" on public.gasolineras;
+create policy "gasolineras legibles" on public.gasolineras for select to authenticated using (true);
+create or replace function public.poner_gasolineras(filas jsonb) returns int language plpgsql security definer set search_path = '' as $$
+declare k int;
+begin
+  insert into public.gasolineras (id, n, lat, lon, r, p, d, celda, visto)
+    select x.id, x.n, x.lat, x.lon, x.r, x.p, x.d, floor((x.lat + 90) * 10)::int * 10000 + floor((x.lon + 180) * 10)::int, now()
+    from jsonb_to_recordset(filas) as x(id int, n text, lat double precision, lon double precision, r numeric, p numeric, d numeric)
+  on conflict (id) do update set n = excluded.n, lat = excluded.lat, lon = excluded.lon, r = excluded.r, p = excluded.p, d = excluded.d, celda = excluded.celda, visto = excluded.visto;
+  get diagnostics k = row_count;
+  delete from public.gasolineras where visto < now() - interval '7 days';
+  return k;
+end $$;
+revoke all on function public.poner_gasolineras(jsonb) from public, anon, authenticated;
+grant execute on function public.poner_gasolineras(jsonb) to service_role;
+select cron.schedule('gasolina-finanzas', '23 11,23 * * *', replace((select command from cron.job where jobname = 'sincronizar-finanzas'), '/sincronizar', '/gasolina'));

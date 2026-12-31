@@ -79,6 +79,9 @@ const barrasQ = (f) => { const M = Array.from({ length: 6 }, (_, i) => mesMas(me
 const verMasQ = (S, P) => (S && S.t !== 'tj' && !P.todo ? `<button class="btn ancho" data-acc="asVer" data-t="${S.t}" data-k="${esc(S.k)}" data-desde="${P.desde}" data-hasta="${P.hasta}">Ver a fondo${ic('i-der')}</button>` : '');
 
 const R_ASESOR = {
+  gasBarata: () => ({ h: dichoQ('Comparo las gasolineras cerca de ti y descuento lo que gastas en llegar.') + '<button class="btn primario ancho" data-acc="gasolina">Ver la más barata</button>', s: ['¿Cuánto gasto en gasolina al mes?'] }),
+  favor: () => { const X = aFavor(); return { h: dichoQ(X.H.length ? `Hay ${X.H.length === 1 ? 'un cobro' : `${X.H.length} cobros`} que conviene revisar.` : 'No veo cobros dobles ni comisiones recientes. Si no reconoces alguno, ábrelo y toca «Reclamar»: te hago la carta.') + '<button class="btn primario ancho" data-acc="asDinero">Dinero a tu favor</button><button class="btn ancho" data-acc="suscripciones">Mis suscripciones</button>', s: ['¿Dónde puedo ahorrar?'] }; },
+  liquidez: () => ({ h: dichoQ('Te digo qué día vas más apretado en el próximo mes y qué lo mejora.') + '<button class="btn primario ancho" data-acc="liquidez">Ver mi liquidez</button>', s: ['¿Cuánto me queda?'] }),
   suma(S, P) {
     const ms = E.movs.filter((m) => delTema(S)(m) && m.f >= P.desde && m.f < P.hasta), v = suma(ms);
     if (!ms.length) return { h: dichoQ(`No tengo gastos${enTemaQ(S)} ${P.n}.`) + (S ? barrasQ(delTema(S)) : ''), s: ['¿En qué se va mi dinero?'] };
@@ -154,7 +157,7 @@ const R_ASESOR = {
 };
 
 /* ── Qué pregunta ───────────────────────────────────────────────────────── */
-const INTENTOS = [['linea', /(?:linea|limite)s? de credito|^(?:linea|limite)s?\b|limite de (?:la|mi)\b|(?:mi|tu|la|que|cual es (?:mi|la)) (?:linea|limite)\b|(?:queda|disponible|debo).{0,25}(?:tarjeta|de credito|\btdc\b)/], ['facturar', /factur|deducib|deducir|regimen|\bsat\b|constancia/], ['alcanza', /alcanza|puedo comprar|me da para|puedo gastarme/], ['queda', /me queda|me sobra|\blibre\b|disponible|puedo gastar/], ['meses', /a meses|\bmsi\b|mensualidad|sin intereses/], ['fijos', /suscripcion|se repite|pagos? fijos?|recurrent/], ['cashback', /cash ?back|me han? devuelto|recompensa/],
+const INTENTOS = [['gasBarata', /gasolin.{0,30}(?:barat|cerca|cargar|conviene)|(?:barat|donde).{0,30}gasolin/], ['favor', /reclam|no reconozco|cobro doble|dos veces|cancelar|aclaracion|devuelv/], ['liquidez', /liquidez|llego a la quincena|llegar (?:a|al)|quedarme sin|mas dinero/], ['linea', /(?:linea|limite)s? de credito|^(?:linea|limite)s?\b|limite de (?:la|mi)\b|(?:mi|tu|la|que|cual es (?:mi|la)) (?:linea|limite)\b|(?:queda|disponible|debo).{0,25}(?:tarjeta|de credito|\btdc\b)/], ['facturar', /factur|deducib|deducir|regimen|\bsat\b|constancia/], ['alcanza', /alcanza|puedo comprar|me da para|puedo gastarme/], ['queda', /me queda|me sobra|\blibre\b|disponible|puedo gastar/], ['meses', /a meses|\bmsi\b|mensualidad|sin intereses/], ['fijos', /suscripcion|se repite|pagos? fijos?|recurrent/], ['cashback', /cash ?back|me han? devuelto|recompensa/],
   ['beneficios', /beneficio|promocion|\bpromos?\b/], ['viene', /me van a cobrar|(que|cuanto|cuando) (me )?(viene|sigue|falta|toca)|proxim[oa]s?|por (pagar|cobrar)|pendiente/], ['tarjeta', /con (cual|que)\b|que tarjeta|cual tarjeta|conviene pagar|mejor tarjeta/], ['porque', /por ?que|compar|subio|\bvs\b|mas que (el|antes)|gaste mas|gaste menos/],
   ['ahorrar', /ahorr|recort|gastar menos|reducir/], ['veces', /cuantas veces|cada cuanto|que tan seguido|frecuencia/], ['mayor', /mas (car[oa]|grande|alt[oa])|mayor|maxim/], ['ultima', /ultima|ultimo (gasto|pago|compra|cargo)|cuando fue/], ['promedio', /promedio|al mes\b|normalmente|suelo/],
   ['ranking', /en que (se|gast|he)|donde (se|gast)|se va mi|\btop\b|principal|mas gasto|gasto mas|desglos/], ['suma', /cuanto|gast[eo]|gastado|llevo|pague|total/]];
@@ -184,7 +187,7 @@ function responderAqui(q) {
 }
 
 /* ── Pantalla ───────────────────────────────────────────────────────────── */
-const IDEAS = ['¿En qué se va mi dinero?', '¿Cuánto me queda?', '¿Qué me conviene facturar?', '¿Por qué gasté más este mes?', '¿Qué me van a cobrar?', '¿Dónde puedo ahorrar?', 'Mis suscripciones'];
+const IDEAS = ['¿En qué se va mi dinero?', '¿Cuánto me queda?', '¿Qué me conviene facturar?', '¿Por qué gasté más este mes?', '¿Qué me van a cobrar?', '¿Dónde puedo ahorrar?', '¿Dónde hay gasolina más barata?', '¿Cómo tengo más liquidez?', 'Mis suscripciones'];
 const chipsQ = (L) => (L && L.length ? `<div class="chips ideas">${[...new Set(L)].map((x) => `<button class="chip" data-acc="asIdea" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : '');
 function hojaAsesor() {
   E.asCtx = null;

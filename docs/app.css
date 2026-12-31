@@ -963,3 +963,11 @@ label.btn { cursor: pointer; } label.btn:has(+ input:focus-visible) { outline: 3
 .recuadros p { margin: 8px 4px 2px; color: #d5d5da; } .recuadros p b { color: #5aa9ff; font-weight: 600; }
 .falta-enc > b { font-size: 16px; } .falta-enc p { margin: 6px 0 0; }
 .falta-enc a.btn.primario { background: var(--texto); color: var(--fondo); }
+
+/* ── v45: dinero a tu favor, liquidez y lo de hoy ───────────────────────── */
+.hoy-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 16px 8px; } .hoy-cab b { font: 700 26px/1.1 var(--fuente-titulo); letter-spacing: -.02em; } .hoy-cab span { font-size: 13.5px; text-align: right; }
+.nota-mov { margin: -6px 16px 10px 68px; font-size: 13px; color: var(--texto-3); } .nota-mov b { font-weight: 600; }
+.liq { display: flex; align-items: flex-end; gap: 2px; height: 96px; margin: 6px 0 4px; } .liq i { flex: 1 1 0; min-width: 0; border-radius: 3px 3px 1px 1px; background: var(--dato); } .liq i.cobro { background: var(--bien); } .liq i.min { background: var(--aviso); } .liq i.mal { background: var(--critico); }
+.salida > b.num { flex: none; } a.fila { color: inherit; text-decoration: none; } a.btn { text-decoration: none; }
+.dictamen + .tarjeta { margin-top: 12px; }
+.completa .t2 { white-space: normal; }
