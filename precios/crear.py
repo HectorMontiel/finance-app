@@ -58,7 +58,7 @@ def crear(rar, ventana=3):
         if m in previo['meses'][:-1] and n not in recientes: continue
         for x in filas(rar, n):
             k = ids.get((x[0], x[1], x[2])) or ids.setdefault((x[0], x[1], x[2]), clave(x[:3]))
-            mes[m][k].append(x[4])
+            if m not in previo['meses'][:-1]: mes[m][k].append(x[4])  # un mes cerrado no se recalcula con media quincena
             if n in recientes:
                 t = (x[8], x[9]); a = ult.get((k, t))
                 if not a or x[5] >= a[5]: ult[(k, t)] = x
@@ -97,7 +97,7 @@ def crear(rar, ventana=3):
     meses = sorted(set(previo['meses']) | set(mes))[-13:]
     vieja = {k: dict(zip(previo['meses'], v)) for k, v in previo['p'].items()}
     H = {}
-    for k in si:
+    for k in sorted(si):
         fila = [round(statistics.median(mes[m][k]), 2) if len(mes.get(m, {}).get(k, [])) >= 20 else vieja.get(k, {}).get(m, 0) for m in meses]
         if sum(v > 0 for v in fila) >= 3: H[k] = fila
     escribe(RAIZ / 'productos.json', P); escribe(RAIZ / 'historia.json', {'meses': meses, 'p': H})

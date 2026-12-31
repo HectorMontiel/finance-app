@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: https://hectormontiel.github.io/finance-app/
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
@@ -32,4 +32,10 @@ jobs:
         with:
           path: docs
       - id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      # A veces GitHub no encuentra lo que acaba de subir: se intenta otra vez.
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 45
+      - if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
