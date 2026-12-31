@@ -257,7 +257,7 @@ function esperarPase(estado) {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
   $('#app').innerHTML = `<div class="bloqueo">
-    <img class="logo" src="icono.svg?v=45" alt="">
+    <img class="logo" src="icono.svg?v=46" alt="">
     <h1>Termina en Google</h1>
     <ol class="pasos">
       <li><span>Elige tu cuenta en la ventana que se abrió.</span></li>
@@ -304,7 +304,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function pantallaConfirmaPase(pase) {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=45" alt="" style="margin:0 auto 18px">
+  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=46" alt="" style="margin:0 auto 18px">
     <h1>¿Ves este número en tu app?</h1><b class="num-pase grande">${numeroPase(pase)}</b>
     <p>Debe ser igual al de <b>Mis Finanzas</b> en este mismo teléfono. Si alguien te mandó un enlace para llegar aquí, toca No.</p>
     <button class="btn primario ancho" data-acc="confirmarPase">Sí, es el mismo</button>
@@ -315,7 +315,7 @@ function pantallaVuelveALaApp() {
   $('#barra').hidden = true; $('#fab').hidden = true;
   $('#app').classList.add('sin-barra');
   $('#app').innerHTML = `<div class="bloqueo centro">
-    <img class="logo" src="icono.svg?v=45" alt="" style="margin:0 auto 18px">
+    <img class="logo" src="icono.svg?v=46" alt="" style="margin:0 auto 18px">
     <h1>Listo, ya puedes volver</h1>
     <p>Cierra esta ventana con la <b>X</b> de arriba y regresa a <b>Mis Finanzas</b>: entrará sola.</p>
     <button class="btn primario ancho" data-acc="cerrarVentana">Cerrar esta ventana</button>
@@ -438,6 +438,15 @@ const esIngreso = (m) => m.tipo === 'deposito' && m.cat !== 'propias';
 const gastos = (desde, hasta) => E.movs.filter((m) => esGasto(m) && (!desde || m.f >= desde) && (!hasta || m.f < hasta));
 const nombreTarjeta = (tj) => (tj ? (E.aj.tarjetas[tj] || (tj === 'EFECTIVO' ? 'Efectivo' : sinNumero(tj) || (/^\d+$/.test(tj) ? `•••• ${tj}` : tj))) : '');
 
+/* El nombre con que reconoces cada tarjeta, igual en toda la app; sólo lleva número si tienes dos que se llaman igual. */
+function tjCorta(tj) {
+  if (!tj || tj === 'EFECTIVO') return tj ? 'Efectivo' : '';
+  if (!E.tjN) E.tjN = {};
+  if (E.tjN[tj]) return E.tjN[tj];
+  const n = (t) => fichaTarjeta(t).nombre, mio = n(tj);
+  return (E.tjN[tj] = E.tarjetasVistas.some((t) => t !== tj && t !== 'EFECTIVO' && n(t) === mio) ? fichaTarjeta(tj).corto : mio);
+}
+
 /* ── Periodo de pago ────────────────────────────────────────────────────── */
 function periodo() {
   const aj = E.aj; const h = hoy();
@@ -467,14 +476,34 @@ const ingresoMensual = () => {
 };
 
 /* ── Navegación ─────────────────────────────────────────────────────────── */
-const VISTAS = { inicio: vistaInicio, dinero: vistaDinero, movimientos: vistaMovimientos, plan: vistaPlan, tarjetas: vistaTarjetas, analisis: vistaAnalisis, ajustes: vistaAjustes, grupos: vistaGrupos, explorar: vistaExplorar, facturas: vistaFacturas };
-const MADRE = { dinero: 'inicio', grupos: 'plan', explorar: 'analisis', facturas: 'inicio' };
-const ORDEN_VISTAS = ['inicio', 'movimientos', 'plan', 'analisis', 'tarjetas'];
+const VISTAS = { inicio: vistaInicio, dinero: vistaDinero, movimientos: vistaMovimientos, plan: vistaPlan, tarjetas: vistaTarjetas, analisis: vistaAnalisis, ajustes: vistaAjustes, grupos: vistaGrupos, explorar: vistaExplorar, facturas: vistaFacturas, super: vistaSuper, ahorro: vistaAhorro, alertas: vistaAlertas };
+const MADRE = { analisis: 'movimientos', explorar: 'movimientos', facturas: 'dinero', super: 'dinero', ahorro: 'dinero', alertas: 'dinero', grupos: 'plan' };
+const ORDEN_VISTAS = ['inicio', 'movimientos', 'dinero', 'plan', 'tarjetas'];
+/* El botón de atrás del teléfono: cierra la hoja abierta o regresa a la pantalla anterior, donde ibas. Nunca saca de la app de golpe. */
+const PILA = [];
+function armarAtras() { try { if (!history.state || !history.state.mf) history.pushState({ mf: 1 }, ''); } catch { /* sin historial */ } }
+function atras() {
+  const h = $('#hoja');
+  if (!h.hidden && !h.classList.contains('sale')) { cerrarHoja(); return true; }
+  const p = PILA.pop() || (E.vista !== 'inicio' && !E.bv ? { v: MADRE[E.vista] || 'inicio', y: 0 } : null);
+  if (!p) return false;
+  E.volviendo = 1; ir(p.v); E.volviendo = 0;
+  setTimeout(() => window.scrollTo(0, p.y), 30);
+  return true;
+}
+addEventListener('popstate', () => {
+  if (!E.usuario) return;
+  if (!atras()) { history.back(); return; }
+  if (E.vista !== 'inicio' || PILA.length || !$('#hoja').hidden) armarAtras();
+});
 const lugarVista = (v) => (MADRE[v] ? 50 : v === 'ajustes' ? 99 : ORDEN_VISTAS.indexOf(v));
 const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function ir(v, conservarScroll) {
   if (!VISTAS[v]) v = 'inicio';
   const antes = E.vista, cambia = !conservarScroll && antes !== v;
+  if (cambia && antes && VISTAS[antes] && !E.volviendo && !E.pestG) { PILA.push({ v: antes, y: window.scrollY }); if (PILA.length > 20) PILA.shift(); }
+  E.pestG = 0;
+  if (cambia && !E.volviendo && v !== 'inicio') armarAtras();
   const pintar = () => pintarVista(v, conservarScroll);
   // Entre pantallas, la vieja sale hacia un lado y la nueva entra por el otro.
   if (cambia && document.startViewTransition && !quieto() && document.visibilityState === 'visible') {
@@ -493,6 +522,7 @@ function pintarVista(v, conservarScroll) {
   $('#barra').classList.toggle('fuera', pos < 0);
   if (pos >= 0) $('#barra').style.setProperty('--pos', pos);
   $('#fab').hidden = !(v === 'inicio' || v === 'movimientos');
+  E.tjN = null;
   const app = $('#app');
   app.classList.remove('sin-barra');
   app.classList.toggle('entra', !conservarScroll);
@@ -548,6 +578,14 @@ function pendientes() {
   const fac = facAuto() ? facPorPedir('si') : [], tk = facAuto() ? facs().filter((f) => f.estado === 'por').length : 0;
   if (fac.length + tk && leer('mf_no_fac_n') !== String(fac.length + tk)) pon('irFacturas', 'i-factura', fac.length ? `${fac.length} ${fac.length === 1 ? 'compra' : 'compras'} te conviene facturar` : `${tk} ${tk === 1 ? 'ticket' : 'tickets'} por facturar`, fac.length ? 'Pide su factura antes de que se pase' : 'Te llevo a la página de la tienda', 'var(--bien)', 'noFacN');
   if (!conFiscal() && E.movs.length > 5 && !leer('mf_no_fac')) pon('irFacturas', 'i-factura', '¿Cuáles compras te conviene facturar?', 'Según tu régimen, unas bajan tus impuestos', '', 'noFac');
+  if (E.movs.length > 5 && !E.demo && !leer('mf_menu46')) pon('irAhorra', 'i-ahorra', 'El menú cambió', 'Los análisis están en Gastos. Estrena Ahorra: súper, gasolina y facturas', '', 'noMenu');
+  if (E.movs.length) {
+    const X = aFavor(), n = X.H.length, fin = X.A.some((x) => x.s.e === 'sinresp');
+    if (fin) P.unshift({ acc: 'asDinero', icono: 'i-alerta', t: 'Tu banco ya debía contestarte', txt: 'Se cumplió el plazo de tu reclamo', c: 'var(--aviso)' });
+    else if (n) P.unshift({ acc: 'asDinero', icono: 'i-alerta', t: n === 1 ? 'Un cobro que conviene revisar' : `${n} cobros que conviene revisar`, txt: `${fmt(X.H.reduce((a, x) => a + totalMov(x.m), 0))} que podrías recuperar`, c: 'var(--critico)' });
+    const vs = leer('mf_semana');
+    if (!(vs && difDias(fecha(vs), hoy()) < 5) && laminasSemana().length) pon('verSemana', 'i-grafica', 'Tu semana en 30 segundos', 'Qué subió, qué se cobra y cómo llegar al pago');
+  }
   if (rev.length) pon('revisar', 'i-chispa', nuevos ? `La IA clasificó ${nuevos} ${nuevos === 1 ? 'comercio nuevo' : 'comercios nuevos'}` : `La IA tiene duda en ${rev.length} ${rev.length === 1 ? 'comercio' : 'comercios'}`, 'Ya tienen categoría. Revísalos si quieres');
   return P;
 }
@@ -578,16 +616,9 @@ function vistaInicio() {
   if (E.hoyTj && !tarjetasHoy().some((F) => F.tj === E.hoyTj)) E.hoyTj = null;
   if (E.hoyTj) return `<header class="encabezado"><div><h1>Hoy</h1><div class="sub">${esc(cap(fDiaLargo(iso(hoy()))))}</div></div>${botonesArriba()}</header>${tarjetaProgreso()}${filtroTarjetas()}${hoyDeTarjeta()}`;
   const p = periodo(), hoyS = iso(hoy()), mesK = mesDe(hoyS);
-  const gMes = suma(gastos(mesK + '-01', mesMas(mesK, 1) + '-01'));
-  // Mismo tramo del mes pasado (del 1 al mismo día)
-  const mesAntK = mesMas(mesK, -1), finAnt = iso(sumaDias(fecha(mesAntK + '-01'), hoy().getDate()));
-  const gMesAnt = suma(gastos(mesAntK + '-01', finAnt > mesK + '-01' ? mesK + '-01' : finAnt)), dif = gMes - gMesAnt;
   const gHoy = gastos(hoyS, iso(sumaDias(hoy(), 1)));
-  const ingMes = suma(E.movs.filter((m) => esIngreso(m) && mesDe(m.f) === mesK));
-  const prom6 = [1, 2, 3, 4, 5, 6].map((i) => mesMas(mesK, -i)).reduce((a, k) => a + suma(gastos(k + '-01', mesMas(k, 1) + '-01')), 0) / 6;
   const usarMes = E.periodoInicio === 'mes', rango = usarMes ? [mesK + '-01', mesMas(mesK, 1) + '-01'] : [p.inicio, p.fin];
-  const porCat = agrupar(gastos(...rango), 'cat'), ultimos = (gHoy.length ? E.movs.filter((m) => m.f < hoyS) : E.movs).slice(0, gHoy.length ? 3 : 5);
-  const cbMes = cbEntre(mesK, mesK), cbAnio = cbEntre(mesK.slice(0, 4) + '-01', mesK);
+  const porCat = agrupar(gastos(...rango), 'cat');
   const viene = cargosPrevistos(hoyS, iso(sumaDias(hoy(), 15))).slice(0, 3);
   return `
   <header class="encabezado"><div><h1>Hoy</h1><div class="sub">${esc(cap(fDiaLargo(hoyS)))}</div></div>${botonesArriba()}</header>
@@ -595,24 +626,15 @@ function vistaInicio() {
   ${+E.aj.pago_monto ? heroe() : ''}
   <div class="atajos">
     <button data-acc="alcanza">${ic('i-chispa')}¿Me alcanza?</button>
+    <button data-acc="super">${ic('c-super')}Súper</button>
     <button data-acc="irFacturas">${ic('i-factura')}Facturar</button>
     <button data-acc="asesor">${ic('i-buscar')}Pregúntame</button></div>
   ${bloquePendientes()}
-  ${botonFavor()}
-  ${botonSemana()}
   <div class="rejilla">
     <div>
+      ${gHoy.length ? bloqueHoy() : `<div class="seccion"><h2>Últimos movimientos</h2><button class="enlace" data-ir="movimientos">Ver todos</button></div>
+      <div class="tarjeta plana">${E.movs.slice(0, 4).map(filaMov).join('') || vacio('i-lista', 'Sin movimientos todavía', 'Conecta tu teléfono o tu Gmail, o agrega uno con el botón +')}</div>`}
       ${viene.length ? `<div class="seccion"><h2>Lo que viene</h2><button class="enlace" data-ir="plan">Ver plan</button></div><div class="tarjeta plana">${viene.map(filaCargo).join('')}</div>` : ''}
-      ${bloqueHoy()}
-      <div class="seccion"><h2>${gHoy.length ? 'Días anteriores' : 'Últimos movimientos'}</h2><button class="enlace" data-ir="movimientos">Ver todos</button></div>
-      <div class="tarjeta plana">${ultimos.map(filaMov).join('') || vacio('i-lista', 'Sin movimientos todavía', 'Conecta tu teléfono o tu Gmail, o agrega uno con el botón +')}</div>
-      <div class="seccion"><h2>Tu mes</h2></div>
-      <div class="mosaicos">
-        <div class="mosaico"><div class="et">Gastado</div><div class="va num" data-cuenta>${fmt(gMes)}</div><div class="de ${dif > 0 ? 'sube' : 'baja'}">${gMesAnt ? `${ic(dif > 0 ? 'i-sube' : 'i-baja')}${fmt(Math.abs(dif))} vs ${MESES[fecha(mesAntK + '-01').getMonth()]}` : 'primer mes'}</div></div>
-        <button class="mosaico" data-acc="verDia" data-f="${hoyS}"><div class="et">Hoy</div><div class="va num" data-cuenta>${fmt(suma(gHoy))}</div><div class="de">${gHoy.length ? `${gHoy.length} movimiento${gHoy.length > 1 ? 's' : ''}` : 'sin gastos'}</div></button>
-        <div class="mosaico"><div class="et">Recibido</div><div class="va num" data-cuenta>${fmt(ingMes)}</div><div class="de">promedio de gasto ${fmt(prom6)}</div></div>
-        ${cbMes || cbAnio ? `<button class="mosaico" data-ir="tarjetas"><div class="et">Cashback</div><div class="va num baja" data-cuenta>${fmt2(cbMes)}</div><div class="de">${fmt(cbAnio)} en ${mesK.slice(0, 4)}</div></button>` : ''}
-      </div>
     </div>
     <div>
       <div class="seccion"><h2>En qué se va</h2>
@@ -620,8 +642,6 @@ function vistaInicio() {
       <div class="tarjeta plana" data-desde="${rango[0]}" data-hasta="${rango[1]}">${porCat.length > 1 ? dona(porCat.map((g) => ({ v: g.total, k: g.k, t: 'cat', n: (CATS[g.k] || CATS.otros).n, c: (CATS[g.k] || CATS.otros).c })), { centro: fmt(suma(porCat.map((g) => ({ m: g.total })))), pie: usarMes ? 'este mes' : 'este pago', acc: 'exEntrar' }) : ''}${listaCategorias(porCat, usarMes ? 'mes' : 'pago', rango)}</div>
       <button class="enlace mas-p" data-acc="misCats">Crear o renombrar categorías</button>
       ${(E.grupos || []).length ? seccionGrupos() : ''}
-      ${tarjetaGasolina()}
-      ${seccionTarjetas()}
     </div>
   </div>`;
 }
@@ -660,7 +680,7 @@ function filaMov(m) {
   const cat = CATS[m.cat] || CATS.otros;
   const entra = m.tipo === 'deposito';
   const fuera = m.cat === 'propias';
-  const sub = [m.msi ? `Mes ${m.msi.i} de ${m.msi.n}` : m.trozo ? `Parte ${m.trozo.i} de ${m.trozo.n}` : m.dev ? 'Con devolución' : m.parte != null ? 'Tu parte' : '', m.tipo === 'transferencia' ? 'Transferencia' : m.tipo === 'deposito' ? 'Depósito' : m.sub ? cap(m.sub) : cat.n, m.h, nombreTarjeta(m.tj)].filter(Boolean).join(' · ');
+  const sub = [m.msi ? `Mes ${m.msi.i} de ${m.msi.n}` : m.trozo ? `Parte ${m.trozo.i} de ${m.trozo.n}` : m.dev ? 'Con devolución' : m.parte != null ? 'Tu parte' : '', m.tipo === 'transferencia' ? 'Transferencia' : m.tipo === 'deposito' ? 'Depósito' : m.sub ? cap(m.sub) : cat.n, m.h, tjCorta(m.tj)].filter(Boolean).join(' · ');
   return `<button class="fila" data-acc="detalle" data-id="${esc(m.id)}">
     <span class="cat-ic" style="--c:${cat.c}">${ic('c-' + m.cat)}</span>
     <span class="cuerpo"><span class="t1">${esc(m.nombre)}</span><span class="t2">${m.revisar ? '<b style="color:var(--aviso)">Por confirmar</b> · ' : ''}${esc(sub)}</span></span>
@@ -687,22 +707,45 @@ function filtrarMovs() {
     if (f.desde && m.f < f.desde) return false;
     if (f.hasta && m.f >= f.hasta) return false;
     if (!q && !f.todo && !f.desde && f.mes && mesDe(m.f) !== f.mes) return false;
-    if (q && !(`${m.nombre} ${m.c} ${m.nota} ${CATS[m.cat]?.n || ''} ${m.sub || ''} ${nombreTarjeta(m.tj)} ${m.m}`.toLowerCase().includes(q))) return false;
+    if (q && !(`${m.nombre} ${m.c} ${m.nota} ${CATS[m.cat]?.n || ''} ${m.sub || ''} ${nombreTarjeta(m.tj)} ${tjCorta(m.tj)} ${m.m}`.toLowerCase().includes(q))) return false;
     return true;
   });
 }
+
+/* Gastos: la lista y sus análisis en una sola fila de pestañas, todas a la vista. */
+const PEST_GASTOS = [['lista', 'Lista'], ['resumen', 'Resumen'], ['dia', 'Por día'], ['comparar', 'Comparar'], ['habitos', 'Hábitos']];
+const pestanasGastos = (v) => `<div class="seg pest" role="tablist" aria-label="Formas de ver tus gastos">${PEST_GASTOS.map(([k, n]) => `<button role="tab" aria-selected="${k === v}" class="${k === v ? 'on' : ''}" data-acc="pestGastos" data-v="${k}">${n}</button>`).join('')}</div>`;
+const NOM_TIPO = { gastos: 'Gastos', ingresos: 'Depósitos', todo: 'Todo' };
+function filtrosPuestos() {
+  const f = E.f, L = [];
+  if (f.tipo !== 'gastos') L.push(['tipo', f.tipo === 'todo' ? 'Gastos y depósitos' : 'Depósitos']);
+  if (f.cat) L.push(['cat', (CATS[f.cat] || CATS.otros).n]);
+  if (f.sub) L.push(['sub', cap(f.sub)]);
+  if (f.tj) L.push(['tj', tjCorta(f.tj)]);
+  if (f.g || f.k) L.push(['com', (E.movs.find((m) => (f.g ? m.g === f.g : m.k === f.k)) || { nombre: 'Comercio' }).nombre]);
+  if (f.desde) L.push(['fecha', rangoTexto(f.desde, f.hasta)]); else if (f.todo) L.push(['fecha', 'Todo el historial']);
+  return L;
+}
+function hojaFiltros() {
+  const f = E.f, n = filtrarMovs().length, chip = (on, acc, v, t, ex = '') => `<button class="chip ${on ? 'on' : ''}" aria-pressed="${on}" data-acc="${acc}" data-v="${esc(v)}">${ex}${esc(t)}</button>`;
+  const cats = [...new Set(E.movs.filter((m) => (f.tipo === 'ingresos' ? m.tipo === 'deposito' : f.tipo === 'gastos' ? esGasto(m) : true)).map((m) => m.cat))].sort((a, b) => Object.keys(CATS).indexOf(a) - Object.keys(CATS).indexOf(b));
+  const y = $('#hoja').hidden ? 0 : $('#hoja').scrollTop;
+  abrirHoja(`${cabHoja('Filtrar')}
+    <div class="seg">${Object.entries(NOM_TIPO).map(([v, t]) => `<button class="${f.tipo === v ? 'on' : ''}" data-acc="tipoMov" data-v="${v}">${t}</button>`).join('')}</div>
+    <h4>De cuándo</h4><div class="seg"><button class="${!f.todo && !f.desde ? 'on' : ''}" data-acc="cuandoMov" data-v="">${esc(cap(fMes(f.mes || mesDe(iso(hoy())))))}</button><button class="${f.todo && !f.desde ? 'on' : ''}" data-acc="cuandoMov" data-v="1">Todo</button></div>
+    ${E.tarjetasVistas.length > 1 ? `<h4>Con qué tarjeta</h4><div class="chips fila-w">${chip(!f.tj, 'tjMov', '', 'Todas')}${E.tarjetasVistas.map((t) => chip(f.tj === t, 'tjMov', t, tjCorta(t), t === 'EFECTIVO' ? '' : miniP(fichaTarjeta(t)))).join('')}</div>` : ''}
+    <h4>En qué</h4><div class="chips fila-w">${chip(!f.cat, 'catMov', '', 'Todo')}${cats.map((c) => chip(f.cat === c, 'catMov', c, CATS[c].n, `<span class="pt" style="--c:${CATS[c].c}"></span>`)).join('')}</div>
+    ${f.cat && SUBS[f.cat] ? `<h4>${esc(CATS[f.cat].n)}: qué fue</h4><div class="chips fila-w">${chip(!f.sub, 'subMov', '', 'Todo')}${SUBS[f.cat].filter((x) => E.movs.some((m) => m.cat === f.cat && m.sub === x)).map((x) => chip(f.sub === x, 'subMov', x, cap(x))).join('')}</div>` : ''}
+    <div class="pie-f"><button class="btn primario ancho" data-acc="cerrar">Ver ${n} ${n === 1 ? 'movimiento' : 'movimientos'}</button>${filtrosPuestos().length ? '<button class="btn ancho liso" data-acc="quitaFiltro" data-k="todos">Quitar filtros</button>' : ''}</div>`);
+  $('#hoja').scrollTop = y;
+}
+const trasFiltro = () => { E.f.limite = 120; repintar(); if (!$('#hoja').hidden && !$('#hoja').classList.contains('sale')) hojaFiltros(); };
 
 function vistaMovimientos() {
   const f = E.f;
   if (!f.mes) f.mes = mesDe(iso(hoy()));
   const lista = filtrarMovs();
   const total = suma(lista.filter(f.cat === 'propias' ? (m) => m.tipo !== 'deposito' : f.tipo === 'ingresos' ? esIngreso : esGasto));
-  const catsPresentes = [...new Set(E.movs.filter((m) => (f.tipo === 'ingresos' ? m.tipo === 'deposito' : f.tipo === 'gastos' ? esGasto(m) : true)).map((m) => m.cat))]
-    .sort((a, b) => Object.keys(CATS).indexOf(a) - Object.keys(CATS).indexOf(b));
-  const tarjetas = E.tarjetasVistas;
-  const filtroExtra = f.k || f.g || f.desde
-    ? `<div style="margin-top:12px"><button class="chip on" data-acc="quitarFiltroExtra">${esc(f.sub ? cap(f.sub) + (f.desde ? ` · ${fDia(f.desde)} – ${fDia(iso(sumaDias(fecha(f.hasta), -1)))}` : '') : f.g ? (E.movs.find((m) => m.g === f.g)?.nombre || 'Comercio') : f.k ? (E.movs.find((m) => m.k === f.k)?.nombre || 'Comercio') : `${fDia(f.desde)} – ${fDia(iso(sumaDias(fecha(f.hasta), -1)))}`)} ${ic('i-x')}</button></div>`
-    : '';
   const porMes = !f.q.trim() && !f.todo && !f.desde;
   // Contra el mes anterior con los mismos filtros; si el mes va a medias, hasta el mismo día.
   let antes = 0;
@@ -728,30 +771,15 @@ function vistaMovimientos() {
   if (abierto) html += '</div>';
   if (lista.length > f.limite) html += `<div class="centro" style="margin-top:16px"><button class="btn" data-acc="masMovs">Ver ${Math.min(200, lista.length - f.limite)} más</button></div>`;
 
+  const nf = filtrosPuestos();
   return `
-  <header class="encabezado"><div><h1>Movimientos</h1>
-    <div class="sub">${lista.length} ${lista.length === 1 ? 'movimiento' : 'movimientos'} · <span class="num">${fmt(total)}</span>${f.tipo === 'todo' && f.cat !== 'propias' ? ' de gasto' : ''}</div></div></header>
-  <label class="buscador">${ic('i-buscar')}<input id="q" type="search" placeholder="Buscar comercio, monto, nota…" value="${esc(f.q)}" autocomplete="off" enterkeyhint="search">
+  <header class="encabezado"><div><h1>Gastos</h1><div class="sub">${lista.length} ${lista.length === 1 ? 'movimiento' : 'movimientos'} · <span class="num">${fmt(total)}</span>${f.tipo === 'todo' && f.cat !== 'propias' ? ' de gasto' : ''}${antes ? ` · <span class="${total > antes ? 'sube' : 'baja'}">${total > antes ? '+' : '−'}${fmt(Math.abs(total - antes))}</span> vs ${MESES[+mesMas(f.mes, -1).slice(5) - 1]}` : ''}</div></div></header>
+  ${pestanasGastos('lista')}
+  <div class="busca-f"><label class="buscador">${ic('i-buscar')}<input id="q" type="search" placeholder="Buscar comercio, monto, nota…" value="${esc(f.q)}" autocomplete="off" enterkeyhint="search">
     ${f.q ? `<button data-acc="limpiarQ" aria-label="Borrar búsqueda">${ic('i-x')}</button>` : ''}</label>
-  <div class="seg" style="margin-top:12px">
-    ${[['gastos', 'Gastos'], ['ingresos', 'Depósitos'], ['todo', 'Todo']].map(([v, n]) => `<button class="${f.tipo === v ? 'on' : ''}" data-acc="tipoMov" data-v="${v}">${n}</button>`).join('')}
-  </div>
-  ${porMes ? `${tiraMeses(f.mes, totalesMes(f.cat === 'propias' ? (m) => m.cat === 'propias' && m.tipo !== 'deposito' : f.tipo === 'ingresos' ? esIngreso : esGasto), 'mesIr')}
-  <div class="tarjeta mes-cab"><div><span>${esc(cap(fMes(f.mes)))}</span><b class="num" data-cuenta>${fmt(total)}</b><small>${lista.length} ${lista.length === 1 ? 'movimiento' : 'movimientos'}${antes ? ` · <span class="${total > antes ? 'sube' : 'baja'}">${total > antes ? '+' : '−'}${fmt(Math.abs(total - antes))}</span> contra ${MESES[+mesMas(f.mes, -1).slice(5) - 1]}${f.mes === mesDe(iso(hoy())) ? ', al mismo día' : ''}` : ''}</small></div>
-    <button class="btn chico" data-acc="todoMov">Ver todo</button></div>${f.tipo === 'gastos' && !f.cat ? avisoFlujo(f.mes, f.tj) : ''}` : `<div class="navmes"><b>${f.desde ? esc(rangoTexto(f.desde, f.hasta)) : 'Todo el historial'}</b>${!f.q ? `<button class="btn chico" data-acc="${f.desde ? 'quitarFiltroExtra' : 'todoMov'}">Ver por mes</button>` : ''}</div>`}
-  <div class="chips" style="margin-top:6px">
-    <button class="chip ${!f.cat ? 'on' : ''}" data-acc="catMov" data-v="">Todas</button>
-    ${catsPresentes.map((c) => `<button class="chip ${f.cat === c ? 'on' : ''}" style="--c:${CATS[c].c}" data-acc="catMov" data-v="${c}"><span class="pt"></span>${esc(CATS[c].n)}</button>`).join('')}
-  </div>
-  ${f.cat && SUBS[f.cat] ? `<div class="chips" style="margin-top:6px">
-    <button class="chip ${!f.sub ? 'on' : ''}" data-acc="subMov" data-v="">Todo ${esc(CATS[f.cat].n.toLowerCase())}</button>
-    ${SUBS[f.cat].filter((x) => E.movs.some((m) => m.cat === f.cat && m.sub === x)).map((x) => `<button class="chip ${f.sub === x ? 'on' : ''}" data-acc="subMov" data-v="${esc(x)}">${esc(cap(x))}</button>`).join('')}
-  </div>` : ''}
-  ${tarjetas.length > 1 ? `<div class="chips" style="margin-top:6px">
-    <button class="chip ${!f.tj ? 'on' : ''}" data-acc="tjMov" data-v="">${ic('i-tarjeta')}Todas</button>
-    ${tarjetas.map((t) => `<button class="chip ${f.tj === t ? 'on' : ''}" data-acc="tjMov" data-v="${esc(t)}">${esc(nombreTarjeta(t))}</button>`).join('')}
-  </div>` : ''}
-  ${filtroExtra}
+    <button class="filtrar ${nf.length ? 'on' : ''}" data-acc="filtros">${ic('i-ajustes')}Filtrar</button></div>
+  ${nf.length ? `<div class="chips puestos">${nf.map(([k, n]) => `<button class="chip on" data-acc="quitaFiltro" data-k="${k}" aria-label="Quitar filtro ${esc(n)}">${esc(n)}${ic('i-x')}</button>`).join('')}</div>` : ''}
+  ${porMes ? `${tiraMeses(f.mes, totalesMes(f.cat === 'propias' ? (m) => m.cat === 'propias' && m.tipo !== 'deposito' : f.tipo === 'ingresos' ? esIngreso : esGasto), 'mesIr')}${f.tipo === 'gastos' && !f.cat ? avisoFlujo(f.mes, f.tj) : ''}` : ''}
   ${html || `<div class="tarjeta" style="margin-top:14px">${vacio('i-buscar', 'Nada por aquí', f.q ? 'Prueba con otra palabra' : 'Sin movimientos con estos filtros')}</div>`}`;
 }
 
@@ -902,30 +930,22 @@ const FRANJAS = [['Madrugada', 0, 6], ['Mañana', 6, 12], ['Mediodía', 12, 16],
 const horaDe = (m) => (m.h ? +m.h.slice(0, 2) : null);
 const DIAS_LMD = [1, 2, 3, 4, 5, 6, 0];
 
-function vistaAnalisis() {
-  const v = E.an.vista || 'resumen';
-  const R = rangoAnalisis();
-  const pestanas = [['resumen', 'General'], ['dia', 'Día a día'], ['comparar', 'Comparar'], ['tendencias', 'Tendencias'], ['habitos', 'Hábitos'], ['alertas', 'Alertas'], ['ahorro', 'Ahorrar']];
-  const mesK = mesDe(iso(hoy()));
-  const nAlertas = calcularAlertas().filter((a) => a.nivel).length;
-  const rangos = [['mes', 'Mes'], ['3m', '3 m'], ['6m', '6 m'], ['12m', '1 año'], ['todo', 'Todo']];
-  let selector = '';
-  if (v === 'comparar' || v === 'tendencias' || v === 'alertas') {
-    selector = '';
-  } else if (v === 'dia') {
-    const k = E.an.mesDia || mesK;
-    selector = `<div class="navmes"><button class="icono-btn" data-acc="mesDia" data-d="-1" aria-label="Mes anterior">${ic('i-izq')}</button><b>${esc(cap(fMes(k)))}</b>
-      <button class="icono-btn" data-acc="mesDia" data-d="1" aria-label="Mes siguiente" ${k >= mesK ? 'disabled style="opacity:.35"' : ''}>${ic('i-der')}</button></div>`;
-  } else {
-    selector = `<div class="seg" style="margin-top:10px">${rangos.map(([r, n]) => `<button class="${E.an.rango === r ? 'on' : ''}" data-acc="rango" data-v="${r}">${n}</button>`).join('')}</div>
-      ${E.an.rango === 'mes' ? `<div class="navmes"><button class="icono-btn" data-acc="mesAn" data-d="-1" aria-label="Mes anterior">${ic('i-izq')}</button><b>${esc(R.etiqueta)}</b>
-      <button class="icono-btn" data-acc="mesAn" data-d="1" aria-label="Mes siguiente" ${(E.an.mes || mesK) >= mesK ? 'disabled style="opacity:.35"' : ''}>${ic('i-der')}</button></div>` : ''}`;
-  }
-  const cuerpo = v === 'comparar' ? analisisComparar() : v === 'tendencias' ? analisisTendencias() : v === 'alertas' ? analisisAlertas() : v === 'dia' ? analisisDia() : v === 'habitos' ? analisisHabitos(R) : v === 'ahorro' ? analisisAhorro(R) : analisisResumen(R);
-  return `<header class="encabezado"><div><h1>Análisis</h1><div class="sub">${{ dia: 'Cada día, a detalle', comparar: 'Qué cambió y por qué', tendencias: 'Cómo se mueve cada gasto', alertas: 'Cargos raros y lo que viene' }[v] || esc(R.etiqueta)}</div></div><button class="btn chico" data-acc="explorar" data-desde="${R.desde}" data-hasta="${R.hasta}">Explorar</button></header>
-    <div class="chips pestanas">${pestanas.map(([p, n]) => `<button class="chip ${v === p ? 'on' : ''}" data-acc="pestanaAn" data-v="${p}">${n}${p === 'alertas' && nAlertas ? ` <span class="globo">${nAlertas}</span>` : ''}</button>`).join('')}</div>
-    ${selector}${cuerpo}`;
+const navMes = (acc, k, et) => `<div class="navmes"><button class="icono-btn" data-acc="${acc}" data-d="-1" aria-label="Mes anterior">${ic('i-izq')}</button><b>${esc(et)}</b><button class="icono-btn" data-acc="${acc}" data-d="1" aria-label="Mes siguiente" ${k >= mesDe(iso(hoy())) ? 'disabled style="opacity:.35"' : ''}>${ic('i-der')}</button></div>`;
+function selectorRango(R) {
+  const rangos = [['mes', 'Mes'], ['3m', '3 meses'], ['6m', '6 meses'], ['12m', '1 año'], ['todo', 'Todo']];
+  return `<label class="periodo">${ic('i-calendario')}<span>Periodo</span><select data-sel="rango" aria-label="Periodo">${rangos.map(([r, n]) => `<option value="${r}" ${E.an.rango === r ? 'selected' : ''}>${n}</option>`).join('')}</select></label>${E.an.rango === 'mes' ? navMes('mesAn', E.an.mes || mesDe(iso(hoy())), R.etiqueta) : ''}`;
 }
+document.addEventListener('change', (e) => { if (e.target.dataset && e.target.dataset.sel === 'rango') ACC.rango({ v: e.target.value }); });
+function vistaAnalisis() {
+  const v = ['dia', 'comparar', 'habitos'].includes(E.an.vista) ? E.an.vista : 'resumen', R = rangoAnalisis();
+  const k = E.an.mesDia || mesDe(iso(hoy()));
+  const cuerpo = v === 'comparar' ? analisisComparar() + analisisTendencias() : v === 'dia' ? navMes('mesDia', k, cap(fMes(k))) + analisisDia() : selectorRango(R) + (v === 'habitos' ? analisisHabitos(R) : analisisResumen(R));
+  return `<header class="encabezado"><div><h1>Gastos</h1><div class="sub">${{ dia: 'Cada día, a detalle', comparar: 'Qué cambió y por qué', habitos: 'Cuándo y cómo gastas' }[v] || esc(R.etiqueta)}</div></div><button class="btn chico" data-acc="explorar" data-desde="${R.desde}" data-hasta="${R.hasta}">Explorar</button></header>
+    ${pestanasGastos(v)}${cuerpo}`;
+}
+const conAtras = (t, sub) => `<header class="encabezado con-volver"><button class="icono-btn" data-acc="atras" aria-label="Regresar">${ic('i-izq')}</button><div><h1>${t}</h1><div class="sub">${sub}</div></div></header>`;
+function vistaAhorro() { const R = rangoAnalisis(); return conAtras('Gastar menos', esc(R.etiqueta)) + selectorRango(R) + analisisAhorro(R); }
+function vistaAlertas() { return conAtras('Avisos', 'Cargos raros y lo que viene') + analisisAlertas(); }
 
 /* Escala secuencial (un solo tono, de claro a oscuro) para los mapas de calor */
 function nivelesCalor(valores) {
@@ -1720,6 +1740,7 @@ function abrirHoja(html, alCerrar) {
   h.innerHTML = `<div class="asa"></div>${html}`;
   h.hidden = false; $('#capa').hidden = false; h.scrollTop = 0;
   document.body.style.overflow = 'hidden';
+  if (!otra) armarAtras();
   alCerrarHoja = alCerrar || null;
   ocultarTip();
 }
@@ -1766,7 +1787,7 @@ function hojaDetalle(id) {
     ${bloqueConfirmar(m)}
     ${m.pt ? `<button class="btn primario ancho" data-acc="traerHistorial" data-tj="${esc(m.tj)}">Ver cada compra con su estado</button>` : m.credito ? bloqueEsCredito(m) : bloqueMsi(m)}
     ${m.pt ? '' : bloqueFactura(m)}
-    ${esGasto(m) ? `<div class="hacer">${m.parte == null && !m.trozo ? `<button data-acc="dividir" data-id="${esc(m.id)}">${ic('i-grupo')}<span>Dividir con alguien</span></button>` : ''}${m.parte == null && !m.msi ? `<button data-acc="partes" data-id="${esc(m.id)}">${ic('i-grafica')}<span>${m.trozo ? 'Cambiar las partes' : 'Separar en partes'}</span></button>` : ''}${!m.trozo && !m.msi && !m.manual ? `<button data-acc="devolucion" data-id="${esc(m.id)}">${ic('i-actualizar')}<span>${m.dev ? 'Cambiar devolución' : 'Me devolvieron'}</span></button><button data-acc="reclamar" data-id="${esc(m.id)}">${ic('i-alerta')}<span>${reclamos()[m.id] && reclamos()[m.id].e !== 'no' ? 'Ver reclamo' : 'Reclamar'}</span></button>` : ''}</div>` : ''}
+    ${esGasto(m) ? `<div class="hacer">${garantias().some((x) => x.m.id === m.id) ? `<button data-acc="garantia" data-id="${esc(m.id)}">${ic('c-compras')}<span>Devolver o garantía</span></button>` : ''}${m.parte == null && !m.trozo ? `<button data-acc="dividir" data-id="${esc(m.id)}">${ic('i-grupo')}<span>Dividir con alguien</span></button>` : ''}${m.parte == null && !m.msi ? `<button data-acc="partes" data-id="${esc(m.id)}">${ic('i-grafica')}<span>${m.trozo ? 'Cambiar las partes' : 'Separar en partes'}</span></button>` : ''}${!m.trozo && !m.msi && !m.manual ? `<button data-acc="devolucion" data-id="${esc(m.id)}">${ic('i-actualizar')}<span>${m.dev ? 'Cambiar devolución' : 'Me devolvieron'}</span></button><button data-acc="reclamar" data-id="${esc(m.id)}">${ic('i-alerta')}<span>${reclamos()[m.id] && reclamos()[m.id].e !== 'no' ? 'Ver reclamo' : 'Reclamar'}</span></button>` : ''}</div>` : ''}
     ${m.trozo ? `<h4>En qué se fue</h4><div class="pila alta">${m.trozo.partes.map((t) => `<i style="width:${((t.m / m.trozo.total) * 100).toFixed(1)}%;background:${CATS[t.cat].c}"></i>`).join('')}</div><div class="datos">${m.trozo.partes.map((t) => `<div><span><i class="pt" style="background:${CATS[t.cat].c}"></i>${esc(CATS[t.cat].n)}</span><b class="num">${fmt2(t.m)}</b></div>`).join('')}</div>` : ''}
     ${aFondo(m)}
     ${m.trozo ? '' : `<h4>Categoría</h4>
@@ -2136,7 +2157,7 @@ function pantallaBloqueo(error) {
   $('#app').classList.add('sin-barra');
   const inv = leer('mf_invita');
   $('#app').innerHTML = `<div class="bloqueo portada">
-    <div class="marca"><img src="icono.svg?v=45" alt="">Mis Finanzas</div>
+    <div class="marca"><img src="icono.svg?v=46" alt="">Mis Finanzas</div>
     <h1>${inv ? 'Te invitaron a dividir gastos' : 'Sabe cuánto te queda antes de que lo gastes'}</h1>
     <p>${inv ? 'Entra para ver el grupo. Tus propios movimientos no los ve nadie más.' : 'Tus pagos se anotan solos y se resta lo que falta por cobrarse antes de tu próximo pago.'}</p>
     <div class="franja muestra" aria-hidden="true">${[34, 12, 58, 22, 40, 8, 74, 30, 18].map((v, i) => `<span class="d ${i === 8 ? 'hoy' : ''}"><i style="height:${v}%"></i></span>`).join('')}${[1, 2, 3, 4, 5].map((i) => `<span class="d fut">${i === 3 ? '<u></u>' : ''}<i style="height:32%"></i></span>`).join('')}<span class="cobro"><i>${ic('i-cartera')}</i></span></div>
@@ -2178,7 +2199,7 @@ const ICONO_MS = '<svg viewBox="0 0 21 21" style="width:18px;height:18px;stroke:
 const ICONO_G = '<svg viewBox="0 0 48 48" style="width:20px;height:20px;stroke:none"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 function pintarCargando(texto) {
   $('#app').classList.add('sin-barra');
-  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=45" alt="" style="margin:0 auto 18px"><p>${esc(texto)}</p></div>`;
+  $('#app').innerHTML = `<div class="bloqueo centro"><img class="logo" src="icono.svg?v=46" alt="" style="margin:0 auto 18px"><p>${esc(texto)}</p></div>`;
 }
 function pantallaError(e) {
   $('#app').innerHTML = `<div class="bloqueo">${vacio('i-alerta', 'No se pudieron cargar tus datos', e.message || 'Revisa tu conexión.')}
@@ -2207,6 +2228,7 @@ const ACC = {
   ...ACC_LINEA,
   ...ACC_DINERO,
   ...ACC_GAS,
+  ...ACC_SUPER,
   ...ACC_CREDITOS,
   ...ACC_EXTRAS,
   ...ACC_INFORME,
@@ -2258,10 +2280,9 @@ const ACC = {
   verCategoria: (d, b) => { if (d.cat !== 'ingreso' && d.cat !== 'propias' && d.desde) { const R = [{ t: 'cat', k: d.cat }]; if (d.sub) R.push({ t: 'sub', k: d.sub }); abrirExplorar(R, d.desde, d.hasta || mesMas(mesDe(iso(hoy())), 1) + '-01', b); return; } verLista(d); },
   verComercio: (d) => { cerrarHojaSinGuardar(); Object.assign(E.f, { k: d.k || null, g: d.g || null, sub: null, cat: null, tj: null, q: '', tipo: 'todo', desde: null, hasta: null, todo: true, limite: 120 }); ir('movimientos'); },
   verTarjeta: (d) => { const R = rangoAnalisis(); Object.assign(E.f, { tj: d.tj, cat: null, sub: null, k: null, g: null, q: '', tipo: 'gastos', desde: R.desde, hasta: R.hasta, limite: 120 }); ir('movimientos'); },
-  quitarFiltroExtra: () => { Object.assign(E.f, { k: null, g: null, sub: null, desde: null, hasta: null, todo: false }); repintar(); },
-  tipoMov: (d) => { E.f.tipo = d.v; E.f.cat = null; E.f.limite = 120; repintar(); },
-  catMov: (d) => { E.f.cat = d.v || null; E.f.sub = null; E.f.limite = 120; repintar(); },
-  subMov: (d) => { E.f.sub = d.v || null; E.f.limite = 120; repintar(); },
+  tipoMov: (d) => { E.f.tipo = d.v; E.f.cat = null; E.f.sub = null; trasFiltro(); },
+  catMov: (d) => { E.f.cat = d.v || null; E.f.sub = null; trasFiltro(); },
+  subMov: (d) => { E.f.sub = d.v || null; trasFiltro(); },
   verGasolina: () => { cerrarHojaSinGuardar(); Object.assign(E.f, { cat: 'transporte', sub: 'gasolina', tj: null, k: null, g: null, q: '', tipo: 'gastos', desde: null, hasta: null, todo: true, limite: 120 }); ir('movimientos'); },
   agregarGasolina: () => hojaManual({ desc: 'Gasolina', cat: 'transporte' }),
   confirmarMonto: (d) => cambiarMonto(d.id, d.m),
@@ -2271,15 +2292,19 @@ const ACC = {
   verPropias: (d) => { E.f = { ...E.f, tipo: 'todo', cat: 'propias', sub: '', mes: d.mes || E.f.mes }; repintar(); window.scrollTo(0, 0); },
   verSin: (d) => hojaSin(d.mes),
   sinSon: (d) => { E.aj.sinDestino = d.v; guardarAjustes(); preparar(); cerrarHoja(); repintar(); avisar(d.v === 'gasto' ? 'Los sumo como gasto' : 'No los sumo'); },
-  irAlertas: () => { E.an.vista = 'alertas'; ir('analisis'); },
+  irAlertas: () => { cerrarHojaSinGuardar(); ir('alertas'); }, atras: () => { atras(); },
+  irAhorra: () => { guardar('mf_menu46', '1'); ir('dinero'); }, noMenu: () => { guardar('mf_menu46', '1'); repintar(); },
+  filtros: hojaFiltros,
+  pestGastos: (d) => { E.pestG = 1; if (d.v === 'lista') { ir('movimientos'); return; } E.an.vista = d.v; if (d.v === 'habitos' && E.an.rango === 'todo') E.an.rango = '6m'; if (E.vista === 'analisis') { repintar(); window.scrollTo(0, 0); } else ir('analisis'); },
+  cuandoMov: (d) => { Object.assign(E.f, { todo: !!d.v, desde: null, hasta: null }); trasFiltro(); },
+  quitaFiltro: (d) => { const V = { tipo: { tipo: 'gastos' }, cat: { cat: null, sub: null }, sub: { sub: null }, tj: { tj: null }, com: { k: null, g: null }, fecha: { desde: null, hasta: null, todo: false } }; Object.assign(E.f, d.k === 'todos' ? Object.assign({}, ...Object.values(V)) : V[d.k]); trasFiltro(); },
   porConfirmar: () => { const m = E.movs.find((x) => x.revisar); if (m) hojaDetalle(m.id); },
   ponerSub: (d) => ponerSubcategoria(d.id, d.v),
-  tjMov: (d) => { E.f.tj = d.v || null; E.f.limite = 120; repintar(); },
+  tjMov: (d) => { E.f.tj = d.v || null; trasFiltro(); },
   mesMov: (d) => { E.f.mes = mesMas(E.f.mes, +d.d); E.f.limite = 120; repintar(); },
-  todoMov: () => { E.f.todo = !E.f.todo; E.f.limite = 120; repintar(); },
+
   masMovs: () => { E.f.limite += 200; repintar(); },
   limpiarQ: () => { E.f.q = ''; repintar(); },
-  pestanaAn: (d) => { E.an.vista = d.v; if ((d.v === 'habitos' || d.v === 'ahorro') && E.an.rango === 'todo') E.an.rango = '6m'; repintar(); },
   mesDia: (d) => { E.an.mesDia = mesMas(E.an.mesDia || mesDe(iso(hoy())), +d.d); repintar(); },
   verDia: (d) => hojaDia(d.f, d.tj),
   fichaComercio: (d) => { cerrarHojaSinGuardar(); hojaComercio(d.g); },

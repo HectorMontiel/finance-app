@@ -211,9 +211,35 @@ function aFavor() {
   const cb = cashbackPerdido(d3).total / 3, com = suma(E.movs.filter((m) => m.f >= d3 && esGasto(m) && !m.credito && ES_COMISION.test(m.c))) / 3;
   return { H, A, S, sub: S.filter((x) => x.fija).reduce((a, x) => a + x.mes, 0), subio: S.reduce((a, x) => a + x.subio, 0), cb, com, gas: ahorroGas(), una: H.reduce((a, x) => a + totalMov(x.m), 0) + A.reduce((a, x) => a + x.r.m, 0) };
 }
-function botonFavor() {
-  const X = aFavor(), q = X.H.length ? `${X.H.length === 1 ? 'Un cobro' : `${X.H.length} cobros`} por revisar: ${fmt(X.H.reduce((a, x) => a + totalMov(x.m), 0))}` : X.A.some((x) => x.s.e === 'sinresp') ? 'Tu banco ya debía contestarte' : X.subio ? `Tus suscripciones subieron ${fmt(X.subio)} al mes` : 'Reclama cobros, cancela, carga más barato y llega con más';
-  return `<button class="asesor-btn" data-ir="dinero"><span class="ic">${ic('i-cartera')}</span><span><b>Dinero a tu favor</b><small>${q}</small></span>${ic('i-der')}</button>`;
+/* ── Garantías: lo que compraste y todavía puedes devolver o hacer válido ──
+   Ley Federal de Protección al Consumidor, art. 56 (5 días hábiles para arrepentirte de una compra a distancia) y art. 77 (la garantía
+   que te ofrecen dura al menos 90 días). Se cuenta desde el cobro: como la ley cuenta desde la entrega, el plazo real nunca es menor. */
+const EN_LINEA = /amazon|mercado ?(?:libre|pago)|\bmeli|shein|temu\b|aliexpress|tiktok shop|privalia|\.com\b/i, CON_GARANTIA = ['electrónica', 'hogar y ferretería', 'departamental', 'tienda en línea', 'ropa y calzado', 'belleza', 'mascotas'];
+function masHabiles(f, n) { let d = fecha(f); while (n) { d = sumaDias(d, 1); if (d.getDay() % 6) n--; } return iso(d); }
+function garantias(M = E.movs, h = iso(hoy())) {
+  const L = [], d = masDias(h, -90);
+  for (const m of M) {
+    if (m.f < d) break;
+    if (m.tipo !== 'compra' || m.m < 200 || (m.msi && m.msi.i > 1) || (m.trozo && m.trozo.i > 1) || m.dev >= m.m) continue;
+    const linea = m.sub === 'tienda en línea' || EN_LINEA.test(`${m.nombre} ${m.c}`);
+    if (!(m.cat === 'compras' && CON_GARANTIA.includes(m.sub)) && !(linea && m.cat === 'compras')) continue;
+    const dev = linea ? masHabiles(m.f, 5) : '', gar = masDias(m.f, 90);
+    L.push({ m, linea, dev: dev >= h ? dev : '', gar, faltan: difDias(fecha(h), fecha(gar)) });
+  }
+  return L.sort((a, b) => (b.dev ? 1 : 0) - (a.dev ? 1 : 0) || a.gar.localeCompare(b.gar));
+}
+function hojaGarantias() {
+  const L = garantias(), dev = L.filter((x) => x.dev), res = L.filter((x) => !x.dev);
+  const fila = (x) => `<button class="fila" data-acc="garantia" data-id="${esc(x.m.id)}"><span class="cat-ic" style="--c:${CATS.compras.c}">${ic('c-compras')}</span><span class="cuerpo"><span class="t1">${esc(x.m.nombre)}</span><span class="t2">${x.dev ? `Devuélvela hasta el ${esc(fDia(x.dev))}` : `Garantía hasta el ${esc(fDia(x.gar))}`}</span></span><span class="monto num">${fmt(totalMov(x.m))}</span></button>`;
+  abrirHoja(`${cabHoja('Garantías y devoluciones')}${L.length ? `${dev.length ? `<h4>Todavía te puedes arrepentir</h4><div class="tarjeta plana lisa">${dev.map(fila).join('')}</div>` : ''}${res.length ? `<h4>Si falla, reclama</h4><div class="tarjeta plana lisa">${res.map(fila).join('')}</div>` : ''}
+    <p class="texto-3 peq">Son los plazos mínimos de ley, contados desde el cobro. Si te lo entregaron después, tienes más días.</p>` : vacio('c-compras', 'Nada con garantía en 90 días', 'Aquí aparecen solas tus compras de ropa, electrónica y en línea')}`);
+}
+function hojaGarantia(id) {
+  const x = garantias().find((y) => y.m.id === id); if (!x) return;
+  abrirHoja(`${cabHoja(x.m.nombre)}<div class="centro"><div class="cifra-t num" style="font-size:34px">${fmt2(totalMov(x.m))}</div><p class="texto-3 peq">${esc(fDiaLargo(x.m.f))} · ${esc(tjCorta(x.m.tj))}</p></div>
+    ${x.linea ? `<div class="dictamen ${x.dev ? 'si' : ''}"><b>${x.dev ? `Devuélvela hasta el ${esc(fDia(x.dev))}` : 'Ya pasó el plazo mínimo'}</b><p style="margin-bottom:0">${x.dev ? 'Compraste a distancia: tienes 5 días hábiles desde que te llega para arrepentirte, sin dar razones. El envío de regreso va por tu cuenta.' : 'Eran 5 días hábiles desde la entrega. Revisa si la tienda da más.'}</p></div>${x.dev ? `<button class="btn primario ancho" style="margin-top:12px" data-acc="garMensaje" data-id="${esc(id)}" data-t="dev">Copiar mensaje para devolverla</button>` : ''}` : ''}
+    <div class="dictamen"><b>Garantía: ${x.faltan} ${x.faltan === 1 ? 'día' : 'días'} más</b><p style="margin-bottom:0">Si te la ofrecieron con garantía, dura por ley al menos 90 días desde la entrega. Guarda el ticket.</p></div>
+    <button class="btn ancho" style="margin-top:12px" data-acc="garMensaje" data-id="${esc(id)}" data-t="gar">Copiar mensaje para hacerla válida</button><button class="btn ancho liso" data-acc="detalle" data-id="${esc(id)}">Ver la compra</button>`);
 }
 function vistaDinero() {
   const X = aFavor(), R = recuperado(), cat = (c, i) => `<span class="cat-ic" style="--c:${c}">${ic(i)}</span>`;
@@ -221,20 +247,23 @@ function vistaDinero() {
   const EST = { por: 'Falta mandar la carta', enviado: 'Esperando al banco', sinresp: '<b class="sube">El banco no contestó a tiempo</b>', gane: '<b class="baja">Recuperado</b>', perdi: 'Dijeron que no', tarde: 'Se pasó el plazo' };
   const fugas = [[X.sub, 'suscripciones', '', CATS.suscripciones.c, 'c-suscripciones', 'Suscripciones', `${X.S.length} activas${X.subio ? ` · subieron ${fmt(X.subio)}` : ''}`], [X.com, 'verComisiones', '', 'var(--critico)', 'c-creditos', 'Comisiones e intereses', 'Lo que te cobra el banco'], [X.cb, 'aTarjetas', '', 'var(--dato)', 'i-tarjeta', 'Cashback que no te dieron', 'Con otra de tus tarjetas te regresaban'], [X.gas, 'gasolina', '', CATS.transporte.c, 'c-transporte', 'Gasolina más cara', 'Hay una más barata cerca']].filter((x) => x[0] >= 5).sort((a, b) => b[0] - a[0]);
   const reclamosL = activosR();
-  return `<header class="encabezado"><div><h1>Dinero a tu favor</h1><div class="sub">Lo que puedes recuperar y dejar de perder</div></div></header>
-  ${X.una || R ? `<section class="tarjeta heroe"><div class="etiqueta">${ic('i-chispa')}${X.una ? 'Podrías recuperar' : 'Ya recuperaste'}</div><div class="cifra num">${fmt(X.una || R)}</div><div class="detalle">${X.una ? `Revisa si estos cobros están bien${R ? ` · ya recuperaste ${fmt(R)}` : ''}` : 'Con tus reclamos'}</div></section>` : ''}
-  <div class="atajos"><button data-acc="gasolina">${ic('c-transporte')}Gasolina</button><button data-acc="liquidez">${ic('i-sube')}Más liquidez</button><button data-acc="suscripciones">${ic('c-suscripciones')}Suscripciones</button></div>
+  const nG = garantias().length, tc = tusCadenas()[0], her = [['super', 'c-super', 'Súper', tc ? `Compara tu ${tc.c}` : 'Tu lista, donde cueste menos'], ['gasolina', 'c-transporte', 'Gasolina', X.gas >= 5 ? `Ahorra ${fmt(X.gas)} al mes` : 'La más barata cerca'], ['irFacturas', 'i-factura', 'Facturas', 'Pide las que te convienen'], ['suscripciones', 'c-suscripciones', 'Suscripciones', X.sub ? `${fmt(X.sub)} al mes` : 'Cancela lo que no usas'], ['garantias', 'c-compras', 'Garantías', nG ? `${nG} ${nG === 1 ? 'compra cubierta' : 'compras cubiertas'}` : 'Devolver o reclamar'], ['liquidez', 'i-sube', 'Llegar al pago', 'Qué día vas más justo']];
+  const av = calcularAlertas().filter((a) => a.nivel).length;
+  return `<header class="encabezado"><div><h1>Ahorra</h1><div class="sub">Gasta menos y recupera lo tuyo</div></div></header>
+  <div class="herra">${her.map(([a, i, t, d]) => `<button data-acc="${a}"><span class="ic">${ic(i)}</span><b>${t}</b><small>${esc(d)}</small></button>`).join('')}</div>
+  ${X.una || R ? `<section class="tarjeta heroe chica"><div class="etiqueta">${ic('i-chispa')}${X.una ? 'Podrías recuperar' : 'Ya recuperaste'}</div><div class="cifra num">${fmt(X.una || R)}</div><div class="detalle">${X.una ? `Revisa si estos cobros están bien${R ? ` · ya recuperaste ${fmt(R)}` : ''}` : 'Con tus reclamos'}</div></section>` : ''}
   <div class="rejilla"><div>
   ${X.H.length ? `<div class="seccion"><h2>Revisa estos cobros</h2></div><div class="tarjeta plana completa">${X.H.map((x) => fila('reclamar', `data-id="${esc(x.m.id)}" data-t="${x.t}"`, 'var(--critico)', 'i-alerta', esc(x.m.nombre), esc(x.s), fmt2(totalMov(x.m)))).join('')}</div>` : ''}
   ${reclamosL.length ? `<div class="seccion"><h2>Tus reclamos</h2></div><div class="tarjeta plana completa">${reclamosL.map((x) => fila('reclamar', `data-id="${esc(x.id)}"`, x.s.e === 'gane' ? 'var(--bien)' : 'var(--aviso)', x.s.e === 'gane' ? 'i-check' : 'i-calendario', esc(x.r.n), EST[x.s.e], fmt2(x.r.m))).join('')}</div>` : ''}
   ${!X.H.length && !reclamosL.length ? `<div class="seccion"><h2>Reclamos</h2></div><div class="tarjeta">${vacio('i-check', 'No veo cobros raros', 'Reviso cobros dobles, comisiones y suscripciones canceladas')}</div>` : ''}
-  <p class="texto-3 peq" style="margin:10px 4px">¿Otro cobro que no reconoces? Ábrelo en Movimientos y toca «Reclamar».</p></div><div>
+  <p class="texto-3 peq" style="margin:10px 4px">¿Otro cobro que no reconoces? Ábrelo en Gastos y toca «Reclamar».</p>${av ? `<button class="enlace mas-p" data-acc="irAlertas">Ver ${av} ${av === 1 ? 'aviso' : 'avisos'} de tus cargos</button>` : ''}</div><div>
   ${fugas.length ? `<div class="seccion"><h2>Por dónde se te va</h2><span class="texto-3 peq">al mes</span></div><div class="tarjeta plana">${fugas.map((x) => fila(x[1], x[2], x[3], x[4], x[5], x[6], fmt(x[0]))).join('')}</div>` : ''}
-  <button class="enlace mas-p" data-acc="aAhorrar">Más formas de gastar menos</button></div></div>`;
+  <button class="enlace mas-p" data-acc="aAhorrar">Más formas de gastar menos</button>${tarjetaGasolina()}</div></div>`;
 }
 /* Lo que se recuerda: el plazo para reclamar y el día en que el banco debía contestar. */
 function agendaDinero(h, fin) {
-  return activosR().flatMap(({ r, s }) => { const f = s.e === 'por' ? masDias(s.vence, -7) : s.e === 'enviado' ? masDias(s.resp, 1) : ''; return f && f >= h && f <= fin ? [{ f, t: s.e === 'por' ? `Te queda una semana para reclamar` : 'Tu banco ya debía contestarte', c: `${r.n}, ${fmtMX2.format(r.m)}`.slice(0, 180) }] : []; });
+  const gar = garantias().filter((x) => totalMov(x.m) >= 1000).map((x) => ({ f: masDias(x.gar, -7), t: 'Se acaba una garantía en una semana', c: `${x.m.nombre}, ${fmtMX2.format(totalMov(x.m))}. Si falla algo, reclámalo ya`.slice(0, 180) })).filter((x) => x.f >= h && x.f <= fin);
+  return gar.concat(activosR().flatMap(({ r, s }) => { const f = s.e === 'por' ? masDias(s.vence, -7) : s.e === 'enviado' ? masDias(s.resp, 1) : ''; return f && f >= h && f <= fin ? [{ f, t: s.e === 'por' ? `Te queda una semana para reclamar` : 'Tu banco ya debía contestarte', c: `${r.n}, ${fmtMX2.format(r.m)}`.slice(0, 180) }] : []; }));
 }
 const ACC_DINERO = {
   reclamar: (d) => hojaReclamo(d.id, d.t), suscripciones: hojaSuscripciones, liquidez: hojaLiquidez,
@@ -252,6 +281,8 @@ const ACC_DINERO = {
   liqEd: () => { E.liqEd = 1; hojaLiquidez(); },
   liqYa: (d) => { const h = iso(hoy()), y = Object.fromEntries(Object.entries(E.aj.liqYa || {}).filter(([k]) => k.slice(-10) >= h)); if (y[d.k]) delete y[d.k]; else y[d.k] = 1; E.aj.liqYa = y; guardarAjustes(); hojaLiquidez(); },
   asDinero: () => { cerrarHojaSinGuardar(); ir('dinero'); },
-  aTarjetas: () => ir('tarjetas'), aAhorrar: () => { E.an.vista = 'ahorro'; ir('analisis'); },
+  aTarjetas: () => { E.tjV = 'benef'; ir('tarjetas'); }, aAhorrar: () => { if (E.an.rango === 'todo') E.an.rango = '6m'; ir('ahorro'); },
+  garantias: hojaGarantias, garantia: (d) => hojaGarantia(d.id),
+  garMensaje: async (d) => { const m = E.movs.find((x) => x.id === d.id); if (m && await copiarTxt(d.t === 'dev' ? `Hola. Compré en ${m.nombre} por ${fmtMX2.format(totalMov(m))} el ${fCarta(m.f)} y quiero devolverlo. Estoy dentro de los cinco días hábiles que me da el artículo 56 de la Ley Federal de Protección al Consumidor. Díganme cómo enviarlo y cuándo me reintegran el pago. Mi número de pedido es: ` : `Hola. Compré en ${m.nombre} por ${fmtMX2.format(totalMov(m))} el ${fCarta(m.f)} y el producto falló. Quiero hacer válida la garantía, que conforme al artículo 77 de la Ley Federal de Protección al Consumidor no puede ser menor a noventa días desde la entrega. La falla es: `)) avisar('Mensaje copiado'); },
   verComisiones: () => { const L = E.movs.filter((m) => esGasto(m) && !m.credito && ES_COMISION.test(m.c)).slice(0, 40); abrirHoja(`${cabHoja('Comisiones e intereses')}<div class="tarjeta plana lisa">${L.map(filaMov).join('')}</div>`); },
 };

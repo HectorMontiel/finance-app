@@ -69,7 +69,7 @@ const ACC_GAS = {
   gasAqui: (d, b) => {
     if (!navigator.geolocation) { avisar('Este navegador no da tu ubicación. Elige tu ciudad.'); return; }
     if (b) b.disabled = true;
-    navigator.geolocation.getCurrentPosition((p) => { guardar('mf_gas', JSON.stringify({ lat: +p.coords.latitude.toFixed(4), lon: +p.coords.longitude.toFixed(4) })); if ($('#gasCd')) hojaGas(); },
+    navigator.geolocation.getCurrentPosition((p) => { guardar('mf_gas', JSON.stringify({ lat: +p.coords.latitude.toFixed(4), lon: +p.coords.longitude.toFixed(4) })); if ($('#gasCd')) hojaGas(); else if (E.vista === 'super') repintar(); },
       () => { if (b) b.disabled = false; avisar('Sin permiso de ubicación. Elige tu ciudad.'); }, { timeout: 12000, maximumAge: 300000 });
   },
 };

@@ -59,8 +59,8 @@ function vistaTarjetas() {
   return `<header class="encabezado"><div><h1>Tarjetas</h1><div class="sub">Mantén apretada una para moverla o quitarla</div></div></header>${seg}
     <div class="carrusel" id="carrusel" tabindex="0" aria-label="Tus tarjetas">${T.map((F, i) => `<button class="lugar ${F.tj === E.tj ? 'on' : ''}" style="--i:${Math.min(i, 5)}" data-acc="tocarTarjeta" data-tj="${esc(F.tj)}" aria-label="${esc(F.corto)}: voltear">${plastico(F)}</button>`).join('')}
       <button class="lugar nueva-t" data-acc="agregarExterna" aria-label="Agregar una tarjeta a mano">${ic('i-mas')}<span>Agregar</span></button></div>
-    <div class="puntos" id="puntos">${T.map((F) => `<i class="${F.tj === E.tj ? 'on' : ''}"></i>`).join('')}</div>
-    <div class="acc-tj">${[['editarTarjeta', 'i-paleta', 'Personalizar'], ['voltearTj', 'i-voltear', 'Beneficios'], ['cobrarTj', 'i-chispa', 'Usarla en'], ['ordenarTj', 'i-orden', 'Ordenar']].map(([a, i, n]) => `<button data-acc="${a}"><span>${ic(i)}</span>${n}</button>`).join('')}</div>
+    <div class="chips nombres-tj" id="puntos" role="group" aria-label="Elige una tarjeta">${T.map((F) => `<button class="chip ${F.tj === E.tj ? 'on' : ''}" data-acc="verTj" data-tj="${esc(F.tj)}">${miniP(F)}${esc(F.externa ? F.nombre : tjCorta(F.tj))}</button>`).join('')}</div>
+    <div class="acc-tj">${[['editarTarjeta', 'i-paleta', 'Personalizar'], ['asesor', 'i-chispa', '¿Con cuál pago?'], ['ordenarTj', 'i-orden', 'Ordenar']].map(([a, i, n]) => `<button data-acc="${a}"><span>${ic(i)}</span>${n}</button>`).join('')}</div>
     <div id="panelTj">${panelTarjeta(E.tj)}</div>
     ${viejas.length ? `<details class="viejas"><summary>Tarjetas anteriores (${viejas.length})</summary><div class="tarjeta plana">${viejas.map((t) => { const F = fichaTarjeta(t), ms = E.movs.filter((m) => m.tj === t); return `<button class="fila" data-acc="movsTarjeta" data-tj="${esc(t)}" data-todo="1">${miniP(F)}<span class="cuerpo"><span class="t1">${esc(F.corto)}</span><span class="t2">último uso: ${esc(fDia(ms[0].f))} ${ms[0].f.slice(0, 4)}</span></span><span class="monto num">${fmt(suma(ms.filter(esGasto)))}</span></button>`; }).join('')}</div></details>` : ''}`;
 }
@@ -312,6 +312,8 @@ const ACC_CARTERA = {
   edAzar: () => { Object.assign(cfgDe(E.edTj.tj), { color: alAzar(Object.keys(COLORES)), dis: alAzar(Object.keys(DISENOS).filter((k) => k !== 'foto')), aca: alAzar(Object.keys(ACABADOS)) }); vibrar(12); repintarPrevia(); pintarPest(); },
   voltearTj: () => { const p = document.querySelector('#carrusel .lugar.on .plastico'); if (p) p.classList.toggle('volteada'); },
   ordenarTj: entrarOrden,
+  verTj: (d) => { const b = [...document.querySelectorAll('#carrusel .lugar')].find((x) => x.dataset.tj === d.tj); if (b) b.scrollIntoView({ behavior: quieto() ? 'auto' : 'smooth', inline: 'center', block: 'nearest' }); elegirTarjeta(d.tj); },
+  tjVer: (d) => { E.tjV = d.v; pintarPanel(); },
   salirOrden: () => { guardarOrden(); E.ordenar = false; repintar(); },
   usarEn: (d) => { hojaAsesor(); ACC.asGiro(d); },
   cobrarTj: () => { const u = $('#usala'); if (u) u.scrollIntoView({ behavior: quieto() ? 'auto' : 'smooth', block: 'center' }); else hojaAsesor(); },

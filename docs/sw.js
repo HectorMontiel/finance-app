@@ -1,6 +1,6 @@
 // Mis Finanzas — funciona sin red con lo último que bajó.
-const V = 'mf-45';
-const BASE = ['./', 'index.html', 'arranque.js?v=45', 'app.css?v=45', 'tarjetas.js?v=45', 'cartera.js?v=45', 'linea.js?v=45', 'gasolina.js?v=45', 'dinero.js?v=45', 'extras.js?v=45', 'informe.js?v=45', 'explorar.js?v=45', 'asesor.js?v=45', 'conectar.js?v=45', 'plan.js?v=45', 'grupos.js?v=45', 'demo.js?v=45', 'entrar.js?v=45', 'importar.js?v=45', 'estado.js?v=45', 'lector.js?v=45', 'creditos.js?v=45', 'flujo.js?v=45', 'clave.js?v=45', 'historial.js?v=45', 'fiscal.js?v=45', 'camara.js?v=45', 'facturas.js?v=45', 'robot.js?v=45', 'llenador.js?v=45', 'cuenta.js?v=45', 'fuentes/funnel.woff2', 'app.js?v=45', 'vendor/supabase.js?v=45', 'icono.svg?v=45', 'icono-180.png?v=45', 'manifest.webmanifest', 'instalar.html', 'instalar.js?v=45'];
+const V = 'mf-46';
+const BASE = ['./', 'index.html', 'arranque.js?v=46', 'app.css?v=46', 'tarjetas.js?v=46', 'cartera.js?v=46', 'linea.js?v=46', 'gasolina.js?v=46', 'super.js?v=46', 'dinero.js?v=46', 'extras.js?v=46', 'informe.js?v=46', 'explorar.js?v=46', 'asesor.js?v=46', 'conectar.js?v=46', 'plan.js?v=46', 'grupos.js?v=46', 'demo.js?v=46', 'entrar.js?v=46', 'importar.js?v=46', 'estado.js?v=46', 'lector.js?v=46', 'creditos.js?v=46', 'flujo.js?v=46', 'clave.js?v=46', 'historial.js?v=46', 'fiscal.js?v=46', 'camara.js?v=46', 'facturas.js?v=46', 'robot.js?v=46', 'llenador.js?v=46', 'cuenta.js?v=46', 'fuentes/funnel.woff2', 'app.js?v=46', 'vendor/supabase.js?v=46', 'icono.svg?v=46', 'icono-180.png?v=46', 'manifest.webmanifest', 'instalar.html', 'instalar.js?v=46'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(V).then((c) => c.addAll(BASE.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
@@ -20,7 +20,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.searchParams.has('z') || url.pathname.endsWith('.shortcut')) return;
-  const red = url.pathname.includes('/datos/') || e.request.mode === 'navigate';
+  const red = url.pathname.includes('/datos/') || url.pathname.endsWith('/precios/indice.json') || e.request.mode === 'navigate';
   if (red) {
     // Primero la red (datos frescos); sin red, la última copia.
     const clave = new Request(url.origin + url.pathname);

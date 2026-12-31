@@ -296,12 +296,6 @@ function cerrarSemana() {
   document.documentElement.style.overflow = '';
   guardar('mf_semana', iso(hoy()));
 }
-function botonSemana() {
-  const vista = leer('mf_semana');
-  if (vista && difDias(fecha(vista), hoy()) < 5) return '';
-  return laminasSemana().length ? `<button class="llamado semana-btn" data-acc="verSemana"><span class="ic">${ic('i-grafica')}</span><span><b>Tu semana en 30 segundos</b><span>Qué subió, qué se cobra y cómo llegar al pago</span></span>${ic('i-der')}</button>` : '';
-}
-
 const conDeshacer = (txt, f) => { const antes = JSON.stringify(E.aj); f(); guardarAjustes(); preparar(); cerrarHojaSinGuardar(); repintar(); avisar(txt, () => { E.aj = JSON.parse(antes); guardarAjustes(); preparar(); repintar(); }); };
 const ACC_PLAN = {
   planTodo: () => { E.planTodo = !E.planTodo; repintar(); },

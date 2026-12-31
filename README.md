@@ -89,3 +89,10 @@ los avisos de un mismo pago que llegan por varias vías. Pruebas:
 - `docs/dinero.js`: cobros dobles, comisiones y suscripciones que siguen cobrando; carta de aclaración en PDF (art. 23 LTOSF: 90 días para reclamar, 45 para que contesten) con seguimiento y recordatorios; liquidez a un mes; comparación de cada compra del día. Se guarda en `ajustes` (`reclamos`, `bajas`, `saldo`, `liqYa`).
 - `docs/gasolina.js` y la función `gasolina` (cron 11:23 y 23:23 UTC): copia lugares y precios que publica la Comisión Nacional de Energía a `gasolineras`; el teléfono pide su cuadro de ~11 km y calcula distancias y ahorro.
 - Pruebas: `tests/dinero.test.js`, `tests/gasolina.test.ts`.
+
+### v46: súper más barato, garantías y navegación nueva
+- `precios/crear.py` convierte los datos abiertos «Quién es Quién en los Precios» de Profeco (`datos.profeco.gob.mx/docs/qqp/AAAA.rar`) en `docs/precios/`: índice, productos, historia por mes y un archivo por municipio. `.github/workflows/precios.yml` lo repite los días 5 y 20; si Profeco no responde o trae pocos precios, se quedan los anteriores.
+- `docs/super.js`: lista, tienda más barata (lo que falta se cuenta al precio normal de la zona), dos tiendas, nivel de cada cadena, «¿es buen precio?» y precio por mes. Todo se calcula en el teléfono.
+- `docs/dinero.js`: garantías y devoluciones (arts. 56 y 77 LFPC).
+- Menú: Hoy, Gastos (lista y análisis en una fila de pestañas), Ahorra, Plan, Tarjetas. El botón de atrás del teléfono regresa a la pantalla anterior.
+- Pruebas: `tests/super.test.js`, `tests/navegacion.py` (con el sitio local en el puerto 8650).

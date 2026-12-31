@@ -1,0 +1,31 @@
+# Trae los precios de Profeco (datos abiertos) y vuelve a publicar la app si cambiaron.
+name: Precios de súper
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 9 5,20 * *"
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  precios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq libarchive-tools
+      - run: python3 precios/crear.py
+      - name: Guardar y publicar si cambió
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add docs/precios
+          if git diff --cached --quiet; then echo "Sin cambios"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Precios de Profeco al día"
+          git pull --rebase && git push
+          gh workflow run sincronizar.yml --ref main

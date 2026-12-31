@@ -239,24 +239,22 @@ function panelTarjeta(tj) {
   const anio = cbEntre(kHoy.slice(0, 4) + '-01', kHoy, tj);
   const frac = F.tope ? Math.min(1, cb / F.tope) : 0;
   const perd = cashbackPerdido(iso(sumaDias(hoy(), -90)));
-  return `${bloqueBanco(F) || bloqueCorte(F)}${bloqueLinea(F)}<div class="navmes"><button class="icono-btn" data-acc="tjMes" data-d="-1" aria-label="Mes anterior">${ic('i-izq')}</button><b>${esc(cap(fMes(k)))}</b><button class="icono-btn" data-acc="tjMes" data-d="1" aria-label="Mes siguiente" ${k >= kHoy ? 'disabled style="opacity:.3"' : ''}>${ic('i-der')}</button></div>
+  const v = ['benef', 'mas'].includes(E.tjV) ? E.tjV : 'gastos', seg = `<div class="seg" style="margin-top:14px">${[['gastos', 'Gastos'], ['benef', 'Beneficios'], ['mas', 'Más']].map(([k, n]) => `<button class="${k === v ? 'on' : ''}" aria-pressed="${k === v}" data-acc="tjVer" data-v="${k}">${n}</button>`).join('')}</div>`;
+  const cab = `${bloqueBanco(F) || bloqueCorte(F)}${bloqueLinea(F)}${seg}`;
+  if (v === 'benef') { const x = `${hayCb ? `<div class="seccion"><h2>Tu cashback</h2><span class="texto-3 peq">${fmt2(anio)} en ${kHoy.slice(0, 4)}</span></div>
+    <div class="tarjeta"><div class="barras-cb" role="img" aria-label="Cashback por mes: ${esc(serie.map((s) => `${fMes(s.x)} ${fmt2(s.v)}`).join(', '))}">${serie.map((s) => `<button data-acc="tjMesA" data-k="${s.x}" class="${s.x === k ? 'on' : ''}"><small class="num">${s.v ? fmt(s.v) : '–'}</small><i style="height:${Math.max(3, (s.v / maxCb) * 84).toFixed(0)}px"></i><span>${MESES[+s.x.slice(5) - 1]}</span></button>`).join('')}</div>
+      ${perd.n && perd.total >= 1 ? `<p class="texto-2 peq" style="margin:12px 0 0">En 90 días hiciste ${perd.n} ${perd.n === 1 ? 'compra' : 'compras'} con otra tarjeta que te devolvía menos: dejaste ir unos <b>${fmt(perd.total)}</b>.</p>` : ''}
+      <p class="texto-3 peq" style="margin:10px 0 0">Es lo que anuncia cada aviso de compra («podría darte hasta…»). Santander lo confirma y lo abona al mes siguiente.</p></div>` : ''}${bloqueUsala(F)}${bloqueBeneficios(F)}`; return cab + (x.trim() || `<div class="tarjeta" style="margin-top:12px">${vacio('i-tarjeta', 'Esta tarjeta no publica beneficios', '')}</div>`); }
+  if (v === 'mas') return `${cab}${bloqueCargos(F)}<button class="btn ancho" style="margin-top:14px" data-acc="traerHistorial" data-tj="${esc(tj)}">${ic('i-descargar')}Traer lo anterior de esta tarjeta</button><div style="margin-top:8px">${editar}</div>`;
+  return `${cab}<div class="navmes"><button class="icono-btn" data-acc="tjMes" data-d="-1" aria-label="Mes anterior">${ic('i-izq')}</button><b>${esc(cap(fMes(k)))}</b><button class="icono-btn" data-acc="tjMes" data-d="1" aria-label="Mes siguiente" ${k >= kHoy ? 'disabled style="opacity:.3"' : ''}>${ic('i-der')}</button></div>
     <div class="dos-paneles">
       <button class="tarjeta panel-g" data-acc="movsTarjeta" data-tj="${esc(tj)}"><span class="et">${F.prod === 'cuenta' ? 'Salió de esta cuenta' : 'Gastaste'}</span><span class="cifra-t num" data-cuenta>${fmt(g)}</span><span class="de">${ms.length} ${ms.length === 1 ? 'movimiento' : 'movimientos'} ${ic('i-der')}</span></button>
       ${hayCb ? `<div class="tarjeta panel-g cb"><span class="et">Cashback estimado</span><span class="cifra-t num" data-cuenta>${fmt2(cb)}</span>
         ${F.tope ? `<span class="tope"><i style="width:${(frac * 100).toFixed(1)}%"></i></span><span class="de">${pasado ? `llegaste al tope de ${fmt(F.tope)}` : `de ${fmt(F.tope)} al mes`}</span>` : `<span class="de">${g ? ((100 * cb) / g).toFixed(1) : 0} % de lo gastado</span>`}</div>`
     : `<div class="tarjeta panel-g"><span class="et">Cashback</span><span class="cifra-t">No da</span><span class="de">en esta tarjeta</span></div>`}
     </div>
-    ${hayCb ? `<div class="seccion"><h2>Tu cashback</h2><span class="texto-3 peq">${fmt2(anio)} en ${kHoy.slice(0, 4)}</span></div>
-    <div class="tarjeta"><div class="barras-cb" role="img" aria-label="Cashback por mes: ${esc(serie.map((s) => `${fMes(s.x)} ${fmt2(s.v)}`).join(', '))}">${serie.map((s) => `<button data-acc="tjMesA" data-k="${s.x}" class="${s.x === k ? 'on' : ''}"><small class="num">${s.v ? fmt(s.v) : '–'}</small><i style="height:${Math.max(3, (s.v / maxCb) * 84).toFixed(0)}px"></i><span>${MESES[+s.x.slice(5) - 1]}</span></button>`).join('')}</div>
-      ${perd.n && perd.total >= 1 ? `<p class="texto-2 peq" style="margin:12px 0 0">En 90 días hiciste ${perd.n} ${perd.n === 1 ? 'compra' : 'compras'} con otra tarjeta que te devolvía menos: dejaste ir unos <b>${fmt(perd.total)}</b>.</p>` : ''}
-      <p class="texto-3 peq" style="margin:10px 0 0">Es lo que anuncia cada aviso de compra («podría darte hasta…»). Santander lo confirma y lo abona al mes siguiente.</p></div>` : ''}
-    ${bloqueUsala(F)}
-    ${bloqueCargos(F)}
-    ${bloqueBeneficios(F)}
     ${cats.length ? `<div class="seccion"><h2>En qué la usas</h2></div><div class="tarjeta plana">${cats.map((c) => { const C = CATS[c.k] || CATS.otros; const v = c.total; return `<button class="cat-fila" data-acc="movsTarjeta" data-tj="${esc(tj)}" data-cat="${esc(c.k)}" style="--c:${C.c}"><span class="cat-ic chico">${ic('c-' + c.k)}</span><span class="cuerpo"><span class="arriba"><b>${esc(C.n)}</b><span class="monto num">${fmt(v)}</span></span><span class="barrita"><i style="width:${g ? ((100 * v) / g).toFixed(1) : 0}%"></i></span></span></button>`; }).join('')}</div>` : ''}
-    ${ms.length ? `<div class="seccion"><h2>Últimos con esta tarjeta</h2><button class="enlace" data-acc="movsTarjeta" data-tj="${esc(tj)}">Ver todos</button></div><div class="tarjeta plana">${ms.slice(0, 5).map(filaMov).join('')}</div>` : `<div class="tarjeta" style="margin-top:12px">${vacio('i-tarjeta', 'Sin movimientos este mes', '')}</div>`}
-    <button class="btn ancho" style="margin-top:14px" data-acc="traerHistorial" data-tj="${esc(tj)}">${ic('i-descargar')}Traer lo anterior de esta tarjeta</button>
-    <div style="margin-top:8px">${editar}</div>`;
+    ${ms.length ? `<div class="seccion"><h2>Últimos con esta tarjeta</h2><button class="enlace" data-acc="movsTarjeta" data-tj="${esc(tj)}">Ver todos</button></div><div class="tarjeta plana">${ms.slice(0, 5).map(filaMov).join('')}</div>` : `<div class="tarjeta" style="margin-top:12px">${vacio('i-tarjeta', 'Sin movimientos este mes', '')}</div>`}`;
 }
 
 function bloqueBeneficios(F) {
@@ -301,7 +299,7 @@ function elegirTarjeta(tj) {
     const on = b.dataset.tj === tj;
     b.classList.toggle('on', on);
     if (!on && b.dataset.tj) b.querySelector('.plastico').classList.remove('volteada');
-    const p = $('#puntos').children[i]; if (p) p.classList.toggle('on', on);
+    const p = $('#puntos').children[i]; if (p) p.classList.toggle('on', on); if (p && on) { const c = p.parentElement; c.scrollTo({ left: p.offsetLeft - (c.clientWidth - p.offsetWidth) / 2, behavior: quieto() ? 'auto' : 'smooth' }); }
   });
   pintarPanel();
 }
@@ -311,15 +309,6 @@ function pintarPanel() {
   p.classList.remove('cambia'); void p.offsetWidth; p.classList.add('cambia');
   contarCifras(p);
 }
-/* Inicio: tus tarjetas en chico */
-function seccionTarjetas() {
-  const T = misTarjetas().filter((F) => !F.externa).slice(0, 4);
-  if (!T.length) return '';
-  const k = mesDe(iso(hoy()));
-  return `<div class="seccion"><h2>Tus tarjetas</h2><button class="enlace" data-ir="tarjetas">Ver todo</button></div>
-    <div class="minis">${T.map((F) => { const ms = E.movs.filter((m) => m.tj === F.tj && esGasto(m) && mesDe(m.f) === k), cb = cbDelMes(F.tj, k); return `<button data-acc="abrirTarjeta" data-tj="${esc(F.tj)}" aria-label="${esc(F.corto)}">${plastico(F, { mini: true })}<span class="num">${fmt(suma(ms))}</span><small>${cb ? `+${fmt2(cb)} cashback` : 'este mes'}</small></button>`; }).join('')}</div>`;
-}
-
 /* ── Editar diseño y beneficios ─────────────────────────────────────────── */
 /* ── Asesor ─────────────────────────────────────────────────────────────── */
 const GIROS_RAPIDOS = ['restaurantes', 'super', 'farmacias', 'gasolina', 'telecom', 'cine', 'linea', 'viajes'];

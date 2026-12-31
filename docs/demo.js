@@ -42,6 +42,7 @@ function crearDemo() {
   // Un cobro doble, una comisión y una suscripción que volvió a cobrar: lo que «Dinero a tu favor» encuentra.
   for (const hr of ['14:02', '14:05']) pon('Zapatería León', 'compras', 'ropa y calzado', 849, hace(6), '4021', false, 'compra', hr);
   pon('Café Norte', 'comida', 'café', 172, iso(h), '4021', false, 'compra', '08:20'); pon('Tienda de la esquina', 'super', 'conveniencia', 64, iso(h), '7788', true, 'compra', '09:05');
+  pon('Tienda en línea', 'compras', 'tienda en línea', 1290, hace(2), '4021', false, 'compra', '19:40');
   pon('Comisión por retiro', 'servicios', '', 48.72, hace(11), '7788', true);
   pon('Revista Digital', 'suscripciones', 'otra suscripción', 129, hace(38), '4021', false); pon('Revista Digital', 'suscripciones', 'otra suscripción', 129, hace(8), '4021', false);
   const FA = [{ ...fac('Dra. Ríos, pediatra', 'salud', 'médico', 900, 9), estado: 'pedida', datos: { campos: {} } }, { ...fac('Óptica Luz', 'salud', 'óptica', 1850, 34), estado: 'lista', sat: 'Vigente', uuid: '1A2B3C4D-0000-4000-8000-00000000E1E1', rfc_emisor: 'OLU900101AB1', rfc_receptor: 'EEAA900101AB1', datos: { cf: { uso: 'D01', reg: '605', forma: '04', iva: 255.17, sub: 1594.83, k: 'lentes', con: ['Lentes graduados con armazón'] } } },
